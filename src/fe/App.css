@@ -127,10 +127,12 @@
   display: grid;
   width: 25px;
   height: 25px;
+  flex: 0 0 25px;
   place-items: center;
   border: 1px solid currentColor;
   border-radius: 50%;
   font-size: 12px;
+  line-height: 1;
 }
 
 .flow-page {
@@ -458,6 +460,7 @@
   .flow-step-number {
     width: 22px;
     height: 22px;
+    flex-basis: 22px;
   }
 
   .room-card {
@@ -509,12 +512,18 @@
 }
 
 .flow-step {
-  gap: 18px;
+  gap: 9px;
   color: #65716c;
 }
 
 .flow-step.active {
   color: #5b7f5e;
+}
+
+.flow-step.active .flow-step-number {
+  border-color: #365344;
+  background: #365344;
+  color: #fff;
 }
 
 .progress-arrow {
