@@ -137,6 +137,15 @@
   max-width: 960px;
 }
 
+.page-content.flow-page {
+  animation: screen-enter 520ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+@keyframes screen-enter {
+  from { opacity: 0; transform: translateY(22px); filter: blur(2px); }
+  to { opacity: 1; transform: translateY(0); filter: blur(0); }
+}
+
 .compact-intro {
   margin-top: 28px;
 }
@@ -604,6 +613,12 @@
 .hero-photo-side {
   opacity: .62;
   filter: blur(1px);
+  animation: gallery-side-enter 850ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+@keyframes gallery-side-enter {
+  from { opacity: 0; transform: translateY(18px) scale(.96); }
+  to { opacity: .62; transform: translateY(0) scale(1); }
 }
 
 .hero-photo-side.left {
@@ -621,6 +636,13 @@
   width: 68%;
   height: 312px;
   box-shadow: 0 6px 12px rgb(31 41 31 / 16%);
+  animation: gallery-main-enter 950ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+@keyframes gallery-main-enter {
+  0% { opacity: 0; transform: translateY(20px) scale(.92); filter: blur(5px); }
+  72% { opacity: 1; transform: translateY(-3px) scale(1.015); filter: blur(0); }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
 }
 
 .hero-gallery-controls {
@@ -639,6 +661,12 @@
   color: var(--color-forest);
   cursor: pointer;
   font-size: 22px;
+  transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.hero-gallery-controls > button:hover {
+  background: #f1eee6;
+  transform: scale(1.08);
 }
 
 .hero-dots,
@@ -665,6 +693,10 @@
   border-color: var(--color-forest);
   border-radius: 999px;
   background: var(--color-forest);
+}
+
+.hero-dots button {
+  transition: width 240ms ease, background-color 240ms ease, border-color 240ms ease;
 }
 
 .info-banner {
@@ -1858,4 +1890,16 @@
   .transfer-qr { align-self: center; }
   .results-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
   .room-detail-drawer { padding: 24px 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-content.flow-page,
+  .hero-photo-stack img {
+    animation: none;
+  }
+
+  .hero-gallery-controls > button,
+  .hero-dots button {
+    transition: none;
+  }
 }

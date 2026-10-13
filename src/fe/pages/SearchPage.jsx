@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import RoomSearchForm from '../components/RoomSearchForm.jsx'
 import heroRoom from '../assets/hero-room.png'
 import gardenSide from '../assets/garden-side.png'
@@ -9,6 +9,16 @@ const slides = [heroRoom, gardenSide, porchSide]
 export default function SearchPage({ initialValues, onSearch, onPreviewEmpty, showNoRooms = false }) {
   const [activeSlide, setActiveSlide] = useState(0)
   const [isSearching, setIsSearching] = useState(false)
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+
+    const interval = window.setInterval(() => {
+      setActiveSlide((current) => (current + 1) % slides.length)
+    }, 5000)
+
+    return () => window.clearInterval(interval)
+  }, [])
 
   function search(criteria) {
     setIsSearching(true)
@@ -29,9 +39,9 @@ export default function SearchPage({ initialValues, onSearch, onPreviewEmpty, sh
         </div>
         <div className="hero-gallery">
           <div className="hero-photo-stack">
-            <img className="hero-photo-side left" src={slides[(activeSlide + 1) % slides.length]} alt="Góc vườn Knock" />
-            <img className="hero-photo-side right" src={slides[(activeSlide + 2) % slides.length]} alt="Hiên nhà Knock" />
-            <img className="hero-photo-main" src={slides[activeSlide]} alt="Phòng nghỉ Knock nhìn ra khu vườn" />
+            <img key={`left-${activeSlide}`} className="hero-photo-side left" src={slides[(activeSlide + 1) % slides.length]} alt="Góc vườn Knock" />
+            <img key={`right-${activeSlide}`} className="hero-photo-side right" src={slides[(activeSlide + 2) % slides.length]} alt="Hiên nhà Knock" />
+            <img key={`main-${activeSlide}`} className="hero-photo-main" src={slides[activeSlide]} alt="Phòng nghỉ Knock nhìn ra khu vườn" />
           </div>
           <div className="hero-gallery-controls">
             <button type="button" aria-label="Ảnh trước" onClick={() => setActiveSlide((activeSlide + slides.length - 1) % slides.length)}>‹</button>
