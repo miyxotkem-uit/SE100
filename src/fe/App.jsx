@@ -17,7 +17,9 @@ function Progress({ step }) {
     <nav className="flow-progress" aria-label="Tiến trình đặt phòng">
       {steps.map((label, index) => (
         <span className={index + 1 === step ? 'flow-step active' : 'flow-step'} key={label}>
-          {index + 1} {label}{index < steps.length - 1 && <span className="progress-arrow">→</span>}
+          <span className="flow-step-number" aria-hidden="true">{index + 1}</span>
+          <span className="flow-step-label">{label}</span>
+          {index < steps.length - 1 && <span className="progress-arrow">→</span>}
         </span>
       ))}
     </nav>
