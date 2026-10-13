@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import SiteHeader from './components/layout/SiteHeader.jsx'
 import SiteFooter from './components/layout/SiteFooter.jsx'
 import SearchPage from './pages/SearchPage.jsx'
@@ -53,70 +53,117 @@ function BookingSummary({ rooms, search }) {
 
 export default function App() {
   const [screen, setScreen] = useState('search')
+  const currentScreen = useRef('search')
+  const redirectTimer = useRef(null)
   const [search, setSearch] = useState(null)
   const [selectedRooms, setSelectedRooms] = useState([])
   const [guest, setGuest] = useState({ name: '', phone: '', email: '', note: '' })
   const [bookingCode, setBookingCode] = useState('DEMO-KNOCK-2410')
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
   const [receipt, setReceipt] = useState(null)
+  const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
+
+  useEffect(() => {
+    window.history.replaceState({ ...window.history.state, knockScreen: 'search', knockPath: ['search'] }, '', window.location.href)
+
+    function restoreScreen(event) {
+      const nextScreen = event.state?.knockScreen ?? 'search'
+      currentScreen.current = nextScreen
+      setScreen(nextScreen)
+    }
+
+    window.addEventListener('popstate', restoreScreen)
+    return () => window.removeEventListener('popstate', restoreScreen)
+  }, [])
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [screen])
 
+  useEffect(() => {
+    if (screen !== 'redirect' && redirectTimer.current !== null) {
+      window.clearTimeout(redirectTimer.current)
+      redirectTimer.current = null
+    }
+  }, [screen])
+
+  function navigate(nextScreen, { replace = false } = {}) {
+    if (nextScreen === currentScreen.current) return
+
+    const currentPath = window.history.state?.knockPath ?? [currentScreen.current]
+    const nextPath = replace ? [...currentPath.slice(0, -1), nextScreen] : [...currentPath, nextScreen]
+    const method = replace ? 'replaceState' : 'pushState'
+    window.history[method]({ ...window.history.state, knockScreen: nextScreen, knockPath: nextPath }, '', window.location.href)
+    currentScreen.current = nextScreen
+    setScreen(nextScreen)
+  }
+
+  function backTo(targetScreen) {
+    const currentPath = window.history.state?.knockPath ?? [currentScreen.current]
+    const targetIndex = currentPath.lastIndexOf(targetScreen, currentPath.length - 2)
+    if (targetIndex >= 0) {
+      window.history.go(targetIndex - currentPath.length + 1)
+      return
+    }
+    navigate(targetScreen, { replace: true })
+  }
+
   function openPolicy() {
-    setScreen('policy')
+    navigate('policy')
   }
 
   function startBooking(rooms) {
     setSelectedRooms(rooms)
-    setScreen('booking')
+    navigate('booking')
   }
 
   function confirmBooking(details) {
     setGuest(details)
     setBookingCode('DEMO-KNOCK-2410')
-    setScreen('payment')
+    navigate('payment')
   }
 
   function finishPayment() {
     if (paymentMethod === 'bank') {
-      setScreen('pending')
+      navigate('pending')
       return
     }
-    setScreen('redirect')
-    window.setTimeout(() => setScreen('success'), 1400)
+    navigate('redirect')
+    redirectTimer.current = window.setTimeout(() => {
+      redirectTimer.current = null
+      navigate('success', { replace: true })
+    }, 1400)
   }
 
   return (
     <div className="page-shell" id="home">
-      <SiteHeader activeItem={screen === 'policy' ? 'policy' : screen === 'contact' ? 'contact' : 'rooms'} onHomeClick={() => setScreen('search')} onRoomsClick={() => setScreen('search')} onPolicyClick={openPolicy} onContactClick={() => setScreen('contact')} />
-      <div className="page-content flow-page">
+      <SiteHeader activeItem={screen === 'policy' ? 'policy' : screen === 'contact' ? 'contact' : 'rooms'} onHomeClick={() => navigate('search')} onRoomsClick={() => navigate('search')} onPolicyClick={openPolicy} onContactClick={() => navigate('contact')} />
+      <div className="page-content flow-page" key={screen}>
         {showProgress && <Progress step={screen === 'booking' ? 2 : screen === 'payment' || screen === 'redirect' ? 3 : 4} />}
 
-        {screen === 'policy' && <PolicyPage onBackToSearch={() => setScreen('search')} onContact={() => setScreen('contact')} />}
+        {screen === 'policy' && <PolicyPage onBackToSearch={() => backTo('search')} onContact={() => navigate('contact')} />}
 
-        {screen === 'contact' && <ContactPage onBackToSearch={() => setScreen('search')} onOpenPolicy={openPolicy} />}
+        {screen === 'contact' && <ContactPage onBackToSearch={() => backTo('search')} onOpenPolicy={openPolicy} />}
 
         {screen === 'search' && (
           <SearchPage initialValues={search} onSearch={(criteria) => {
             setSearch(criteria)
             setSelectedRooms([])
-            setScreen('results')
-          }} onPreviewEmpty={() => setScreen('empty')} />
+            navigate('results')
+          }} onPreviewEmpty={() => navigate('empty')} />
         )}
 
         {screen === 'results' && (
-          <RoomResultsPage search={search} onSearch={(criteria) => setSearch(criteria)} onBack={() => setScreen('search')} onBook={startBooking} />
+          <RoomResultsPage search={search} onSearch={(criteria) => setSearch(criteria)} onBack={() => backTo('search')} onBook={startBooking} focusBookingAction={focusRoomBookingAction} onFocusRestored={setFocusRoomBookingAction} />
         )}
 
-        {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); setScreen('results') }} />}
+        {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); navigate('results') }} />}
 
-        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={guest} onDraftChange={setGuest} onBack={() => setScreen('results')} onContinue={confirmBooking} />}
+        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={guest} onDraftChange={setGuest} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
-          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} receipt={receipt} onReceiptChange={setReceipt} onBack={() => setScreen('booking')} onEditSearch={() => setScreen('search')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => setScreen('failed')} onExpire={() => setScreen('expired')} isRedirecting={screen === 'redirect'} />
+          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onEditSearch={() => backTo('search')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
         )}
 
         {(screen === 'success' || screen === 'pending' || screen === 'failed' || screen === 'expired') && (
@@ -133,9 +180,9 @@ export default function App() {
                 <strong>Mã đơn minh họa: {bookingCode}</strong>
                 <p className="demo-note">Trạng thái minh họa · Không có giao dịch hoặc bản ghi thanh toán thật.</p>
                 {screen === 'success' && <div className="checkin-code"><img className="success-qr" src={decorativeCode} alt="Mã QR minh họa" /><div><strong>Mã nhận phòng minh họa: DEMO-2410</strong><p>Xuất trình mã nhận phòng khi đến homestay.</p></div></div>}
-                {screen === 'failed' && <button className="primary-button wide-button" onClick={() => setScreen('payment')}>Thử lại thanh toán qua VNPAY ↗</button>}
-                {(screen === 'pending' || screen === 'success') && <button className="secondary-button wide-button" onClick={() => setScreen('search')}>{screen === 'success' ? 'Về trang chủ' : 'Xem thông tin đơn'}</button>}
-                {screen === 'expired' && <button className="primary-button wide-button" onClick={() => setScreen('search')}>Tìm phòng lại ↗</button>}
+                {screen === 'failed' && <button className="primary-button wide-button" onClick={() => backTo('payment')}>Thử lại thanh toán qua VNPAY ↗</button>}
+                {(screen === 'pending' || screen === 'success') && <button className="secondary-button wide-button" onClick={() => navigate('search')}>{screen === 'success' ? 'Về trang chủ' : 'Xem thông tin đơn'}</button>}
+                {screen === 'expired' && <button className="primary-button wide-button" onClick={() => navigate('search')}>Tìm phòng lại ↗</button>}
               </div>
               <BookingSummary rooms={selectedRooms} search={search} />
             </div>
