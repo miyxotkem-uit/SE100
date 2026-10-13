@@ -35,6 +35,7 @@
 }
 
 .date-field {
+  position: relative;
   display: flex;
   height: 88px;
   min-width: 0;
@@ -62,6 +63,211 @@
   background: transparent;
   color: var(--color-text);
   font-size: 16px;
+}
+
+.date-field:focus-within {
+  z-index: 5;
+}
+
+.date-input-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.date-calendar-trigger {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.date-calendar-trigger img {
+  width: 18px;
+  height: 18px;
+  opacity: .72;
+}
+
+.date-calendar-popover {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(340px, calc(100vw - 48px));
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  box-shadow: 0 16px 36px rgb(36 48 39 / 18%);
+}
+
+.calendar-toolbar {
+  display: grid;
+  grid-template-columns: 36px 1fr 36px;
+  align-items: center;
+  margin-bottom: 14px;
+  color: var(--color-forest);
+  text-align: center;
+}
+
+.calendar-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: Tinos, Georgia, serif;
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.calendar-picker {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.calendar-picker select {
+  width: 112px;
+  min-width: 0;
+  height: 34px;
+  padding: 4px 22px 4px 8px;
+  appearance: none;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background-color: #f9f8f4;
+  color: var(--color-forest);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.calendar-month-picker select {
+  width: 112px;
+}
+
+.calendar-year-picker select {
+  width: 116px;
+}
+
+.calendar-picker select:hover {
+  border-color: var(--color-forest);
+  background-color: #f1eee6;
+}
+
+.calendar-picker select:focus-visible {
+  outline: 2px solid var(--color-forest);
+  outline-offset: 2px;
+}
+
+.calendar-picker-chevron {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  color: var(--color-forest);
+  font-family: Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+@media (max-width: 400px) {
+  .calendar-heading {
+    gap: 3px;
+    font-size: 14px;
+  }
+
+  .calendar-month-picker select {
+    width: 80px;
+    height: 30px;
+    padding-left: 5px;
+    font-size: 13px;
+  }
+
+  .calendar-year-picker select {
+    width: 88px;
+    padding-left: 5px;
+    font-size: 13px;
+  }
+}
+
+.calendar-toolbar button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-forest);
+  cursor: pointer;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.calendar-toolbar button:disabled {
+  cursor: not-allowed;
+  opacity: .4;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+}
+
+.calendar-weekdays {
+  margin-bottom: 5px;
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.calendar-weekdays span {
+  padding: 5px 0;
+}
+
+.calendar-days button {
+  width: 36px;
+  height: 36px;
+  margin: 1px 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 13px;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.calendar-days button:hover:not(:disabled) {
+  border-color: var(--color-forest);
+  background: #f1eee6;
+}
+
+.calendar-days button.outside-month {
+  color: var(--color-muted);
+  opacity: .55;
+}
+
+.calendar-days button.selected-date,
+.calendar-days button.selected-date:hover {
+  border-color: var(--color-forest);
+  background: var(--color-forest);
+  color: var(--color-card);
+}
+
+.calendar-days button:disabled {
+  color: #aaa99f;
+  cursor: not-allowed;
+  opacity: .4;
 }
 
 .date-field input:focus-visible {
