@@ -49,7 +49,7 @@ function formatDate(value) {
 
 function GuestStepper({ label, value, onChange, min = 0 }) {
   function adjust(amount) {
-    onChange(Math.max(0, value + amount))
+    onChange(Math.max(min, value + amount))
   }
 
   return (
@@ -59,7 +59,7 @@ function GuestStepper({ label, value, onChange, min = 0 }) {
         className="stepper-button"
         type="button"
         aria-label={`Giảm ${label.toLowerCase()}`}
-        disabled={value === 0}
+        disabled={value <= min}
         onClick={() => adjust(-1)}
       >
         <img src={minusIcon} alt="" />
@@ -221,7 +221,14 @@ function DateField({ id, label, value, onChange, min, invalid = false }) {
 }
 
 export default function RoomSearchForm({ onSearch, initialValues, compact = false, isSearching = false }) {
-  const [search, setSearch] = useState(() => ({ ...initialSearch, ...initialValues }))
+  const [search, setSearch] = useState(() => {
+    const adults = Number(initialValues?.adults ?? initialSearch.adults)
+    return {
+      ...initialSearch,
+      ...initialValues,
+      adults: Number.isFinite(adults) ? Math.max(1, Math.floor(adults)) : 1,
+    }
+  })
   const [error, setError] = useState('')
   const nights = useMemo(
     () => countNights(search.checkIn, search.checkOut),
@@ -281,6 +288,7 @@ export default function RoomSearchForm({ onSearch, initialValues, compact = fals
           <GuestStepper
             label="Người lớn"
             value={search.adults}
+            min={1}
             onChange={(value) => update('adults', value)}
           />
           <GuestStepper
