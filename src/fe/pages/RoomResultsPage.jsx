@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import RoomSearchForm from '../components/RoomSearchForm.jsx'
 import roomNook1 from '../assets/room-nook1.png'
 import roomNook2 from '../assets/room-nook2.png'
@@ -41,11 +41,24 @@ function RoomCard({ room, selected, onToggle, onDetails }) {
   )
 }
 
-export default function RoomResultsPage({ search, onSearch, onBack, onBook }) {
+export default function RoomResultsPage({ search, onSearch, onBack, onBook, focusBookingAction = false, onFocusRestored }) {
   const [selectedIds, setSelectedIds] = useState(['nook1', 'nook2'])
   const [detailRoom, setDetailRoom] = useState(null)
+  const bookingActionRef = useRef(null)
   const chosen = useMemo(() => rooms.filter((room) => selectedIds.includes(room.id)), [selectedIds])
   const total = chosen.reduce((sum, room) => sum + room.price, 0) * Math.max(search?.nights ?? 1, 1)
+
+  useEffect(() => {
+    if (!focusBookingAction) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      const button = bookingActionRef.current
+      if (!button) return
+      button.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      button.focus({ preventScroll: true })
+      onFocusRestored?.(false)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [focusBookingAction, onFocusRestored])
 
   function toggle(room) {
     setSelectedIds((current) => current.includes(room.id) ? current.filter((id) => id !== room.id) : [...current, room.id])
@@ -68,7 +81,7 @@ export default function RoomResultsPage({ search, onSearch, onBack, onBook }) {
       <div className="selection-summary">
         <div><strong>Đã chọn {chosen.length} phòng</strong><p>{chosen.map((room) => room.name).join(' + ') || 'Chưa chọn phòng'} · {search?.adults ?? 4} người lớn · {search?.nights ?? 1} đêm</p></div>
         <div className="selection-total"><strong>{formatMoney(total)}</strong><p>Tiền phòng · minh họa · Phụ thu 0đ</p></div>
-        <button className="primary-button" type="button" disabled={!chosen.length} onClick={() => onBook(chosen)}>Đặt phòng ↗</button>
+        <button ref={bookingActionRef} className="primary-button" type="button" disabled={!chosen.length} onClick={() => onBook(chosen)}>Đặt phòng ↗</button>
       </div>
 
       {detailRoom && <div className="dialog-backdrop" role="presentation" onClick={() => setDetailRoom(null)}>
