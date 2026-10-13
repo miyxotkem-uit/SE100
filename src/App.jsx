@@ -1,0 +1,148 @@
+import { useEffect, useState } from 'react'
+import SiteHeader from './components/layout/SiteHeader.jsx'
+import SiteFooter from './components/layout/SiteFooter.jsx'
+import SearchPage from './pages/SearchPage.jsx'
+import RoomResultsPage from './pages/RoomResultsPage.jsx'
+import BookingPage from './pages/BookingPage.jsx'
+import PaymentPage from './pages/PaymentPage.jsx'
+import PolicyPage from './pages/PolicyPage.jsx'
+import ContactPage from './pages/ContactPage.jsx'
+import decorativeCode from './assets/decorative-code.svg'
+import './App.css'
+
+const steps = ['Tìm phòng', 'Thông tin', 'Thanh toán', 'Hoàn tất']
+
+function Progress({ step }) {
+  return (
+    <nav className="flow-progress" aria-label="Tiến trình đặt phòng">
+      {steps.map((label, index) => (
+        <span className={index + 1 === step ? 'flow-step active' : 'flow-step'} key={label}>
+          {index + 1} {label}{index < steps.length - 1 && <span className="progress-arrow">→</span>}
+        </span>
+      ))}
+    </nav>
+  )
+}
+
+function BookingSummary({ rooms, search }) {
+  const nights = Math.max(search?.nights ?? 1, 1)
+  const total = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
+  return (
+    <aside className="summary-card" aria-label="Tóm tắt khoảng nghỉ">
+      <h2>Khoảng nghỉ của bạn</h2>
+      <div className="summary-photos">
+        {rooms.slice(0, 2).map((room) => <img src={room.image} alt={room.name} key={room.id} />)}
+      </div>
+      <div className="summary-details">
+        {rooms.map((room) => <p key={room.id}>{room.name} · 2 người lớn · {money(room.price)} × {nights} đêm</p>)}
+        <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p>
+        <p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
+        <p>{nights} đêm · {search?.adults ?? 4} người lớn · {search?.children ?? 0} trẻ em</p>
+      </div>
+      <div className="summary-costs">
+        <p>Tiền phòng: {money(total)}</p>
+        <p>Phụ thu: 0đ (minh họa)</p>
+        <strong>Tổng cộng: {money(total)}</strong>
+      </div>
+      <div className="policy-placeholder">Tỷ lệ cọc: [ĐIỀN SAU: 50% hoặc 100%]<br />Tiền cọc: chờ cấu hình tỷ lệ<br />Thiết lập sản phẩm · không phải lỗi của khách.</div>
+      <p className="summary-footnote">Giá và dữ liệu đặt phòng minh họa.</p>
+    </aside>
+  )
+}
+
+export default function App() {
+  const [screen, setScreen] = useState('search')
+  const [search, setSearch] = useState(null)
+  const [selectedRooms, setSelectedRooms] = useState([])
+  const [guest, setGuest] = useState({ name: '', phone: '', email: '', note: '' })
+  const [bookingCode, setBookingCode] = useState('DEMO-KNOCK-2410')
+  const [paymentMethod, setPaymentMethod] = useState('vnpay')
+  const [receipt, setReceipt] = useState(null)
+  const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [screen])
+
+  function openPolicy() {
+    setScreen('policy')
+  }
+
+  function startBooking(rooms) {
+    setSelectedRooms(rooms)
+    setScreen('booking')
+  }
+
+  function confirmBooking(details) {
+    setGuest(details)
+    setBookingCode('DEMO-KNOCK-2410')
+    setScreen('payment')
+  }
+
+  function finishPayment() {
+    if (paymentMethod === 'bank') {
+      setScreen('pending')
+      return
+    }
+    setScreen('redirect')
+    window.setTimeout(() => setScreen('success'), 1400)
+  }
+
+  return (
+    <div className="page-shell" id="home">
+      <SiteHeader activeItem={screen === 'policy' ? 'policy' : screen === 'contact' ? 'contact' : 'rooms'} onHomeClick={() => setScreen('search')} onRoomsClick={() => setScreen('search')} onPolicyClick={openPolicy} onContactClick={() => setScreen('contact')} />
+      <div className="page-content flow-page">
+        {showProgress && <Progress step={screen === 'booking' ? 2 : screen === 'payment' || screen === 'redirect' ? 3 : 4} />}
+
+        {screen === 'policy' && <PolicyPage onBackToSearch={() => setScreen('search')} onContact={() => setScreen('contact')} />}
+
+        {screen === 'contact' && <ContactPage onBackToSearch={() => setScreen('search')} onOpenPolicy={openPolicy} />}
+
+        {screen === 'search' && (
+          <SearchPage initialValues={search} onSearch={(criteria) => {
+            setSearch(criteria)
+            setSelectedRooms([])
+            setScreen('results')
+          }} onPreviewEmpty={() => setScreen('empty')} />
+        )}
+
+        {screen === 'results' && (
+          <RoomResultsPage search={search} onSearch={(criteria) => setSearch(criteria)} onBack={() => setScreen('search')} onBook={startBooking} />
+        )}
+
+        {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); setScreen('results') }} />}
+
+        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={guest} onDraftChange={setGuest} onBack={() => setScreen('results')} onContinue={confirmBooking} />}
+
+        {(screen === 'payment' || screen === 'redirect') && (
+          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} receipt={receipt} onReceiptChange={setReceipt} onBack={() => setScreen('booking')} onEditSearch={() => setScreen('search')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => setScreen('failed')} onExpire={() => setScreen('expired')} isRedirecting={screen === 'redirect'} />
+        )}
+
+        {(screen === 'success' || screen === 'pending' || screen === 'failed' || screen === 'expired') && (
+          <section className={`outcome-page outcome-${screen}`}>
+            <p className="eyebrow">BƯỚC 4/4 · KẾT QUẢ</p>
+            <h1>{screen === 'success' ? 'Đặt phòng thành công. Hẹn bạn ở Knock!' : screen === 'pending' ? 'Biên nhận đã được gửi.' : screen === 'failed' ? 'Thanh toán chưa thành công.' : 'Thời gian giữ phòng đã kết thúc.'}</h1>
+            <p className="intro-copy">{screen === 'success' ? 'Khoảng nghỉ của bạn đã được xác nhận trong luồng minh họa. Cảm ơn bạn đã chọn Knock.' : screen === 'pending' ? 'Chủ nhà/quản lý sẽ kiểm tra biên nhận trước khi xác nhận đơn.' : screen === 'failed' ? 'Bạn có thể thử lại khi thời gian giữ phòng vẫn còn.' : 'Đừng lo, bạn có thể tìm lại những phòng đang trống cho chuyến đi của mình.'}</p>
+            <div className="outcome-layout">
+              <div className="outcome-main card-panel">
+                <span className="outcome-symbol">{screen === 'success' ? '✓' : screen === 'pending' ? '◷' : screen === 'failed' ? '×' : '◴'}</span>
+                <p className={`status-badge status-${screen}`}>{screen === 'success' ? 'Đã thanh toán' : screen === 'pending' ? 'Chờ duyệt' : screen === 'failed' ? 'Đang giữ phòng' : 'Hết hạn'}</p>
+                <h2>{screen === 'success' ? 'Thanh toán VNPAY thành công' : screen === 'pending' ? 'Đang chờ chủ nhà/quản lý duyệt đơn' : screen === 'failed' ? 'Thanh toán thất bại, vui lòng thử lại.' : 'Đơn đặt phòng đã quá hạn 15 phút giữ phòng.'}</h2>
+                <p>{screen === 'pending' ? `Ảnh biên nhận ${receipt?.name ?? 'biên-nhan-minh-hoa.png'} đã được tiếp nhận. Đơn chưa được xác nhận nhận phòng.` : screen === 'success' ? 'Đã gửi Email/SMS xác nhận trong bản minh họa.' : screen === 'failed' ? 'Chưa có giao dịch thanh toán được xác nhận.' : 'Phòng không còn được giữ. Tình trạng phòng có thể thay đổi khi bạn tìm lại.'}</p>
+                <strong>Mã đơn minh họa: {bookingCode}</strong>
+                <p className="demo-note">Trạng thái minh họa · Không có giao dịch hoặc bản ghi thanh toán thật.</p>
+                {screen === 'success' && <div className="checkin-code"><img className="success-qr" src={decorativeCode} alt="Mã QR minh họa" /><div><strong>Mã nhận phòng minh họa: DEMO-2410</strong><p>Xuất trình mã nhận phòng khi đến homestay.</p></div></div>}
+                {screen === 'failed' && <button className="primary-button wide-button" onClick={() => setScreen('payment')}>Thử lại thanh toán qua VNPAY ↗</button>}
+                {(screen === 'pending' || screen === 'success') && <button className="secondary-button wide-button" onClick={() => setScreen('search')}>{screen === 'success' ? 'Về trang chủ' : 'Xem thông tin đơn'}</button>}
+                {screen === 'expired' && <button className="primary-button wide-button" onClick={() => setScreen('search')}>Tìm phòng lại ↗</button>}
+              </div>
+              <BookingSummary rooms={selectedRooms} search={search} />
+            </div>
+          </section>
+        )}
+      </div>
+      <SiteFooter />
+    </div>
+  )
+}
