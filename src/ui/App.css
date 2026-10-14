@@ -143,6 +143,15 @@
   animation: screen-enter 520ms cubic-bezier(.2, .75, .25, 1) both;
 }
 
+.page-content.landing-frame {
+  animation: home-screen-enter 560ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+@keyframes home-screen-enter {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @keyframes screen-enter {
   from { opacity: 0; transform: translateY(22px); filter: blur(2px); }
   to { opacity: 1; transform: translateY(0); filter: blur(0); }
@@ -1903,6 +1912,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .page-content.flow-page,
+  .page-content.landing-frame,
   .hero-photo-stack img {
     animation: none;
   }
