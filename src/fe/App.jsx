@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import SiteHeader from './components/layout/SiteHeader.jsx'
 import SiteFooter from './components/layout/SiteFooter.jsx'
+import LandingHeader from './components/layout/LandingHeader.jsx'
+import LandingFooter from './components/layout/LandingFooter.jsx'
+import LandingPage from './pages/LandingPage.jsx'
 import SearchPage from './pages/SearchPage.jsx'
 import RoomResultsPage from './pages/RoomResultsPage.jsx'
 import BookingPage from './pages/BookingPage.jsx'
@@ -54,8 +57,8 @@ function BookingSummary({ rooms, search }) {
 }
 
 export default function App() {
-  const [screen, setScreen] = useState('search')
-  const currentScreen = useRef('search')
+  const [screen, setScreen] = useState('home')
+  const currentScreen = useRef('home')
   const redirectTimer = useRef(null)
   const [search, setSearch] = useState(null)
   const [selectedRooms, setSelectedRooms] = useState([])
@@ -67,10 +70,10 @@ export default function App() {
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
 
   useEffect(() => {
-    window.history.replaceState({ ...window.history.state, knockScreen: 'search', knockPath: ['search'] }, '', window.location.href)
+    window.history.replaceState({ ...window.history.state, knockScreen: 'home', knockPath: ['home'] }, '', window.location.href)
 
     function restoreScreen(event) {
-      const nextScreen = event.state?.knockScreen ?? 'search'
+      const nextScreen = event.state?.knockScreen ?? 'home'
       currentScreen.current = nextScreen
       setScreen(nextScreen)
     }
@@ -140,9 +143,13 @@ export default function App() {
 
   return (
     <div className="page-shell" id="home">
-      <SiteHeader activeItem={screen === 'policy' ? 'policy' : screen === 'contact' ? 'contact' : 'rooms'} onHomeClick={() => navigate('search')} onRoomsClick={() => navigate('search')} onPolicyClick={openPolicy} onContactClick={() => navigate('contact')} />
-      <div className="page-content flow-page" key={screen}>
+      {screen === 'home'
+        ? <LandingHeader onFindRooms={() => navigate('search')} />
+        : <SiteHeader activeItem={screen === 'policy' ? 'policy' : screen === 'contact' ? 'contact' : 'rooms'} onHomeClick={() => navigate('home')} onRoomsClick={() => navigate('search')} onPolicyClick={openPolicy} onContactClick={() => navigate('contact')} />}
+      <div className={`page-content ${screen === 'home' ? 'landing-frame' : 'flow-page'}`} key={screen}>
         {showProgress && <Progress step={screen === 'booking' ? 2 : screen === 'payment' || screen === 'redirect' ? 3 : 4} />}
+
+        {screen === 'home' && <LandingPage onFindRooms={() => navigate('search')} />}
 
         {screen === 'policy' && <PolicyPage onBackToSearch={() => backTo('search')} onContact={() => navigate('contact')} />}
 
@@ -191,7 +198,7 @@ export default function App() {
           </section>
         )}
       </div>
-      <SiteFooter />
+      {screen === 'home' ? <LandingFooter onFindRooms={() => navigate('search')} /> : <SiteFooter />}
     </div>
   )
 }
