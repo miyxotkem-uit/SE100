@@ -1,6 +1,14 @@
 import './AlertBanner.css'
 
 const ALERT_CONFIG = {
+  'confirm-cancel': {
+    title: 'Đặt phòng chưa được hủy.',
+    description: 'Xem lại khoản cọc dự kiến được hoàn và xác nhận hủy trước khi cập nhật tài khoản nhận tiền.',
+  },
+  'confirm-cancellation': {
+    title: 'Đặt phòng chưa được hủy.',
+    description: 'Xem lại khoản cọc dự kiến được hoàn và xác nhận hủy trước khi cập nhật tài khoản nhận tiền.',
+  },
   'update-account': {
     title: 'Khoản hoàn chưa được chuyển tới tài khoản hiện tại.',
     description: 'Vui lòng cung cấp lại tài khoản nhận hoàn. Số tiền hoàn không thay đổi.',

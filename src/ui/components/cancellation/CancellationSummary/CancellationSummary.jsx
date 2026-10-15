@@ -14,6 +14,9 @@ export default function CancellationSummary({
 
   const getBadge = () => {
     switch (status) {
+      case 'confirm-cancel':
+      case 'confirm-cancellation':
+        return <span className="summary-badge badge-update">• Chờ xác nhận hủy</span>
       case 'refunded':
         return <span className="summary-badge badge-refunded">• Đã hoàn cọc</span>
       case 'account-received':

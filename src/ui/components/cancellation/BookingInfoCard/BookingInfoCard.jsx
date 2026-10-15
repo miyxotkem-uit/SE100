@@ -14,6 +14,7 @@ export default function BookingInfoCard({
   checkOutTime = '12:00 · Thứ Hai',
   totalStay = 2400000,
   depositPaid = 1200000,
+  cancellationPending = false,
 }) {
   const money = (val) => new Intl.NumberFormat('vi-VN').format(val) + ' đ'
 
@@ -26,7 +27,9 @@ export default function BookingInfoCard({
       <div className="card-content">
         <div className="card-meta-header">
           <span className="booking-code">{bookingCode}</span>
-          <span className="status-badge-cancelled">• Đã hủy</span>
+          <span className="status-badge-cancelled">
+            • {cancellationPending ? 'Chờ xác nhận' : 'Đã hủy'}
+          </span>
         </div>
 
         <h2 className="card-room-name">{roomName}</h2>

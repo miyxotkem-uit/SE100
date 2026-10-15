@@ -23,9 +23,9 @@ export const MOCK_CANCELLATIONS = {
     deduction: 0,
     refundAmount: 1200000,
     cancelTime: '10:32 · 14/10/2026 (UTC+7)',
-    cancelStatus: 'Đã hủy · Không thể khôi phục',
+    cancelStatus: 'Chờ xác nhận hủy',
     maskedEmail: 'm•••@gmail.com',
-    initialStatus: 'update-account',
+    initialStatus: 'confirm-cancel',
     policyRule: 'Áp dụng ví dụ: hủy trước 14:00 · 17/10/2026, hoàn 100% cọc.',
     accountInfo: {
       bank: 'ACB · Ngân hàng Á Châu',

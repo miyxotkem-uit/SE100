@@ -2,9 +2,10 @@
  * CancellationPage — Trang chính cho luồng hủy phòng & hoàn cọc.
  *
  * Render theo trạng thái (status) theo thiết kế Figma:
- *   - "update-account"   (Màn 1) → Form cập nhật tài khoản nhận hoàn
- *   - "account-received" (Màn 2) → Knock đã nhận tài khoản mới, email xác nhận & timeline
- *   - "refunded"         (Màn 3) → Tiền cọc đã được hoàn, chi tiết hoàn tất & timeline full
+ *   - "confirm-cancellation" → Xác nhận hủy phòng
+ *   - "update-account"        → Form cập nhật tài khoản nhận hoàn
+ *   - "account-received"      → Knock đã nhận tài khoản mới, email xác nhận & timeline
+ *   - "refunded"              → Tiền cọc đã được hoàn, chi tiết hoàn tất & timeline full
  *
  * Nhận `bookingCode` và `initialStatus` từ URL hoặc props.
  */
@@ -16,6 +17,7 @@ import AlertBanner from '../../components/cancellation/AlertBanner'
 import DemoBanner from '../../components/cancellation/DemoBanner'
 import BookingInfoCard from '../../components/cancellation/BookingInfoCard'
 import CancellationSummary from '../../components/cancellation/CancellationSummary'
+import ConfirmCancelForm from '../../components/cancellation/ConfirmCancelForm'
 import RefundAccountForm from '../../components/cancellation/RefundAccountForm'
 import ReceivedAccountInfo from '../../components/cancellation/ReceivedAccountInfo'
 import RefundTimeline from '../../components/cancellation/RefundTimeline'
@@ -23,6 +25,14 @@ import { getCancellationData } from '../../mock/cancellations'
 import './CancellationPage.css'
 
 const TITLES = {
+  'confirm-cancel': {
+    h1: 'Xác nhận hủy đặt phòng.',
+    sub: 'Kiểm tra thông tin đặt phòng và điều kiện hoàn cọc. Sau khi xác nhận, bạn sẽ chuyển sang bước cập nhật tài khoản nhận tiền hoàn.',
+  },
+  'confirm-cancellation': {
+    h1: 'Xác nhận hủy đặt phòng.',
+    sub: 'Kiểm tra thông tin đặt phòng và điều kiện hoàn cọc. Sau khi xác nhận, bạn sẽ chuyển sang bước cập nhật tài khoản nhận tiền hoàn.',
+  },
   'update-account': {
     h1: 'Cập nhật tài khoản nhận hoàn.',
     sub: 'Đặt phòng đã hủy. Bạn chỉ cần bổ sung tài khoản để Knock tiếp tục xử lý khoản hoàn.',
@@ -44,10 +54,16 @@ export default function CancellationPage({
   onContactClick,
 }) {
   const data = getCancellationData(bookingCode)
-  const [status, setStatus] = useState(initialStatus || data.initialStatus || 'update-account')
-  const [accountInfo, setAccountInfo] = useState(data.accountInfo)
+  const isConfirm = initialStatus === 'confirm-cancellation' || initialStatus === 'confirm-cancel'
+  const startStatus = initialStatus
+    ? (isConfirm ? 'confirm-cancel' : initialStatus)
+    : (data.initialStatus || 'confirm-cancel')
 
-  const currentTitle = TITLES[status] || TITLES['update-account']
+  const [status, setStatus] = useState(startStatus)
+  const [accountInfo, setAccountInfo] = useState(data.accountInfo)
+  const cancellationPending = status === 'confirm-cancel' || status === 'confirm-cancellation'
+
+  const currentTitle = TITLES[status] || TITLES['confirm-cancel']
 
   function handleAccountSubmit(formData) {
     const rawNumber = formData.accountNumber.replace(/\s+/g, '')
@@ -66,6 +82,18 @@ export default function CancellationPage({
     // Sau khi gửi form thành công -> chuyển sang Màn 2 (Knock đã nhận tài khoản mới)
     setStatus('account-received')
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function handleCancellationConfirm() {
+    setStatus('update-account')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setTimeout(() => {
+      const inputEl = document.getElementById('refund-acc-num') || document.getElementById('refund-bank')
+      if (inputEl) {
+        inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        inputEl.focus()
+      }
+    }, 120)
   }
 
   function handleFocusForm() {
@@ -108,12 +136,14 @@ export default function CancellationPage({
                   <span className="recorded-val">{data.bookingCode} / {data.roomCode}</span>
                 </div>
                 <div className="recorded-info-row">
-                  <span className="recorded-label">Thời gian hủy</span>
-                  <span className="recorded-val">{data.cancelTime}</span>
+                  <span className="recorded-label">{cancellationPending ? 'Trạng thái yêu cầu' : 'Thời gian hủy'}</span>
+                  <span className="recorded-val">{cancellationPending ? 'Chờ bạn xác nhận' : data.cancelTime}</span>
                 </div>
                 <div className="recorded-info-row">
                   <span className="recorded-label">Trạng thái đặt phòng</span>
-                  <span className="recorded-val status-cancelled-text">{data.cancelStatus}</span>
+                  <span className="recorded-val status-cancelled-text">
+                    {cancellationPending ? 'Chờ xác nhận hủy' : 'Đã hủy · Không thể khôi phục'}
+                  </span>
                 </div>
               </div>
             </section>
@@ -127,6 +157,16 @@ export default function CancellationPage({
               refundDetails={data.refundDetails}
               onUpdateAccountClick={handleFocusForm}
             />
+
+            {cancellationPending && (
+              <ConfirmCancelForm
+                policyDeadline="14:00 · 17/10/2026"
+                refundPercent="100%"
+                refundAmount={data.refundAmount}
+                onConfirmCancel={handleCancellationConfirm}
+                onKeepBooking={onBackToHome}
+              />
+            )}
 
             {status === 'update-account' && (
               <RefundAccountForm
@@ -187,6 +227,7 @@ export default function CancellationPage({
               checkOutTime={data.checkOutTime}
               totalStay={data.totalStay}
               depositPaid={data.depositPaid}
+              cancellationPending={cancellationPending}
             />
           </div>
         </div>
