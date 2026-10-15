@@ -1,0 +1,130 @@
+.cancellation-booking-card {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border, #e0ded5);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.card-image-wrap {
+  width: 100%;
+  height: 200px;
+  overflow: hidden;
+  background-color: #ede9e1;
+}
+
+.card-room-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.card-content {
+  padding: 24px 24px 20px;
+}
+
+.card-meta-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.booking-code {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-muted, #60685d);
+  letter-spacing: 0.5px;
+}
+
+.status-badge-cancelled {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: #f1f3f2;
+  color: #49544c;
+  padding: 3px 8px;
+  border-radius: 3px;
+}
+
+.card-room-name {
+  margin: 0;
+  font-family: Tinos, Georgia, serif;
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--color-text, #353a32);
+}
+
+.card-room-sub {
+  margin: 6px 0 0;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-muted, #60685d);
+}
+
+.card-divider {
+  border: none;
+  border-top: 1px solid #ebe8df;
+  margin: 20px 0;
+}
+
+.card-schedule-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.schedule-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.schedule-label {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: var(--color-muted, #60685d);
+}
+
+.schedule-date {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text, #353a32);
+}
+
+.schedule-time {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: var(--color-muted, #60685d);
+}
+
+.card-financials {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.financial-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-muted, #60685d);
+}
+
+.financial-value {
+  color: var(--color-text, #353a32);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.card-footnote {
+  margin: 20px 0 0;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: #8f988e;
+  line-height: 1.4;
+}

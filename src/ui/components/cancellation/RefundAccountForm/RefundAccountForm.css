@@ -1,0 +1,178 @@
+.refund-account-form-section {
+  margin-bottom: 40px;
+}
+
+.form-section-heading {
+  margin: 0 0 6px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text, #353a32);
+}
+
+.form-section-desc {
+  margin: 0 0 20px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-muted, #60685d);
+}
+
+.refund-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  background-color: #ffffff;
+  border: 1px solid var(--color-border, #e0ded5);
+  padding: 10px 14px 12px;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease;
+}
+
+.form-group:focus-within {
+  border-color: var(--color-forest, #354c3e);
+}
+
+.form-group.has-error {
+  border-color: #c93b2b;
+}
+
+.form-label {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: var(--color-muted, #60685d);
+  margin-bottom: 4px;
+}
+
+.required-star {
+  color: #a94442;
+}
+
+.form-control {
+  border: none;
+  background: transparent;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 14px;
+  color: var(--color-text, #353a32);
+  padding: 0;
+  width: 100%;
+  outline: none;
+}
+
+.form-select {
+  cursor: pointer;
+  background-color: transparent;
+}
+
+.form-error-msg {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: #c93b2b;
+  margin-top: 4px;
+}
+
+.form-helper-note {
+  margin: 0 0 6px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 12px;
+  color: var(--color-muted, #60685d);
+  line-height: 1.5;
+}
+
+.form-email-box {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border, #e0ded5);
+  padding: 16px 18px;
+  box-sizing: border-box;
+}
+
+.email-box-title {
+  margin: 0 0 6px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-text, #353a32);
+}
+
+.email-box-desc {
+  margin: 0;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 12px;
+  color: var(--color-muted, #60685d);
+  line-height: 1.5;
+}
+
+.checkbox-confirm-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  margin: 8px 0 6px;
+}
+
+.checkbox-custom {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--color-forest, #354c3e);
+  cursor: pointer;
+}
+
+.checkbox-text {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-text, #353a32);
+  line-height: 1.5;
+}
+
+.form-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.submit-account-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: #2e3e32;
+  color: #ffffff;
+  border: none;
+  padding: 13px 22px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color 0.15s ease;
+}
+
+.submit-account-btn:hover {
+  background-color: #212c24;
+}
+
+.btn-arrow {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.security-footnote {
+  margin: 16px 0 0;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: #7b857a;
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .form-actions-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
