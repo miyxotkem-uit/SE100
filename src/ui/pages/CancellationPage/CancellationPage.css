@@ -1,0 +1,149 @@
+/**
+ * CancellationPage — Styles
+ *
+ * Layout 2 cột cho luồng hủy phòng & hoàn cọc khớp thiết kế Figma.
+ * Cột trái: Thông tin đã ghi nhận, khoản hoàn cọc, form/timeline, liên hệ
+ * Cột phải: Card chi tiết phòng (BookingInfoCard)
+ */
+
+.cancellation-page-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-color: var(--color-canvas, #f5f2eb);
+  color: var(--color-text, #353a32);
+  font-family: Inter, Arial, sans-serif;
+}
+
+
+
+/* Phần nội dung trang */
+.cancellation-main-wrap {
+  width: min(1140px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 32px 0 64px;
+  flex: 1;
+}
+
+.cancellation-intro {
+  margin-bottom: 28px;
+}
+
+.cancellation-eyebrow {
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  color: var(--color-gold, #a98c62);
+  text-transform: uppercase;
+}
+
+.cancellation-heading {
+  margin: 0 0 10px;
+  font-family: Tinos, Georgia, serif;
+  font-size: clamp(30px, 3.5vw, 42px);
+  font-weight: 400;
+  color: #1f2933;
+  line-height: 1.25;
+}
+
+.cancellation-subcopy {
+  margin: 0;
+  font-size: 15px;
+  color: var(--color-muted, #60685d);
+  line-height: 1.5;
+}
+
+/* Bố cục 2 cột */
+.cancellation-grid-layout {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  gap: 40px;
+  align-items: start;
+}
+
+.cancellation-left-col {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Section "Thông tin đã ghi nhận" */
+.recorded-info-section {
+  margin-bottom: 24px;
+}
+
+.recorded-section-title {
+  margin: 0 0 14px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text, #353a32);
+}
+
+.recorded-info-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recorded-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+}
+
+.recorded-label {
+  color: var(--color-muted, #60685d);
+}
+
+.recorded-val {
+  color: var(--color-text, #353a32);
+  font-weight: 500;
+  text-align: right;
+}
+
+.status-cancelled-text {
+  color: #49544c;
+  font-weight: 600;
+}
+
+/* Section hỗ trợ cuối trang */
+.cancellation-support-block {
+  margin-top: 20px;
+  padding-top: 24px;
+  border-top: 1px solid #e2dfd5;
+}
+
+.support-heading {
+  margin: 0 0 6px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text, #353a32);
+}
+
+.support-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted, #60685d);
+  line-height: 1.5;
+}
+
+/* Responsive */
+@media (max-width: 960px) {
+  .cancellation-grid-layout {
+    grid-template-columns: 1fr;
+  }
+  .cancellation-right-col {
+    order: -1;
+    margin-bottom: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .cancellation-main-wrap {
+    width: calc(100% - 32px);
+    padding: 24px 0 48px;
+  }
+}
