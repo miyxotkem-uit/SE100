@@ -59,6 +59,9 @@ export default function RefundAccountForm({
       <p className="form-section-desc">
         Vui lòng cung cấp tài khoản bạn có quyền sử dụng để nhận khoản hoàn. Các trường có dấu * là bắt buộc.
       </p>
+      <p className="account-update-once-note" role="note">
+        Bạn chỉ có thể cập nhật tài khoản nhận hoàn một lần. Vui lòng kiểm tra kỹ thông tin trước khi gửi.
+      </p>
 
       <form className="refund-form" onSubmit={handleSubmit} noValidate>
         <div className={`form-group ${errors.bank ? 'has-error' : ''}`}>

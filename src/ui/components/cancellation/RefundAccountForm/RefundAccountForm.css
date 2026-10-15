@@ -17,6 +17,17 @@
   color: var(--color-muted, #60685d);
 }
 
+.account-update-once-note {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--color-gold, #a98c62);
+  background: #f0ece3;
+  color: #5d5548;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .refund-form {
   display: flex;
   flex-direction: column;

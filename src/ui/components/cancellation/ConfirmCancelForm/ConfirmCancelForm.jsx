@@ -10,6 +10,9 @@ export default function ConfirmCancelForm({
 }) {
   const [agreed, setAgreed] = useState(false)
   const [error, setError] = useState('')
+  const [confirmationOpen, setConfirmationOpen] = useState(false)
+  const [cancellationReason, setCancellationReason] = useState('')
+  const [reasonError, setReasonError] = useState('')
 
   const money = (val) => new Intl.NumberFormat('vi-VN').format(val) + ' đ'
 
@@ -20,9 +23,20 @@ export default function ConfirmCancelForm({
       return
     }
     setError('')
-    if (onConfirmCancel) {
-      onConfirmCancel()
+    setConfirmationOpen(true)
+  }
+
+  function handleFinalConfirmation(e) {
+    e.preventDefault()
+    const reason = cancellationReason.trim()
+    if (!reason) {
+      setReasonError('Vui lòng nhập lý do hủy phòng.')
+      return
     }
+
+    setReasonError('')
+    setConfirmationOpen(false)
+    if (onConfirmCancel) onConfirmCancel(reason)
   }
 
   return (
@@ -97,6 +111,64 @@ export default function ConfirmCancelForm({
           Cần hỗ trợ thêm trước khi quyết định? Trả lời email đặt phòng để trao đổi trực tiếp với nhân viên Knock.
         </p>
       </form>
+
+      {confirmationOpen && (
+        <div
+          className="cancel-dialog-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setConfirmationOpen(false)
+          }}
+        >
+          <section
+            className="cancel-confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-dialog-title"
+            aria-describedby="cancel-dialog-description"
+          >
+            <p className="cancel-dialog-eyebrow">XÁC NHẬN LẦN CUỐI</p>
+            <h2 id="cancel-dialog-title">Bạn có chắc chắn muốn hủy phòng?</h2>
+            <p id="cancel-dialog-description" className="cancel-dialog-description">
+              Yêu cầu hủy phòng sẽ không thể hoàn tác. Vui lòng cho Knock biết lý do hủy trước khi tiếp tục.
+            </p>
+
+            <form className="cancel-reason-form" onSubmit={handleFinalConfirmation} noValidate>
+              <label className="cancel-reason-label" htmlFor="cancel-reason">
+                Lý do hủy phòng <span aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="cancel-reason"
+                className={`cancel-reason-input${reasonError ? ' has-error' : ''}`}
+                value={cancellationReason}
+                onChange={(e) => {
+                  setCancellationReason(e.target.value)
+                  if (reasonError && e.target.value.trim()) setReasonError('')
+                }}
+                placeholder="Chia sẻ ngắn gọn lý do bạn muốn hủy đặt phòng..."
+                rows={4}
+                maxLength={500}
+                required
+                autoFocus
+                aria-invalid={Boolean(reasonError)}
+                aria-describedby={reasonError ? 'cancel-reason-error' : undefined}
+              />
+              {reasonError && (
+                <span id="cancel-reason-error" className="cancel-reason-error" role="alert">
+                  {reasonError}
+                </span>
+              )}
+              <div className="cancel-dialog-actions">
+                <button type="button" className="cancel-dialog-back-btn" onClick={() => setConfirmationOpen(false)}>
+                  Quay lại
+                </button>
+                <button type="submit" className="cancel-dialog-submit-btn">
+                  Xác nhận hủy phòng
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </section>
   )
 }

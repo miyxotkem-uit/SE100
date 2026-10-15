@@ -9,7 +9,6 @@ export default function ReceivedAccountInfo({
   maskedEmail = 'm•••@gmail.com',
   bookingCode = 'KN-261024-084',
   refundAmount = 1200000,
-  onEditAccount,
 }) {
   const money = (val) => new Intl.NumberFormat('vi-VN').format(val) + ' đ'
 
@@ -18,15 +17,6 @@ export default function ReceivedAccountInfo({
       <section className="received-account-card" aria-label="Tài khoản mới đã tiếp nhận">
         <div className="received-card-header">
           <h3 className="received-card-title">Tài khoản mới đã tiếp nhận</h3>
-          {onEditAccount && (
-            <button
-              type="button"
-              className="edit-account-btn"
-              onClick={onEditAccount}
-            >
-              Cập nhật lại tài khoản ↗
-            </button>
-          )}
         </div>
 
         <div className="received-grid">
@@ -49,6 +39,9 @@ export default function ReceivedAccountInfo({
         </div>
 
         <p className="received-note">{previousAccountNote}</p>
+        <p className="account-update-limit-note" role="status">
+          Tài khoản nhận hoàn chỉ được cập nhật một lần. Thông tin đã tiếp nhận không thể chỉnh sửa.
+        </p>
       </section>
 
       <section className="email-sent-section" aria-label="Email xác nhận tiếp nhận">

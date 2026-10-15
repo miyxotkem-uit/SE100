@@ -24,6 +24,23 @@ import RefundTimeline from '../../components/cancellation/RefundTimeline'
 import { getCancellationData } from '../../mock/cancellations'
 import './CancellationPage.css'
 
+function readSavedAccountUpdate(bookingCode) {
+  try {
+    const saved = window.localStorage.getItem(`knock-refund-account:${bookingCode}`)
+    return saved ? JSON.parse(saved) : null
+  } catch {
+    return null
+  }
+}
+
+function saveAccountUpdate(bookingCode, accountInfo) {
+  try {
+    window.localStorage.setItem(`knock-refund-account:${bookingCode}`, JSON.stringify(accountInfo))
+  } catch {
+    // Keep the current page flow usable when browser storage is unavailable.
+  }
+}
+
 const TITLES = {
   'confirm-cancel': {
     h1: 'Xác nhận hủy đặt phòng.',
@@ -54,13 +71,19 @@ export default function CancellationPage({
   onContactClick,
 }) {
   const data = getCancellationData(bookingCode)
+  const savedAccountUpdate = readSavedAccountUpdate(data.bookingCode)
   const isConfirm = initialStatus === 'confirm-cancellation' || initialStatus === 'confirm-cancel'
-  const startStatus = initialStatus
-    ? (isConfirm ? 'confirm-cancel' : initialStatus)
-    : (data.initialStatus || 'confirm-cancel')
+  const startStatus = initialStatus === 'refunded'
+    ? 'refunded'
+    : savedAccountUpdate
+      ? 'account-received'
+      : initialStatus
+        ? (isConfirm ? 'confirm-cancel' : initialStatus)
+        : (data.initialStatus || 'confirm-cancel')
 
   const [status, setStatus] = useState(startStatus)
-  const [accountInfo, setAccountInfo] = useState(data.accountInfo)
+  const [accountInfo, setAccountInfo] = useState(savedAccountUpdate || data.accountInfo)
+  const [cancellationReason, setCancellationReason] = useState('')
   const cancellationPending = status === 'confirm-cancel' || status === 'confirm-cancellation'
 
   const currentTitle = TITLES[status] || TITLES['confirm-cancel']
@@ -71,20 +94,23 @@ export default function CancellationPage({
     const now = new Date()
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()} (UTC+7)`
 
-    setAccountInfo({
+    const updatedAccountInfo = {
       bank: formData.bank,
       maskedAccountNumber: `•••• ${last4}`,
       accountHolder: formData.accountHolder,
       receivedAt: timeStr,
       previousAccountNote: `Thông tin minh họa · Tài khoản mới thay thế tài khoản cũ.`,
-    })
+    }
+    setAccountInfo(updatedAccountInfo)
+    saveAccountUpdate(data.bookingCode, updatedAccountInfo)
 
     // Sau khi gửi form thành công -> chuyển sang Màn 2 (Knock đã nhận tài khoản mới)
     setStatus('account-received')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function handleCancellationConfirm() {
+  function handleCancellationConfirm(reason) {
+    setCancellationReason(reason)
     setStatus('update-account')
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setTimeout(() => {
@@ -145,6 +171,12 @@ export default function CancellationPage({
                     {cancellationPending ? 'Chờ xác nhận hủy' : 'Đã hủy · Không thể khôi phục'}
                   </span>
                 </div>
+                {!cancellationPending && cancellationReason && (
+                  <div className="recorded-info-row">
+                    <span className="recorded-label">Lý do hủy</span>
+                    <span className="recorded-val">{cancellationReason}</span>
+                  </div>
+                )}
               </div>
             </section>
 
@@ -155,7 +187,7 @@ export default function CancellationPage({
               refundAmount={data.refundAmount}
               policyRule={data.policyRule}
               refundDetails={data.refundDetails}
-              onUpdateAccountClick={handleFocusForm}
+              onUpdateAccountClick={status === 'update-account' ? handleFocusForm : undefined}
             />
 
             {cancellationPending && (
@@ -186,7 +218,6 @@ export default function CancellationPage({
                   maskedEmail={data.maskedEmail}
                   bookingCode={data.bookingCode}
                   refundAmount={data.refundAmount}
-                  onEditAccount={handleFocusForm}
                 />
                 <RefundTimeline
                   status={status}
