@@ -90,5 +90,26 @@ ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Cho phép đọc danh sách phòng" ON rooms FOR SELECT USING (true);
 CREATE POLICY "Cho phép đọc đặt phòng" ON bookings FOR SELECT USING (true);
 CREATE POLICY "Cho phép tạo đặt phòng" ON bookings FOR INSERT WITH CHECK (true);
-CREATE POLICY "Cho phép cập nhật đặt phòng" ON bookings FOR UPDATE USING (true);
+CREATE POLICY "Cho phép cập nhật đặt phòng" ON bookings FOR UPDATE USING (true) WITH CHECK (true);
 CREATE POLICY "Cho phép hủy/xóa đặt phòng" ON bookings FOR DELETE USING (true);
+
+-- 4. BỔ SUNG CỘT & CẬP NHẬT QUYỀN CHO MÀN HÌNH HỦY PHÒNG & HOÀN CỌC
+-- Dán và chạy đoạn này trên Supabase SQL Editor nếu bảng bookings đã tồn tại
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS deposit_paid NUMERIC DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancellation_reason TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_amount NUMERIC DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_deduction NUMERIC DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_bank TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_account_number TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_account_holder TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_status TEXT DEFAULT 'chua_yeu_cau';
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_received_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_completed_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_transaction_code TEXT;
+
+-- Cập nhật quyền cập nhật dữ liệu (Row Level Security) cho phép sửa đơn đặt phòng
+DROP POLICY IF EXISTS "Cho phép cập nhật đặt phòng" ON bookings;
+CREATE POLICY "Cho phép cập nhật đặt phòng" ON bookings FOR UPDATE USING (true) WITH CHECK (true);
+
+
