@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { LuatDatPhongService } = require('../../dist/luat-dat-phong/luat-dat-phong.service');
+const { LuatDatPhongService } = require('../../dist/domain/luat-dat-phong.service');
 
 const luat = new LuatDatPhongService();
 
