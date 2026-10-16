@@ -43,7 +43,7 @@ function BookingSummary({ rooms, search }) {
         {rooms.map((room) => <p key={room.id}>{room.name} · 2 người lớn · {money(room.price)} × {nights} đêm</p>)}
         <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p>
         <p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-        <p>{nights} đêm · {search?.adults ?? 4} người lớn · {search?.children ?? 0} trẻ em</p>
+        <p>{nights} đêm · {search?.adults ?? 2} người lớn · {search?.children ?? 0} trẻ em</p>
       </div>
       <div className="summary-costs">
         <p>Tiền phòng: {money(total)}</p>
@@ -125,11 +125,52 @@ export default function App() {
 
   function confirmBooking(details) {
     setGuest(details)
-    setBookingCode('DEMO-KNOCK-2410')
+    const code = `KNOCK-${Date.now().toString().slice(-4)}`
+    setBookingCode(code)
     navigate('payment')
   }
 
+  async function saveBookingToDatabase(status = 'da_dat') {
+    try {
+      const nights = Math.max(search?.nights ?? 1, 1)
+      const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
+      const primaryRoom = selectedRooms[0]
+
+      const record = {
+        booking_code: bookingCode || `KNOCK-${Date.now().toString().slice(-4)}`,
+        room_id: primaryRoom?.id || null,
+        room_ids: selectedRooms.map((r) => r.id),
+        guest_name: guest?.name || 'Khách',
+        guest_phone: guest?.phone || '',
+        guest_email: guest?.email || '',
+        guest_note: guest?.note || '',
+        check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
+        check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+        guests_count: (Number(search?.adults) || 2) + (Number(search?.children) || 0),
+        room_price: Number(primaryRoom?.price) || 0,
+        nights,
+        total_price: total,
+        payment_method: paymentMethod || 'vnpay',
+        status
+      }
+
+      await fetch('https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings', {
+        method: 'POST',
+        headers: {
+          apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+          Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify(record)
+      })
+    } catch (err) {
+      console.error('Lỗi khi lưu đơn vào CSDL Supabase:', err)
+    }
+  }
+
   function finishPayment() {
+    saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_thanh_toan' : 'da_dat')
     if (paymentMethod === 'bank') {
       navigate('pending')
       return

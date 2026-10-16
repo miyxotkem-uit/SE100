@@ -101,7 +101,7 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
             <div className="summary-details">
               {rooms.map((room) => <p key={room.id}>{room.name} · 2 người lớn · {formatMoney(room.price)} × {search?.nights ?? 1} đêm</p>)}
               <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p><p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-              <p>{search?.nights ?? 1} đêm · {search?.adults ?? 4} người lớn · {search?.children ?? 0} trẻ em</p>
+              <p>{search?.nights ?? 1} đêm · {search?.adults ?? 2} người lớn · {search?.children ?? 0} trẻ em</p>
             </div>
             <div className="summary-costs"><p>Tiền phòng: {formatMoney(total)}</p><p>Phụ thu: 0đ (trong số khách tiêu chuẩn)</p><strong>Tổng cộng: {formatMoney(total)}</strong></div>
             <div className="policy-placeholder">Tỷ lệ cọc: [ĐIỀN SAU: 50% hoặc 100%]<br />Tiền cọc: chờ cấu hình tỷ lệ<br />Thiết lập sản phẩm · không phải lỗi của khách.</div>
