@@ -4,15 +4,17 @@ Mã nhóm: 02
 
 Đề tài: Quản lý homestay vài phòng
 
-| Mã thành viên | Phân vai |
-|---|---|
-| N02-A | Phụ trách mô hình và thiết kế |
-| N02-B | Phụ trách yêu cầu |
-| N02-C | Phụ trách chất lượng và CI + Điều phối |
+| Mã thành viên | Phân vai                               |
+| ------------- | -------------------------------------- |
+| N02-A         | Phụ trách mô hình và thiết kế          |
+| N02-B         | Phụ trách yêu cầu                      |
+| N02-C         | Phụ trách chất lượng và CI + Điều phối |
 
 <!-- Bốn ô đầu dài một trang. Viết xong mục nào thì xoá dòng giữ chỗ "điền" của mục đó. Gọi thành viên bằng mã (N07-A…). -->
 
 ## 1. Đã làm gì
+
+docs/yeu-cau.md, docs/phong-van
 
 <!-- điền: luồng chính chạy trên URL deploy (ghi URL), docs/yeu-cau.md, docs/phong-van.md, PR chính; việc chưa xong và lý do -->
 
