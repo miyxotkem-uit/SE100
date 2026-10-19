@@ -1,15 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import calendarIcon from '../assets/calendar.svg'
-import minusIcon from '../assets/minus.svg'
-import plusIcon from '../assets/plus.svg'
 import arrowIcon from '../assets/arrow-up-right.svg'
 import './RoomSearchForm.css'
 
 const initialSearch = {
   checkIn: '2026-10-24',
   checkOut: '2026-10-25',
-  adults: 4,
-  children: 0,
+  requiredCapacity: 4,
 }
 
 function countNights(checkIn, checkOut) {
@@ -45,38 +42,6 @@ function formatDate(value) {
   return date && !Number.isNaN(date.getTime())
     ? new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
     : ''
-}
-
-function GuestStepper({ label, value, onChange, min = 0 }) {
-  function adjust(amount) {
-    onChange(Math.max(min, value + amount))
-  }
-
-  return (
-    <div className="guest-stepper">
-      <span className="guest-label">{label}</span>
-      <button
-        className="stepper-button"
-        type="button"
-        aria-label={`Giảm ${label.toLowerCase()}`}
-        disabled={value <= min}
-        onClick={() => adjust(-1)}
-      >
-        <img src={minusIcon} alt="" />
-      </button>
-      <output className="guest-count" aria-label={`${value} ${label.toLowerCase()}`}>
-        {value}
-      </output>
-      <button
-        className="stepper-button"
-        type="button"
-        aria-label={`Tăng ${label.toLowerCase()}`}
-        onClick={() => adjust(1)}
-      >
-        <img src={plusIcon} alt="" />
-      </button>
-    </div>
-  )
 }
 
 function DateField({ id, label, value, onChange, min, invalid = false }) {
@@ -222,11 +187,11 @@ function DateField({ id, label, value, onChange, min, invalid = false }) {
 
 export default function RoomSearchForm({ onSearch, initialValues, compact = false, isSearching = false }) {
   const [search, setSearch] = useState(() => {
-    const adults = Number(initialValues?.adults ?? initialSearch.adults)
+    const requiredCapacity = Number(initialValues?.requiredCapacity ?? initialValues?.roomCapacity ?? initialSearch.requiredCapacity)
     return {
       ...initialSearch,
       ...initialValues,
-      adults: Number.isFinite(adults) ? Math.max(1, Math.floor(adults)) : 1,
+      requiredCapacity: Number.isFinite(requiredCapacity) ? Math.min(4, Math.max(2, Math.floor(requiredCapacity))) : 4,
     }
   })
   const [error, setError] = useState('')
@@ -245,10 +210,6 @@ export default function RoomSearchForm({ onSearch, initialValues, compact = fals
     setError('')
     if (!search.checkIn || !search.checkOut || search.checkOut <= search.checkIn) {
       setError('Ngày trả phòng phải lớn hơn ngày nhận phòng.')
-      return
-    }
-    if (search.adults < 1) {
-      setError('Cần ít nhất 1 người lớn để tìm phòng.')
       return
     }
     const today = toISODate(new Date())
@@ -284,33 +245,24 @@ export default function RoomSearchForm({ onSearch, initialValues, compact = fals
           onChange={(value) => update('checkOut', value)}
         />
 
-        <div className="guest-controls" aria-label="Số lượng khách">
-          <GuestStepper
-            label="Người lớn"
-            value={search.adults}
-            min={1}
-            onChange={(value) => update('adults', value)}
-          />
-          <GuestStepper
-            label="Trẻ em"
-            value={search.children}
-            onChange={(value) => update('children', value)}
-          />
-        </div>
+        <label className="capacity-field" htmlFor="room-capacity">
+          <span className="field-label">Số khách cần chứa mỗi phòng</span>
+          <select id="room-capacity" value={search.requiredCapacity} onChange={(event) => update('requiredCapacity', Number(event.target.value))}>
+            {[2, 3, 4].map((capacity) => <option value={capacity} key={capacity}>Tối thiểu {capacity} khách</option>)}
+          </select>
+        </label>
 
         <div className="search-action">
           <button className="primary-button" type="submit" disabled={isSearching}>
             <span>{isSearching ? 'Đang tìm phòng…' : 'Tìm phòng'}</span>
             <img src={arrowIcon} alt="" />
           </button>
-          <p className="search-summary">
-            {nights} đêm · {search.adults} người lớn
-          </p>
+          <p className="search-summary">Chứa ít nhất {search.requiredCapacity} khách · {nights} đêm</p>
         </div>
       </div>
 
       {error && <p className="search-error" role="alert">{error}</p>}
-      <p className="arrival-note">Nhận phòng 14:00 · Trả phòng 12:00 · Tuổi trẻ em miễn phí: [ĐIỀN SAU: X tuổi]</p>
+      <p className="arrival-note">Nhận 14:00 · Trả 12:00 · Chọn số khách tối thiểu một phòng cần chứa. Thông tin người lớn và trẻ em sẽ được nhập sau khi chọn phòng.</p>
     </form>
   )
 }

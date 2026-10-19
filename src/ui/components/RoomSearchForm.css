@@ -275,6 +275,35 @@
   border-bottom-color: var(--color-forest);
 }
 
+.capacity-field {
+  display: flex;
+  height: 88px;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+
+.capacity-field select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 24px 4px 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.capacity-field:focus-within { border-color: var(--color-forest); }
+.capacity-field select:focus-visible { outline: none; border-bottom-color: var(--color-forest); }
+
 .date-field.invalid {
   border-color: #e33d36;
 }
@@ -389,7 +418,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .guest-controls {
+  .capacity-field {
     grid-column: 1;
   }
 
@@ -410,7 +439,7 @@
     gap: 12px;
   }
 
-  .guest-controls,
+  .capacity-field,
   .search-action {
     grid-column: auto;
     grid-row: auto;
