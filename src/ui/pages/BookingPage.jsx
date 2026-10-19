@@ -50,7 +50,12 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
     event.preventDefault()
     const errors = {}
     if (!details.name.trim()) errors.name = 'Vui lòng nhập họ và tên.'
-    if (!details.phone.trim()) errors.phone = 'Vui lòng nhập số điện thoại.'
+    const phoneClean = details.phone.trim().replace(/\s+/g, '')
+    if (!phoneClean) {
+      errors.phone = 'Vui lòng nhập số điện thoại.'
+    } else if (!/^0\d{9,10}$/.test(phoneClean)) {
+      errors.phone = 'Số điện thoại phải từ 10 đến 11 chữ số và bắt đầu bằng số 0.'
+    }
     if (!details.email.trim()) errors.email = 'Vui lòng nhập email.'
     else if (event.currentTarget.querySelector('input[type="email"]')?.validity.typeMismatch) errors.email = 'Email chưa đúng định dạng.'
     setFieldErrors(errors)
@@ -106,7 +111,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
           <div className="summary-details">
             {rooms.map((room) => <p key={room.id}>{room.name} · 2 người lớn · {formatMoney(room.price)} × {nights} đêm</p>)}
             <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p><p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-            <p>{nights} đêm · {search?.adults ?? 4} người lớn · {search?.children ?? 0} trẻ em</p>
+            <p>{nights} đêm · {search?.adults ?? 2} người lớn · {search?.children ?? 0} trẻ em</p>
           </div>
           <div className="summary-costs"><p>Tiền phòng: {formatMoney(total)}</p><p>Phụ thu: 0đ (trong số khách tiêu chuẩn)</p><strong>Tổng cộng: {formatMoney(total)}</strong></div>
           <div className="policy-placeholder">Tỷ lệ cọc: [ĐIỀN SAU: 50% hoặc 100%]<br />Tiền cọc: chờ cấu hình tỷ lệ<br />Thiết lập sản phẩm · không phải lỗi của khách.</div>
