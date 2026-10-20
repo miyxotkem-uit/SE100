@@ -12,10 +12,7 @@ function InfoField({ label, value, onChange, type = 'text', required = false, pl
 export default function BookingPage({ rooms, search, initialGuest, onDraftChange, onBack, onContinue }) {
   const [details, setDetails] = useState(() => ({
     name: '', phone: '', email: '', note: '', ...initialGuest,
-    adultGuests: initialGuest?.adultGuests?.length ? initialGuest.adultGuests : [{ name: '' }],
-    children: initialGuest?.children || [],
   }))
-  const [childrenIncluded, setChildrenIncluded] = useState(Boolean(initialGuest?.children?.length))
   const [fieldErrors, setFieldErrors] = useState({})
   const [accepted, setAccepted] = useState(false)
   const [showLeaveDialog, setShowLeaveDialog] = useState(false)
@@ -27,10 +24,12 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
   const leaveDialogWasOpen = useRef(false)
   const nights = Math.max(search?.nights ?? 1, 1)
   const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
-  const guestCount = details.adultGuests.length + details.children.length
+  const adultsCount = Math.max(1, Number(search?.adults) || 1)
+  const childrenCount = Math.max(0, Number(search?.children) || 0)
+  const guestCount = adultsCount + childrenCount
   const capacity = getRoomCapacity(rooms)
-  const hasCapacity = rooms.length > 0 && details.adultGuests.length > 0 && guestCount <= capacity.maximum
-  const surcharge = getGuestSurcharge(rooms, details.adultGuests.length, details.children || [])
+  const hasCapacity = rooms.length > 0 && guestCount <= capacity.maximum
+  const surcharge = getGuestSurcharge(rooms, adultsCount, [])
   const surchargeTotal = surcharge.total * nights
   const total = roomTotal + surchargeTotal
 
@@ -58,62 +57,6 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
     })
   }
 
-  function updateGuest(list, index, field, value) {
-    setFieldErrors((current) => {
-      const next = { ...current }
-      delete next[`${list}-${index}-${field}`]
-      return next
-    })
-    setDetails((current) => {
-      const updated = {
-        ...current,
-        [list]: current[list].map((guest, guestIndex) => guestIndex === index ? { ...guest, [field]: value } : guest),
-      }
-      onDraftChange?.(updated)
-      return updated
-    })
-  }
-
-  function updateTravelers(transform) {
-    setFieldErrors({})
-    setDetails((current) => {
-      const updated = transform(current)
-      onDraftChange?.(updated)
-      return updated
-    })
-  }
-
-  function addAdult() {
-    if (guestCount >= capacity.maximum) return
-    updateTravelers((current) => ({ ...current, adultGuests: [...current.adultGuests, { name: '' }] }))
-  }
-
-  function removeAdult(index) {
-    if (details.adultGuests.length <= 1) return
-    updateTravelers((current) => ({ ...current, adultGuests: current.adultGuests.filter((_, guestIndex) => guestIndex !== index) }))
-  }
-
-  function addChild() {
-    if (guestCount >= capacity.maximum) return
-    updateTravelers((current) => ({ ...current, children: [...current.children, { name: '', age: '' }] }))
-    setChildrenIncluded(true)
-  }
-
-  function removeChild(index) {
-    const remaining = details.children.filter((_, childIndex) => childIndex !== index)
-    updateTravelers((current) => ({ ...current, children: remaining }))
-    if (remaining.length === 0) setChildrenIncluded(false)
-  }
-
-  function setHasChildren(checked) {
-    if (checked && guestCount >= capacity.maximum) return
-    setChildrenIncluded(checked)
-    updateTravelers((current) => ({
-      ...current,
-      children: checked ? (current.children.length ? current.children : [{ name: '', age: '' }]) : [],
-    }))
-  }
-
   function submit(event) {
     event.preventDefault()
     const errors = {}
@@ -123,24 +66,18 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
     } else if (!/^0\d{9}$/.test(phoneClean)) {
       errors.phone = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
     }
+    if (!details.name.trim()) errors.name = 'Vui lòng nhập họ tên người đặt phòng.'
     if (!details.email.trim()) errors.email = 'Vui lòng nhập email.'
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email.trim())) errors.email = 'Email cần có dạng ten@tenmien.com.'
-    details.adultGuests.forEach((guest, index) => {
-      if (!guest.name.trim()) errors[`adult-${index}-name`] = 'Vui lòng nhập họ tên khách.'
-    })
-    details.children.forEach((child, index) => {
-      if (!child.name.trim()) errors[`child-${index}-name`] = 'Vui lòng nhập họ tên trẻ em.'
-      if (child.age === '' || !Number.isInteger(Number(child.age)) || Number(child.age) < 0 || Number(child.age) > 17) errors[`child-${index}-age`] = 'Nhập tuổi từ 0 đến 17.'
-    })
     if (!hasCapacity) errors.capacity = `Nhóm có ${guestCount} khách, sức chứa tối đa của phòng đã chọn là ${capacity.maximum} khách.`
     setFieldErrors(errors)
-    const firstInvalidField = ['phone', 'email', ...Object.keys(errors)].find((field) => errors[field] && inputRefs.current[field])
+    const firstInvalidField = ['name', 'phone', 'email'].find((field) => errors[field] && inputRefs.current[field])
     if (firstInvalidField) {
       const input = inputRefs.current[firstInvalidField]
       input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       input?.focus({ preventScroll: true })
     }
-    if (Object.keys(errors).length === 0 && accepted) onContinue({ ...details, adultsCount: details.adultGuests.length, childrenCount: details.children.length, surchargePerNight: surcharge.total })
+    if (Object.keys(errors).length === 0 && accepted) onContinue({ ...details, adultsCount, childrenCount, surchargePerNight: surcharge.total })
   }
 
   return (
@@ -155,53 +92,23 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
           <section className="checkout-card">
             <h2>Thông tin liên hệ người đặt</h2>
             <p className="form-hint">Các trường có dấu * là bắt buộc.</p>
+            <InfoField label="Họ và tên người đặt" value={details.name} onChange={(value) => update('name', value)} autoComplete="name" maxLength={100} required placeholder="Nguyễn Minh Anh" error={fieldErrors.name} inputRef={(element) => { inputRefs.current.name = element }} />
             <div className="form-row">
               <InfoField label="Số điện thoại" value={details.phone} onChange={(value) => update('phone', value)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={10} required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
               <InfoField label="Email" value={details.email} onChange={(value) => update('email', value)} type="email" autoComplete="email" required placeholder="minhanh@example.com" error={fieldErrors.email} inputRef={(element) => { inputRefs.current.email = element }} />
             </div>
             <div className="traveler-section">
-              <div><h3>Thông tin hành khách</h3><p>{guestCount} / {capacity.maximum} khách · tiêu chuẩn {capacity.standard} khách</p></div>
-              <p className="form-hint">Nhập họ tên từng người. Thêm khách lần lượt; tổng số người không được vượt sức chứa phòng.</p>
-              {details.adultGuests.map((guest, index) => {
-                const fieldKey = `adult-${index}-name`
-                return <div className="traveler-entry" key={fieldKey}>
-                  <label className={`form-field${fieldErrors[fieldKey] ? ' invalid' : ''}`}>
-                    <span>{index === 0 ? 'Người đặt / hành khách người lớn 1' : `Hành khách người lớn ${index + 1}`} · Họ và tên *</span>
-                    <input ref={(element) => { inputRefs.current[fieldKey] = element }} value={guest.name} required maxLength={100} autoComplete="off" placeholder="Họ và tên theo giấy tờ" aria-invalid={fieldErrors[fieldKey] ? 'true' : undefined} onChange={(event) => updateGuest('adultGuests', index, 'name', event.target.value)} />
-                    {fieldErrors[fieldKey] && <small className="field-error">{fieldErrors[fieldKey]}</small>}
-                  </label>
-                  {index > 0 && <button className="remove-guest-button" type="button" onClick={() => removeAdult(index)}>Xóa</button>}
-                </div>
-              })}
-              <button className="add-guest-button" type="button" disabled={guestCount >= capacity.maximum} onClick={addAdult}>＋ Thêm hành khách người lớn</button>
-              <label className="children-toggle"><input type="checkbox" checked={childrenIncluded} disabled={!childrenIncluded && guestCount >= capacity.maximum} onChange={(event) => setHasChildren(event.target.checked)} /><span>Có trẻ em đi cùng</span></label>
-              {childrenIncluded && details.children.map((child, index) => {
-                const nameKey = `child-${index}-name`
-                const ageKey = `child-${index}-age`
-                return <div className="traveler-child-row" key={nameKey}>
-                  <label className={`form-field${fieldErrors[nameKey] ? ' invalid' : ''}`}>
-                    <span>Trẻ em {index + 1} · Họ và tên *</span>
-                    <input ref={(element) => { inputRefs.current[nameKey] = element }} value={child.name} required maxLength={100} autoComplete="off" placeholder="Họ và tên trẻ em" aria-invalid={fieldErrors[nameKey] ? 'true' : undefined} onChange={(event) => updateGuest('children', index, 'name', event.target.value)} />
-                    {fieldErrors[nameKey] && <small className="field-error">{fieldErrors[nameKey]}</small>}
-                  </label>
-                  <label className={`form-field${fieldErrors[ageKey] ? ' invalid' : ''}`}>
-                    <span>Tuổi *</span>
-                    <input ref={(element) => { inputRefs.current[ageKey] = element }} type="number" min="0" max="17" step="1" inputMode="numeric" value={child.age} required placeholder="Tuổi" aria-invalid={fieldErrors[ageKey] ? 'true' : undefined} onChange={(event) => updateGuest('children', index, 'age', event.target.value)} />
-                    {fieldErrors[ageKey] && <small className="field-error">{fieldErrors[ageKey]}</small>}
-                  </label>
-                  <button className="remove-guest-button" type="button" onClick={() => removeChild(index)}>Xóa</button>
-                </div>
-              })}
-              {childrenIncluded && <button className="add-guest-button" type="button" disabled={guestCount >= capacity.maximum} onClick={addChild}>＋ Thêm hành khách trẻ em</button>}
+              <div><h3>Số lượng khách</h3><p>{guestCount} / {capacity.maximum} khách · tiêu chuẩn {capacity.standard} khách</p></div>
+              <p className="form-hint">{adultsCount} người lớn · {childrenCount} trẻ em. Chỉ cần cung cấp thông tin người đặt phòng.</p>
             </div>
             {!hasCapacity && <p className="booking-capacity-error" role="alert">{fieldErrors.capacity || `Đã chọn phòng có sức chứa tối đa ${capacity.maximum} khách, nhưng nhóm có ${guestCount} khách. Vui lòng quay lại chọn thêm phòng.`}</p>}
             <div className="guest-charge-panel">
               <strong>Phụ thu dự kiến: {formatMoney(surcharge.total)} / đêm</strong>
-              <span>Người lớn vượt tiêu chuẩn: {formatMoney(surcharge.adultFee)} · Trẻ 6–11 tuổi: {formatMoney(surcharge.childFee)} · Trẻ từ 12 tuổi: {formatMoney(surcharge.teenFee)}</span>
-              <p>Người lớn vượt mức tiêu chuẩn: 200.000đ/người/đêm. Trẻ dưới 6 tuổi: miễn phí 1 bé; trẻ 6–11 tuổi: 100.000đ/đêm; từ 12 tuổi: 200.000đ/đêm kèm giường phụ.</p>
+              <span>Phụ thu người lớn vượt tiêu chuẩn: {formatMoney(surcharge.adultFee)} / đêm.</span>
+              <p>Phụ thu trẻ em được xác định theo độ tuổi trong chính sách lưu trú (dưới 6 tuổi, 6–11 tuổi, từ 12 tuổi). Vì bước này chỉ khai báo số lượng, phần phụ thu trẻ em sẽ được xác nhận theo độ tuổi.</p>
             </div>
             <label className="special-request-field"><span>Yêu cầu đặc biệt (không bắt buộc)</span><textarea value={details.note} maxLength={1000} rows="4" placeholder="Ví dụ: giờ đến dự kiến, chuẩn bị nôi em bé, dị ứng thực phẩm..." onChange={(event) => update('note', event.target.value)} /></label>
-            <p className="form-hint">Thông tin liên hệ và danh sách khách chỉ dùng để phục vụ đặt phòng.</p>
+            <p className="form-hint">Thông tin liên hệ chỉ dùng để phục vụ đặt phòng và gửi xác nhận.</p>
           </section>
 
           <section className="checkout-card policy-card">
@@ -226,10 +133,10 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
           <div className="summary-details">
             {rooms.map((room) => <p key={room.id}>{room.name} · từ {formatMoney(room.price_min ?? room.price)} / đêm</p>)}
             <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p><p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-            <p>{nights} đêm · {details.adultGuests.length} người lớn · {details.children.length} trẻ em</p>
+            <p>{nights} đêm · {adultsCount} người lớn · {childrenCount} trẻ em</p>
           </div>
           <div className="summary-costs"><p>Tiền phòng: {formatMoney(roomTotal)}</p><p>Phụ thu {nights} đêm: {formatMoney(surchargeTotal)}</p><strong>Tổng tạm tính: {formatMoney(total)}</strong></div>
-          <p className="summary-footnote">{details.adultGuests.length} người lớn · {details.children.length} trẻ em. Giá đã tạm tính phụ thu theo thông tin khách khai báo.</p>
+          <p className="summary-footnote">{adultsCount} người lớn · {childrenCount} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
         </aside>
       </div>
 

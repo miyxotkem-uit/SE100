@@ -14,8 +14,9 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
   const [receiptError, setReceiptError] = useState('')
   const nights = Math.max(search?.nights ?? 1, 1)
   const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
-  const adults = guest?.adultGuests?.length || Number(search?.adults) || 1
-  const surcharge = getGuestSurcharge(rooms, adults, guest?.children || [])
+  const adults = Number(guest?.adultsCount ?? search?.adults) || 1
+  const children = Number(guest?.childrenCount ?? search?.children) || 0
+  const surcharge = getGuestSurcharge(rooms, adults, [])
   const surchargeTotal = surcharge.total * nights
   const total = roomTotal + surchargeTotal
   const depositAmount = Math.round(total * depositPercent / 100)
@@ -116,12 +117,12 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
             <div className="summary-details">
               {rooms.map((room) => <p key={room.id}>{room.name} · {formatMoney(room.price_min ?? room.price)} × {search?.nights ?? 1} đêm</p>)}
               <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p><p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-              <p>{nights} đêm · {adults} người lớn · {guest?.children?.length ?? search?.children ?? 0} trẻ em</p>
+              <p>{nights} đêm · {adults} người lớn · {children} trẻ em</p>
             </div>
-            <div className="summary-costs"><p>Tiền phòng tạm tính: {formatMoney(roomTotal)}</p><p>Phụ thu {nights} đêm: {formatMoney(surchargeTotal)}</p><p>Người lớn vượt chuẩn: {formatMoney(surcharge.adultFee * nights)} · Trẻ em: {formatMoney((surcharge.childFee + surcharge.teenFee) * nights)}</p><strong>Tổng tạm tính: {formatMoney(total)}</strong></div>
-            <p className="summary-footnote">Giá có thể thay đổi theo ngày. Phụ thu khách thêm và trẻ em được xác nhận theo chính sách.</p>
+            <div className="summary-costs"><p>Tiền phòng tạm tính: {formatMoney(roomTotal)}</p><p>Phụ thu người lớn vượt chuẩn: {formatMoney(surcharge.adultFee * nights)}</p><strong>Tổng tạm tính: {formatMoney(total)}</strong></div>
+            <p className="summary-footnote">Giá chưa gồm phụ thu trẻ em. Chính sách tính theo độ tuổi: miễn phí / 100.000đ / 200.000đ mỗi đêm tùy nhóm tuổi; homestay sẽ xác nhận.</p>
           </aside>
-          <p className="guest-caption">{guest?.adultGuests?.[0]?.name || guest?.name} · {guest?.phone}<br />{guest?.email} · Thông tin minh họa</p>
+          <p className="guest-caption">{guest?.name} · {guest?.phone}<br />{guest?.email} · Thông tin người đặt</p>
         </aside>
       </div>
 

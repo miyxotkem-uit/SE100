@@ -128,18 +128,19 @@ const DEFAULT_ROOMS = [
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 const formatDate = (value) => value ? new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`)) : '24/10/2026'
 
-function RoomCard({ room, selected, onToggle, onDetails }) {
+function RoomCard({ room, selected, recommended = false, onToggle, onDetails }) {
   const [photoIndex, setPhotoIndex] = useState(0)
   const photos = room.photos?.length ? room.photos : [room.image]
 
   return (
-    <article className={`room-card${selected ? ' selected' : ''}`}>
+    <article className={`room-card${selected ? ' selected' : ''}${recommended ? ' recommended' : ''}`}>
       <div className="room-card-top">
         <div className="room-photo">
           <img src={photos[photoIndex] || room.image} alt={`${room.name} · ${photoIndex + 1}/${photos.length}`} />
         </div>
         <div className="room-card-description">
-          <button className="room-details-link" type="button" onClick={() => onDetails(room)}>⊞ Xem tiện ích <span>●</span></button>
+          <button className="room-details-link" type="button" onClick={() => onDetails(room)}>⊞ Xem tiện ích</button>
+          {recommended && <span className="room-recommendation-tag">Đề xuất cho nhóm bạn</span>}
           <h2>{room.name}</h2>
           <p>{room.type}</p>
           <p>{room.description}</p>
@@ -222,7 +223,11 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
       .catch((err) => console.warn('Không tải được danh sách đặt phòng từ Supabase:', err))
   }, [])
 
-  const requiredCapacity = Math.min(4, Math.max(2, Number(search?.requiredCapacity ?? search?.roomCapacity) || 4))
+  const adults = Math.min(20, Math.max(1, Number(search?.adults) || 2))
+  const children = Math.min(20, Math.max(0, Number(search?.children) || 0))
+  const guestTotal = adults + children
+  const requestedRoomCount = Math.min(9, Math.max(1, Number(search?.roomCount) || 1))
+  const nights = Math.max(search?.nights ?? 1, 1)
 
   // Tìm phòng theo ngày và mức sức chứa tối đa cho từng căn.
   const availableRooms = useMemo(() => {
@@ -230,11 +235,9 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
     const checkOut = search?.checkOut || '2026-10-25'
 
     return rooms.filter((room) => {
-      const maxGuests = Number(room.max_guests ?? room.capacity) || 0
-      if (maxGuests < requiredCapacity) return false
-
       const biTrungLich = existingBookings.some((don) => {
-        const phongBiChiem = don.room_id === room.id || (Array.isArray(don.room_ids) && don.room_ids.includes(room.id))
+        const occupiedIds = [...(Array.isArray(don.room_ids) ? don.room_ids : []), don.room_id].filter(Boolean).map(String)
+        const phongBiChiem = occupiedIds.includes(String(room.id))
         if (!phongBiChiem) return false
 
         // Đơn đã hủy không chiếm phòng
@@ -248,17 +251,63 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
 
       return !biTrungLich
     })
-  }, [rooms, requiredCapacity, search, existingBookings])
+  }, [rooms, search?.checkIn, search?.checkOut, existingBookings])
+
+  const recommendation = useMemo(() => {
+    const maxRooms = Math.min(9, availableRooms.length)
+    const findCombination = (roomCount) => {
+      let best = null
+      const selected = []
+
+      function visit(startIndex) {
+        if (selected.length === roomCount) {
+          const capacity = selected.reduce((sum, room) => sum + (Number(room.max_guests ?? room.capacity) || 0), 0)
+          if (capacity < guestTotal) return
+          const standard = selected.reduce((sum, room) => {
+            const typeStandard = Number(String(room.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1])
+            return sum + (Number(room.standard_guests) || typeStandard || 2)
+          }, 0)
+          const roomTotal = selected.reduce((sum, room) => sum + Number(room.price_min ?? room.price ?? 0), 0) * nights
+          const surcharge = Math.max(0, adults - standard) * 200000 * nights
+          const total = roomTotal + surcharge
+          const excessCapacity = capacity - guestTotal
+          if (!best || total < best.total || (total === best.total && excessCapacity < best.excessCapacity)) {
+            best = { rooms: [...selected], capacity, standard, roomTotal, surcharge, total, excessCapacity, count: roomCount }
+          }
+          return
+        }
+        const remaining = roomCount - selected.length
+        for (let index = startIndex; index <= availableRooms.length - remaining; index += 1) {
+          selected.push(availableRooms[index])
+          visit(index + 1)
+          selected.pop()
+        }
+      }
+
+      visit(0)
+      return best
+    }
+
+    for (let count = requestedRoomCount; count <= maxRooms; count += 1) {
+      const match = findCombination(count)
+      if (match) return match
+    }
+    return null
+  }, [availableRooms, adults, guestTotal, requestedRoomCount, nights])
 
   const chosen = useMemo(() => availableRooms.filter((room) => selectedIds.includes(room.id)), [availableRooms, selectedIds])
   const chosenCapacity = chosen.reduce((sum, room) => sum + Number(room.max_guests || 0), 0)
-  const total = chosen.reduce((sum, room) => sum + room.price, 0) * Math.max(search?.nights ?? 1, 1)
+  const chosenStandard = chosen.reduce((sum, room) => {
+    const typeStandard = Number(String(room.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1])
+    return sum + (Number(room.standard_guests) || typeStandard || 2)
+  }, 0)
+  const roomSubtotal = chosen.reduce((sum, room) => sum + Number(room.price_min ?? room.price ?? 0), 0) * nights
+  const total = roomSubtotal + Math.max(0, adults - chosenStandard) * 200000 * nights
+  const recommendedIds = recommendation?.rooms.map((room) => room.id) || []
 
   useEffect(() => {
-    setSelectedIds((current) => {
-      return current.filter((id) => availableRooms.some((r) => r.id === id))
-    })
-  }, [availableRooms])
+    setSelectedIds(recommendedIds)
+  }, [recommendedIds.join('|')])
 
   useEffect(() => {
     if (!focusBookingAction) return undefined
@@ -281,37 +330,51 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
       <section className="page-intro compact-intro" aria-labelledby="results-title">
         <p className="eyebrow">BƯỚC 1/4 · CHỌN PHÒNG</p>
         <h1 id="results-title">Chọn phòng phù hợp với chuyến đi.</h1>
-        <p className="intro-copy">Đang tìm phòng có thể chứa ít nhất {requiredCapacity} khách mỗi căn. Thông tin khách sẽ được nhập ở bước tiếp theo.</p>
+        <p className="intro-copy">Tìm phòng cho {adults} người lớn và {children} trẻ em, với ít nhất {requestedRoomCount} phòng. Knock sẽ gợi ý tổ hợp phòng phù hợp theo sức chứa và giá.</p>
       </section>
       <RoomSearchForm compact initialValues={search} onSearch={onSearch} />
       <div className="results-heading">
-        <h2>{availableRooms.length} phòng đang trống · đủ chỗ từ {requiredCapacity} khách / phòng</h2>
+        <h2>{availableRooms.length} phòng đang trống</h2>
         <span>{formatDate(search?.checkIn)}–{formatDate(search?.checkOut)} · {search?.nights ?? 1} đêm</span>
       </div>
+      {recommendation ? <aside className="room-recommendation">
+        <div className="room-recommendation-copy">
+          <span className="room-recommendation-eyebrow">GỢI Ý TỰ ĐỘNG</span>
+          <strong>{recommendation.count} phòng cho {guestTotal} khách ({adults} người lớn, {children} trẻ em)</strong>
+          <p>{recommendation.rooms.map((room) => room.name).join(' · ')} · sức chứa tối đa {recommendation.capacity} khách</p>
+          {recommendation.count > requestedRoomCount && <small>Để đủ sức chứa, cần thêm {recommendation.count - requestedRoomCount} phòng so với số lượng bạn chọn.</small>}
+        </div>
+        <div className="room-recommendation-price"><strong>{formatMoney(recommendation.total)}</strong><span>ước tính {nights} đêm, chưa gồm phụ thu trẻ em theo độ tuổi</span></div>
+        <button type="button" className="room-recommendation-action" onClick={() => setSelectedIds(recommendedIds)}>
+          {recommendedIds.length === selectedIds.length && recommendedIds.every((id) => selectedIds.includes(id)) ? 'Đã chọn gợi ý' : 'Chọn combo này'}
+        </button>
+      </aside> : <aside className="room-recommendation unavailable" role="status">
+        <div className="room-recommendation-copy"><span className="room-recommendation-eyebrow">CHƯA CÓ TỔ HỢP PHÙ HỢP</span><strong>Chưa tìm được {requestedRoomCount} phòng trở lên cho {guestTotal} khách</strong><p>Hãy thử tăng số phòng hoặc đổi ngày nhận phòng.</p></div>
+      </aside>}
       {availableRooms.length > 0 ? (
         <div className="room-grid">
           {availableRooms.map((room) => (
-            <RoomCard key={room.id} room={room} selected={selectedIds.includes(room.id)} onToggle={toggle} onDetails={setDetailRoom} />
+            <RoomCard key={room.id} room={room} selected={selectedIds.includes(room.id)} recommended={recommendedIds.includes(room.id)} onToggle={toggle} onDetails={setDetailRoom} />
           ))}
         </div>
       ) : (
         <div className="empty-rooms-banner" role="status">
           <p className="empty-rooms-eyebrow">KHÔNG CÓ PHÒNG PHÙ HỢP</p>
           <h3>Chưa tìm thấy phòng đang trống</h3>
-          <p>Không có phòng còn trống đủ chỗ cho ít nhất {requiredCapacity} khách mỗi căn vào ngày đã chọn. Hãy đổi ngày hoặc số khách cần chứa.</p>
+          <p>Không có phòng còn trống vào những ngày đã chọn. Hãy thử đổi ngày nhận hoặc trả phòng.</p>
         </div>
       )}
       <aside className="info-banner surcharge-banner">
         <span className="info-icon">i</span>
         <div>
           <strong>Thông tin khách nhập ở bước tiếp theo</strong>
-          <p>Sau khi chọn phòng, thêm lần lượt người lớn và trẻ em. Tổng số khách phải nằm trong sức chứa của phòng đã chọn. Phụ thu được tính theo tuổi trẻ em và số khách vượt tiêu chuẩn.</p>
+          <p>Bạn tìm phòng cho {adults} người lớn và {children} trẻ em, yêu cầu từ {requestedRoomCount} phòng. Knock kiểm tra tổng sức chứa; ở bước tiếp theo chỉ cần nhập thông tin người đặt. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
         </div>
       </aside>
       <div className="selection-summary">
         <div>
           <strong>Đã chọn {chosen.length} phòng · sức chứa tối đa {chosenCapacity} khách</strong>
-          <p>{chosen.map((room) => room.name).join(' + ') || 'Chưa chọn phòng'} · {search?.nights ?? 1} đêm</p>
+          <p>{chosen.map((room) => room.name).join(' + ') || 'Chưa chọn phòng'} · {guestTotal} khách · {search?.nights ?? 1} đêm</p>
         </div>
         <div className="selection-total">
           <strong>{formatMoney(total)}</strong>
@@ -363,8 +426,8 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
           <button className="dialog-close" type="button" aria-label="Đóng" onClick={() => setShowCapacityConfirm(false)}>×</button>
           <p className="eyebrow">XÁC NHẬN SỨC CHỨA</p>
           <h2 id="capacity-confirm-title">Bạn muốn tiếp tục với sức chứa này?</h2>
-          <p>{chosen.length} phòng bạn chọn có sức chứa tối đa tổng cộng <strong>{chosenCapacity} khách</strong>. Ở bước tiếp theo, hãy khai báo đủ số người đi cùng. Tổng số khách không được vượt sức chứa phòng; nếu chưa đủ, bạn có thể quay lại chọn thêm phòng.</p>
-          <button className="primary-button wide-button" type="button" onClick={() => { setShowCapacityConfirm(false); onBook(chosen) }}>Tiếp tục nhập thông tin ↗</button>
+          <p>Bạn đang đặt cho <strong>{adults} người lớn và {children} trẻ em</strong>. {chosen.length} phòng đã chọn có sức chứa tối đa <strong>{chosenCapacity} khách</strong>. {guestTotal > chosenCapacity ? 'Sức chứa hiện chưa đủ; hãy quay lại chọn thêm phòng.' : 'Bạn chỉ cần nhập thông tin người đặt ở bước tiếp theo.'}</p>
+          <button className="primary-button wide-button" type="button" disabled={guestTotal > chosenCapacity} onClick={() => { setShowCapacityConfirm(false); onBook(chosen) }}>Tiếp tục nhập thông tin ↗</button>
           <button className="secondary-button wide-button" type="button" onClick={() => setShowCapacityConfirm(false)}>Quay lại chọn thêm phòng</button>
         </section>
       </div>}

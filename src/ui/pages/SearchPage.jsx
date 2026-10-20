@@ -38,7 +38,7 @@ export default function SearchPage({ initialValues, onSearch, onPreviewEmpty, sh
         <div className="hero-copy">
           <p className="eyebrow">CHẠM VÀO MỘT KHOẢNG NGHỈ</p>
           <h1>Gõ cửa bình yên.<br />Ở lại cùng Knock.</h1>
-          <p className="intro-copy">Chọn ngày và số khách để xem các phòng còn trống. Mỗi phòng có sức chứa riêng; bạn có thể ghép nhiều phòng cho nhóm đông.</p>
+          <p className="intro-copy">Chọn ngày, số người lớn, trẻ em và số phòng. Knock sẽ tự gợi ý tổ hợp phù hợp với sức chứa và giá cho nhóm của bạn.</p>
           <div className="hero-highlights"><span>♧ <b>Không gian riêng</b></span><span>◇ <b>Đặt phòng trực tiếp</b></span></div>
         </div>
         <div className="hero-gallery">
@@ -79,12 +79,12 @@ export default function SearchPage({ initialValues, onSearch, onPreviewEmpty, sh
         <h2>Chưa có phòng trống cho ngày bạn chọn.</h2>
         <p>Hãy thử đổi ngày nhận hoặc trả phòng, hoặc điều chỉnh số khách ở bộ lọc phía trên. Knock mong được đón bạn vào một dịp khác.</p>
         <button className="secondary-button" type="button" onClick={() => document.querySelector('.availability-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Thay đổi ngày ↗</button>
-        <aside className="info-banner"><span className="info-icon">i</span><div><strong>Điều chỉnh ngày hoặc sức chứa phòng</strong><p>Đang tìm phòng chứa được ít nhất {initialValues?.requiredCapacity ?? initialValues?.roomCapacity ?? 4} khách mỗi phòng.</p></div></aside>
+        <aside className="info-banner"><span className="info-icon">i</span><div><strong>Thử thay đổi ngày hoặc số phòng</strong><p>Knock sẽ tìm tổ hợp phòng còn trống phù hợp với số người lớn và trẻ em trong nhóm.</p></div></aside>
       </section>}
 
       <aside className="info-banner">
         <span className="info-icon">i</span>
-        <div><strong>Tìm theo sức chứa từng phòng</strong><p>Chọn số khách cần chứa tối thiểu là 2, 3 hoặc 4. Phòng có sức chứa lớn hơn cũng phù hợp. Sau khi chọn phòng, nhập lần lượt thông tin người lớn, trẻ em và yêu cầu đặc biệt.</p></div>
+        <div><strong>Gợi ý phòng theo quy mô nhóm</strong><p>Chọn số người lớn, trẻ em và số phòng mong muốn. Kết quả sẽ tự đề xuất tổ hợp ít phòng, đủ sức chứa và có tổng giá phù hợp. Ở bước sau, bạn chỉ cần điền thông tin người đặt.</p></div>
       </aside>
       {!showNoRooms && <button className="demo-preview-link" type="button" onClick={onPreviewEmpty}>Xem thử tình huống “chưa có phòng trống”</button>}
     </main>

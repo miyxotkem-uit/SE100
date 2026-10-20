@@ -6,7 +6,9 @@ import './RoomSearchForm.css'
 const initialSearch = {
   checkIn: '2026-10-24',
   checkOut: '2026-10-25',
-  requiredCapacity: 4,
+  adults: 2,
+  children: 0,
+  roomCount: 1,
 }
 
 function countNights(checkIn, checkOut) {
@@ -187,11 +189,15 @@ function DateField({ id, label, value, onChange, min, invalid = false }) {
 
 export default function RoomSearchForm({ onSearch, initialValues, compact = false, isSearching = false }) {
   const [search, setSearch] = useState(() => {
-    const requiredCapacity = Number(initialValues?.requiredCapacity ?? initialValues?.roomCapacity ?? initialSearch.requiredCapacity)
+    const adults = Number(initialValues?.adults ?? initialSearch.adults)
+    const children = Number(initialValues?.children ?? initialSearch.children)
+    const roomCount = Number(initialValues?.roomCount ?? initialSearch.roomCount)
     return {
       ...initialSearch,
       ...initialValues,
-      requiredCapacity: Number.isFinite(requiredCapacity) ? Math.min(4, Math.max(2, Math.floor(requiredCapacity))) : 4,
+      adults: Number.isFinite(adults) ? Math.min(20, Math.max(1, Math.floor(adults))) : initialSearch.adults,
+      children: Number.isFinite(children) ? Math.min(20, Math.max(0, Math.floor(children))) : initialSearch.children,
+      roomCount: Number.isFinite(roomCount) ? Math.min(9, Math.max(1, Math.floor(roomCount))) : initialSearch.roomCount,
     }
   })
   const [error, setError] = useState('')
@@ -245,24 +251,32 @@ export default function RoomSearchForm({ onSearch, initialValues, compact = fals
           onChange={(value) => update('checkOut', value)}
         />
 
-        <label className="capacity-field" htmlFor="room-capacity">
-          <span className="field-label">Số khách cần chứa mỗi phòng</span>
-          <select id="room-capacity" value={search.requiredCapacity} onChange={(event) => update('requiredCapacity', Number(event.target.value))}>
-            {[2, 3, 4].map((capacity) => <option value={capacity} key={capacity}>Tối thiểu {capacity} khách</option>)}
-          </select>
-        </label>
+        <CounterField label="Người lớn" value={search.adults} min={1} max={20} onChange={(value) => update('adults', value)} />
+        <CounterField label="Trẻ em" value={search.children} min={0} max={20} onChange={(value) => update('children', value)} />
+        <CounterField label="Số phòng" value={search.roomCount} min={1} max={9} onChange={(value) => update('roomCount', value)} />
 
         <div className="search-action">
           <button className="primary-button" type="submit" disabled={isSearching}>
             <span>{isSearching ? 'Đang tìm phòng…' : 'Tìm phòng'}</span>
             <img src={arrowIcon} alt="" />
           </button>
-          <p className="search-summary">Chứa ít nhất {search.requiredCapacity} khách · {nights} đêm</p>
+          <p className="search-summary">{search.adults} người lớn · {search.children} trẻ em · {search.roomCount} phòng · {nights} đêm</p>
         </div>
       </div>
 
       {error && <p className="search-error" role="alert">{error}</p>}
-      <p className="arrival-note">Nhận 14:00 · Trả 12:00 · Chọn số khách tối thiểu một phòng cần chứa. Thông tin người lớn và trẻ em sẽ được nhập sau khi chọn phòng.</p>
+      <p className="arrival-note">Nhận 14:00 · Trả 12:00 · Khai báo số lượng trẻ em; chỉ cần nhập thông tin người đặt sau khi chọn phòng.</p>
     </form>
   )
+}
+
+function CounterField({ label, value, min, max, onChange }) {
+  return <div className="search-count-field">
+    <span className="field-label">{label}</span>
+    <div className="search-count-stepper">
+      <button type="button" aria-label={`Giảm ${label.toLowerCase()}`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <output aria-live="polite">{value}</output>
+      <button type="button" aria-label={`Tăng ${label.toLowerCase()}`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+    </div>
+  </div>
 }

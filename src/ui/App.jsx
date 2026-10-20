@@ -33,8 +33,9 @@ function Progress({ step }) {
 function BookingSummary({ rooms, search, guest }) {
   const nights = Math.max(search?.nights ?? 1, 1)
   const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
-  const adults = guest?.adultGuests?.length || Number(search?.adults) || 1
-  const surcharge = getGuestSurcharge(rooms, adults, guest?.children || [])
+  const adults = Number(guest?.adultsCount ?? search?.adults) || 1
+  const children = Number(guest?.childrenCount ?? search?.children) || 0
+  const surcharge = getGuestSurcharge(rooms, adults, [])
   const surchargeTotal = surcharge.total * nights
   const total = roomTotal + surchargeTotal
   const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
@@ -48,15 +49,15 @@ function BookingSummary({ rooms, search, guest }) {
         {rooms.map((room) => <p key={room.id}>{room.name} · từ {money(room.price_min ?? room.price)} / đêm</p>)}
         <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p>
         <p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-        <p>{nights} đêm · {adults} người lớn · {guest?.children?.length ?? search?.children ?? 0} trẻ em</p>
+        <p>{nights} đêm · {adults} người lớn · {children} trẻ em</p>
       </div>
       <div className="summary-costs">
         <p>Tiền phòng: {money(roomTotal)}</p>
         <p>Phụ thu theo số khách: {money(surchargeTotal)}</p>
-        <p>Người lớn vượt chuẩn: {money(surcharge.adultFee * nights)} · Trẻ em: {money((surcharge.childFee + surcharge.teenFee) * nights)}</p>
+        <p>Người lớn vượt chuẩn: {money(surcharge.adultFee * nights)}</p>
         <strong>Tổng cộng: {money(total)}</strong>
       </div>
-      <p className="summary-footnote">{adults} người lớn · {guest?.children?.length ?? search?.children ?? 0} trẻ em. Giá đã tạm tính phụ thu theo khai báo.</p>
+      <p className="summary-footnote">{adults} người lớn · {children} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
     </aside>
   )
 }
@@ -131,7 +132,7 @@ export default function App() {
 
   function confirmBooking(details) {
     setGuest(details)
-    setSearch((current) => ({ ...current, adults: details.adultGuests.length, children: details.children.length }))
+    setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
     const code = `KNOCK-${Date.now().toString().slice(-4)}`
     setBookingCode(code)
     navigate('payment')
@@ -147,14 +148,10 @@ export default function App() {
         booking_code: bookingCode || `KNOCK-${Date.now().toString().slice(-4)}`,
         room_id: primaryRoom?.id || null,
         room_ids: selectedRooms.map((r) => r.id),
-        guest_name: guest?.adultGuests?.[0]?.name || guest?.name || 'Khách',
+        guest_name: guest?.name || 'Khách',
         guest_phone: guest?.phone || '',
         guest_email: guest?.email || '',
-        guest_note: [
-          guest?.note,
-          ...(guest?.adultGuests || []).map((person, index) => `Người lớn ${index + 1}: ${person.name}`),
-          ...(guest?.children || []).map((person, index) => `Trẻ em ${index + 1}: ${person.name}, ${person.age} tuổi`),
-        ].filter(Boolean).join('\n'),
+        guest_note: guest?.note || '',
         check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
         check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
         guests_count: (Number(search?.adults) || 1) + (Number(search?.children) || 0),
