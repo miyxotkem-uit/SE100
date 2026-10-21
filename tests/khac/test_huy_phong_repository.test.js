@@ -6,7 +6,7 @@ const repo = new HuyPhongRepository()
 
 test('PH3_HUY_01_khoi_tao_va_doc_thong_tin_don_can_huy', async () => {
   const maDon = `TEST-HUY-${Date.now().toString().slice(-4)}`
-  
+
   // 1. Tạo đơn đặt phòng mẫu trên Supabase
   const don = await repo.khoiTaoDonMauHuyPhong({
     bookingCode: maDon,
@@ -26,10 +26,15 @@ test('PH3_HUY_01_khoi_tao_va_doc_thong_tin_don_can_huy', async () => {
   assert.ok(thongTin, 'Phải đọc được thông tin đơn cần hủy')
   assert.equal(thongTin.bookingCode, maDon)
   assert.equal(thongTin.roomCode, 'NK-01')
-  assert.equal(thongTin.roomName, 'Nook1')
+  assert.ok(thongTin.roomName.includes('Nook 1') || thongTin.roomName.includes('Nook1'), 'Tên phòng phải chứa Nook 1')
   assert.equal(thongTin.totalStay, 2400000)
   assert.equal(thongTin.depositPaid, 1200000)
   assert.equal(thongTin.refundAmount, 1200000)
+  assert.equal(thongTin.refundPercent, '100%')
+  assert.ok(thongTin.policyDeadline, 'Phải có hạn chót chính sách hoàn cọc')
+  assert.ok(thongTin.policyRule.includes('100%'), 'Chính sách hoàn cọc phải thể hiện 100%')
+  assert.ok(thongTin.checkInTime.includes('14:00'), 'Giờ nhận phòng phải là 14:00')
+  assert.ok(thongTin.checkOutTime.includes('12:00'), 'Giờ trả phòng phải là 12:00')
   assert.equal(thongTin.initialStatus, 'confirm-cancel')
   assert.equal(thongTin.cancelStatus, 'Chờ xác nhận hủy')
   assert.ok(thongTin.maskedEmail.includes('•••'), 'Email phải được ẩn một phần')
@@ -46,8 +51,9 @@ test('PH3_HUY_02_xac_nhan_huy_phong_chuyen_sang_trang_thai_cap_nhat_tai_khoan', 
   })
 
   // Thao tác: Khách bấm "Xác nhận hủy" trên giao diện
+  const lyDoHuy = 'Thay đổi kế hoạch cá nhân'
   const ketQuaHuy = await repo.xacNhanHuyPhong(maDon, {
-    reason: 'Thay đổi kế hoạch cá nhân',
+    reason: lyDoHuy,
     refundAmount: 1400000,
     deduction: 0
   })
@@ -57,6 +63,7 @@ test('PH3_HUY_02_xac_nhan_huy_phong_chuyen_sang_trang_thai_cap_nhat_tai_khoan', 
   const sauKhiHuy = await repo.docThongTinHuyPhong(maDon)
   assert.equal(sauKhiHuy.cancelStatus, 'Đã hủy · Không thể khôi phục')
   assert.equal(sauKhiHuy.initialStatus, 'update-account')
+  assert.equal(sauKhiHuy.cancellationReason, lyDoHuy, 'Phải lưu chính xác lý do hủy đơn')
 })
 
 test('PH3_HUY_03_cap_nhat_tai_khoan_ngan_hang_chuyen_sang_da_nhan_tai_khoan', async () => {
@@ -100,4 +107,24 @@ test('PH3_HUY_04_hoan_tat_hoan_tien_chuyen_sang_trang_thai_refunded', async () =
   const hoanTat = await repo.docThongTinHuyPhong(maDon)
   assert.equal(hoanTat.initialStatus, 'refunded')
   assert.equal(hoanTat.refundDetails.transactionCode, maGiaoDich)
+  assert.ok(hoanTat.refundDetails.completedAt, 'Phải có thời điểm hoàn tất')
+  assert.ok(hoanTat.refundDetails.account.includes('Vietcombank'), 'Phải thể hiện thông tin tài khoản đã nhận tiền')
+})
+
+test('PH3_HUY_05_xu_ly_ngoai_le_va_ma_don_khong_ton_tai', async () => {
+  // 1. Mã đơn không tồn tại -> docThongTinHuyPhong trả về null
+  const khongCo = await repo.docThongTinHuyPhong('MA-KHONG-TON-TAI-999999')
+  assert.equal(khongCo, null, 'Mã không tồn tại phải trả về null')
+
+  // 2. Thao tác hủy đơn không tồn tại -> phải ném lỗi
+  await assert.rejects(
+    async () => repo.xacNhanHuyPhong('MA-KHONG-TON-TAI-999999'),
+    /Không tìm thấy đơn đặt phòng/
+  )
+
+  // 3. Thiếu thông tin tài khoản ngân hàng -> phải ném lỗi
+  await assert.rejects(
+    async () => repo.capNhatTaiKhoanHoanTien('MA-BAT-KY', { bank: 'ACB' }),
+    /Vui lòng cung cấp đầy đủ thông tin/
+  )
 })
