@@ -88,6 +88,12 @@ class HuyPhongRepository {
       currentUIStatus = 'update-account'
     }
 
+    const checkInThu = this._dinhDangThu(booking.check_in)
+    const checkInTime = checkInThu ? `14:00 · ${checkInThu}` : '14:00'
+    const checkOutThu = this._dinhDangThu(booking.check_out)
+    const checkOutTime = checkOutThu ? `12:00 · ${checkOutThu}` : '12:00'
+    const policyDeadline = this._tinhPolicyDeadline(booking.check_in)
+
     return {
       id: booking.id,
       bookingCode: booking.booking_code,
@@ -97,30 +103,33 @@ class HuyPhongRepository {
       guests: `${booking.guests_count || 2} người lớn`,
       nights: Number(booking.nights || 1),
       checkInDate: this._dinhDangNgay(booking.check_in),
-      checkInTime: '14:00',
+      checkInTime,
       checkOutDate: this._dinhDangNgay(booking.check_out),
-      checkOutTime: '12:00',
+      checkOutTime,
       totalStay: Number(booking.total_price || 0),
       depositPaid,
       deduction,
       refundAmount,
+      refundPercent: depositPaid > 0 && refundAmount === depositPaid ? '100%' : `${Math.round((refundAmount / (depositPaid || 1)) * 100)}%`,
+      policyDeadline,
       cancelTime: cached.cancelTime || (booking.cancelled_at ? this._dinhDangThoiGian(booking.cancelled_at) : (meta.cancelTime || '')),
       cancelStatus: isCancelled ? 'Đã hủy · Không thể khôi phục' : 'Chờ xác nhận hủy',
+      cancellationReason: cached.reason || booking.cancellation_reason || meta.reason || '',
       maskedEmail: this._anEmail(booking.guest_email || ''),
       initialStatus: currentUIStatus,
       status: currentUIStatus,
-      policyRule: 'Hủy trước 14:00 của 7 ngày trước nhận phòng: hoàn 100% cọc.',
+      policyRule: `Áp dụng ví dụ: hủy trước ${policyDeadline}, hoàn 100% cọc.`,
       accountInfo: {
         bank,
         accountNumber: accNum,
         maskedAccountNumber,
         accountHolder,
         receivedAt,
-        previousAccountNote: meta.previousAccountNote || 'Thông tin tài khoản nhận hoàn cọc.',
+        previousAccountNote: meta.previousAccountNote || (accNum ? `Thông tin tài khoản nhận hoàn: ${bank} · ${maskedAccountNumber}.` : 'Thông tin tài khoản nhận hoàn cọc.'),
       },
       refundDetails: {
-        account: bank && maskedAccountNumber ? `${bank} · ${maskedAccountNumber}` : '',
-        note: 'Hoàn về tài khoản khách hàng đã cung cấp.',
+        account: bank && maskedAccountNumber ? `${bank} · ${maskedAccountNumber}` : (meta.refundDetails?.account || ''),
+        note: meta.refundDetails?.note || 'Hoàn về tài khoản khách hàng đã cung cấp.',
         estimatedDate: meta.estimatedDate || '3–5 ngày làm việc',
         completedAt,
         transactionCode,
@@ -413,6 +422,33 @@ class HuyPhongRepository {
       return `${hours}:${mins} · ${day}/${month}/${year} (UTC+7)`
     } catch {
       return String(isoStr)
+    }
+  }
+
+  _dinhDangThu(dateStr) {
+    if (!dateStr) return ''
+    try {
+      const d = new Date(dateStr)
+      if (isNaN(d.getTime())) return ''
+      const days = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
+      return days[d.getDay()]
+    } catch {
+      return ''
+    }
+  }
+
+  _tinhPolicyDeadline(checkInStr) {
+    if (!checkInStr) return '14:00 · 7 ngày trước nhận phòng'
+    try {
+      const d = new Date(checkInStr)
+      if (isNaN(d.getTime())) return '14:00 · 7 ngày trước nhận phòng'
+      d.setDate(d.getDate() - 7)
+      const day = String(d.getDate()).padStart(2, '0')
+      const month = String(d.getMonth() + 1).padStart(2, '0')
+      const year = d.getFullYear()
+      return `14:00 · ${day}/${month}/${year}`
+    } catch {
+      return '14:00 · 7 ngày trước nhận phòng'
     }
   }
 }
