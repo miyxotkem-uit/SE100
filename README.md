@@ -1,11 +1,14 @@
 # Quản lý homestay vài phòng — SE100 · Nhóm N02
 
-- **Người dùng:** Hệ thống được sử dụng bởi ba đối tượng chính là khách thuê phòng, chủ nhà và nhân viên dọn phòng.
-- **Mục đích:** Quản lý xuyên suốt vòng đời của một lượt đặt phòng từ khi giữ chỗ, đặt cọc, nhận phòng, trả phòng cho đến khi dọn phòng xong.
-- **Ràng buộc cốt lõi:** Tuyệt đối không được phép xảy ra tình trạng bán trùng một phòng cho nhiều khách khác nhau trong cùng một đêm.
-- **Luật giữ chỗ:** Hệ thống không được phép giữ chỗ quá 1 giờ nếu khách chưa thanh toán tiền cọc, quá thời hạn này phòng phải được tự động nhả ra.
-- **Luật hoàn cọc:** Không được phép hoàn lại tiền cọc cho khách nếu khách thực hiện thao tác hủy phòng dưới 7 ngày trước ngày nhận phòng.
+**Người dùng:** Hệ thống được sử dụng bởi ba đối tượng chính là khách thuê phòng, chủ nhà và nhân viên dọn phòng.
 
+**Mục đích:** Quản lý xuyên suốt vòng đời của một lượt đặt phòng từ khi giữ chỗ, đặt cọc, nhận phòng, trả phòng cho đến khi dọn phòng xong.
+
+**Ràng buộc cốt lõi:** Tuyệt đối không được phép xảy ra tình trạng bán trùng một phòng cho nhiều khách khác nhau trong cùng một đêm.
+
+**Luật giữ chỗ:** Hệ thống không được phép giữ chỗ quá 1 giờ nếu khách chưa thanh toán tiền cọc, quá thời hạn này phòng phải được tự động nhả ra.
+
+**Luật hoàn cọc:** Không được phép hoàn lại tiền cọc cho khách nếu khách thực hiện thao tác hủy phòng dưới 7 ngày trước ngày nhận phòng.
 
 ## URL
 
@@ -85,14 +88,14 @@ Agent mô phỏng thay đổi (`.se100/01_mo_phong_thay_doi.md`, kèm danh mục
 
 ## Các gói
 
-| Gói | Hạn năm nay (23:59) | Thẻ | Nộp gì | Báo cáo |
-|---|---|---|---|---|
-| 2 | CN 18/10, cuối tuần 6 (từ năm sau cuối tuần 5) | `goi-2` | Luồng chính chạy trên URL deploy, hồi cứu vòng 1, `docs/yeu-cau.md`, `docs/phong-van.md`, `docs/cau-hoi-khach-hang.md` | `bao-cao/goi2-vong1-yeu-cau.md` |
-| 3 | CN 25/10, cuối tuần 7 | `goi-3` | `diagrams/use-case.mmd`, ba `docs/dac-ta-UC-*.md`, ít nhất hai `diagrams/seq-*.mmd`; user story và Given–When–Then trên Issues (milestone Gói 3) | `bao-cao/goi3-dac-ta.md` |
-| 4 | CN 08/11, cuối tuần 9 | `goi-4` | `diagrams/class.mmd`, `diagrams/state.mmd`, mã khớp sơ đồ, `docs/tu-danh-gia-M3.md`; phiếu thay đổi đợt 1, log phiên, ADR xử lý phiếu | `bao-cao/goi4-mo-hinh.md` |
-| Review chéo | CN 15/11, cuối tuần 10 | `review-cheo` | Một báo cáo tối đa 2 trang về kho của nhóm mình review | `bao-cao/review-cheo.md` |
-| 5 | CN 22/11, cuối tuần 11 | `goi-5` | `diagrams/c4-context.mmd`, `c4-container.mmd`, `docs/du-lieu.md`, `adr/0001-*.md`, `AGENTS.md`; phiếu thay đổi đợt 2, log phiên, ADR xử lý phiếu | `bao-cao/goi5-kien-truc.md` |
-| 6 | CN 13/12, tuần 14 | `goi-6` | Pipeline xanh, URL sống, ba phiếu thay đổi đã làm thật (phiếu đợt 3, log phiên, ADR), `docs/trung-lap.md`, kho bàn giao được | `bao-cao/goi6-tong-ket.md` |
+| Gói         | Hạn năm nay (23:59)                            | Thẻ           | Nộp gì                                                                                                                                           | Báo cáo                         |
+| ----------- | ---------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| 2           | CN 18/10, cuối tuần 6 (từ năm sau cuối tuần 5) | `goi-2`       | Luồng chính chạy trên URL deploy, hồi cứu vòng 1, `docs/yeu-cau.md`, `docs/phong-van.md`, `docs/cau-hoi-khach-hang.md`                           | `bao-cao/goi2-vong1-yeu-cau.md` |
+| 3           | CN 25/10, cuối tuần 7                          | `goi-3`       | `diagrams/use-case.mmd`, ba `docs/dac-ta-UC-*.md`, ít nhất hai `diagrams/seq-*.mmd`; user story và Given–When–Then trên Issues (milestone Gói 3) | `bao-cao/goi3-dac-ta.md`        |
+| 4           | CN 08/11, cuối tuần 9                          | `goi-4`       | `diagrams/class.mmd`, `diagrams/state.mmd`, mã khớp sơ đồ, `docs/tu-danh-gia-M3.md`; phiếu thay đổi đợt 1, log phiên, ADR xử lý phiếu            | `bao-cao/goi4-mo-hinh.md`       |
+| Review chéo | CN 15/11, cuối tuần 10                         | `review-cheo` | Một báo cáo tối đa 2 trang về kho của nhóm mình review                                                                                           | `bao-cao/review-cheo.md`        |
+| 5           | CN 22/11, cuối tuần 11                         | `goi-5`       | `diagrams/c4-context.mmd`, `c4-container.mmd`, `docs/du-lieu.md`, `adr/0001-*.md`, `AGENTS.md`; phiếu thay đổi đợt 2, log phiên, ADR xử lý phiếu | `bao-cao/goi5-kien-truc.md`     |
+| 6           | CN 13/12, tuần 14                              | `goi-6`       | Pipeline xanh, URL sống, ba phiếu thay đổi đã làm thật (phiếu đợt 3, log phiên, ADR), `docs/trung-lap.md`, kho bàn giao được                     | `bao-cao/goi6-tong-ket.md`      |
 
 Lớp đổi hạn thì theo thông báo của lớp. Báo cáo các gói 2–5 có bốn ô dài một trang: đã làm gì; ba quyết định thiết kế lớn nhất; thẩm định (hai lần nhóm kiểm kết quả của agent: kiểm bằng gì, kết luận đúng hay sai; agent làm đúng mà chứng minh được vẫn đạt); retro ba dòng. Gói 2 thêm hồi cứu vòng 1; Gói 4 thêm phần xử lý phiếu đợt 1; Gói 5 thêm phần trả lời review chéo và phần xử lý phiếu đợt 2. Báo cáo Gói 6 dài 3–4 trang. Khung có sẵn trong `bao-cao/`; viết xong mục nào thì xoá dòng giữ chỗ `<!-- điền: … -->` của mục đó.
 
