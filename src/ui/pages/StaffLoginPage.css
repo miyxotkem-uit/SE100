@@ -1,0 +1,91 @@
+.staff-login-page { display: grid; min-height: 100vh; grid-template-columns: minmax(380px, 43.6%) minmax(0, 1fr); color: #202b33; background: #f5f7f8; font-family: Inter, Arial, sans-serif; }
+.staff-login-brand-panel { display: flex; min-height: 100vh; flex-direction: column; padding: 42px clamp(28px, 4vw, 56px); background: #f5f2eb; }
+.staff-login-brand { display: flex; width: fit-content; flex-direction: column; color: #354c3e; line-height: .95; text-decoration: none; }
+.staff-login-brand strong { font-family: Georgia, 'Times New Roman', serif; font-size: 27px; font-weight: 400; letter-spacing: -1px; }
+.staff-login-brand small { margin-top: 4px; font-size: 7px; }
+.staff-login-pitch { margin-top: auto; padding: 38px 0 0; }
+.staff-login-pitch > span { font-size: 9px; }
+.staff-login-pitch h1 { margin: 18px 0 12px; color: #315c58; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(30px, 3.2vw, 42px); font-weight: 600; line-height: 1.25; }
+.staff-login-pitch p { max-width: 440px; color: #315c58; font-family: Georgia, 'Times New Roman', serif; font-size: 13px; line-height: 1.55; }
+.staff-login-copyright { margin: 24px 0 18px; color: #77b6b1; font-size: 9px; }
+.staff-login-carousel { display: flex; width: min(100%, 411px); align-items: center; justify-content: space-between; margin: 0 0 22px; }
+.staff-login-carousel > button { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid #e0ded5; border-radius: 50%; background: #fff; color: #354c3e; cursor: pointer; font-size: 21px; }
+.staff-login-dots { display: flex; align-items: center; gap: 6px; }
+.staff-login-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 8px; background: #e0ded5; cursor: pointer; }
+.staff-login-dots button.active { width: 17px; background: #354c3e; }
+.staff-login-photo { width: min(100%, 411px); height: 222px; border-radius: 3px; object-fit: cover; box-shadow: 0 6px 12px rgb(31 41 31 / 16%); }
+.staff-login-form-panel { display: grid; min-height: 100vh; place-items: center; padding: 44px 28px; }
+.staff-login-form { display: grid; width: min(100%, 461px); gap: 20px; }
+.staff-login-heading h2 { margin: 0 0 6px; color: #244764; font-family: Georgia, 'Times New Roman', serif; font-size: 21px; font-weight: 700; }
+.staff-login-heading p { margin: 0; color: #7a858d; font-size: 10px; }
+.staff-login-field { display: grid; gap: 6px; color: #26323a; font-size: 9px; font-weight: 650; }
+.staff-login-field > div { display: flex; min-height: 37px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #e0ded5; border-radius: 4px; background: #faf8f4; color: #75828a; }
+.staff-login-field > div:focus-within { border-color: #e0ded5; box-shadow: none; }
+.staff-login-field.has-error > div { border-color: #c94a45; background: #fffafa; }
+.staff-login-field-error { color: #c23f3a; font-size: 10px; font-weight: 500; line-height: 1.4; }
+.staff-login-field input { width: 100%; min-width: 0; height: 35px; border: 0; outline: 0; background: transparent; color: #26323a; font-size: 10px; }
+.staff-login-field input:focus, .staff-login-field input:focus-visible { border: 0 !important; outline: none !important; outline-offset: 0 !important; box-shadow: none !important; }
+.staff-login-field input::placeholder { color: #99a19b; opacity: 1; }
+.staff-login-field > div button { flex: 0 0 auto; min-width: 34px; border: 0; background: transparent; color: #64736b; cursor: pointer; font-size: 9px; }
+.staff-login-options { display: flex; align-items: center; justify-content: space-between; margin-top: -5px; color: #45515a; font-size: 9px; }
+.staff-login-options label { display: flex; align-items: center; gap: 6px; }
+.staff-login-options input { width: 12px; height: 12px; accent-color: #354c3e; }
+.staff-login-options button { border: 0; background: transparent; color: #5b4a2a; cursor: pointer; font-size: 9px; font-weight: 650; }
+.staff-login-submit { min-height: 42px; border: 0; background: #354c3e; color: #fff; cursor: pointer; font-size: 10px; font-weight: 650; letter-spacing: .04em; }
+.staff-login-submit:disabled { opacity: .6; cursor: progress; }
+.staff-login-role-info { display: grid; gap: 11px; padding-top: 16px; border-top: 1px solid #e0e5e6; }
+.staff-login-role-info > strong { margin-bottom: 1px; font-family: Georgia, 'Times New Roman', serif; font-size: 10px; }
+.staff-login-role-info div { display: flex; justify-content: space-between; gap: 12px; color: #65727a; font-size: 9px; }
+.staff-login-role-info div span:last-child { color: #303e46; }
+.staff-login-role-info small { margin-top: 4px; color: #849099; font-size: 8px; line-height: 1.5; }
+.staff-login-preview-link { justify-self: start; color: #6c756d; font-size: 10px; text-decoration: underline; text-underline-offset: 3px; }
+.staff-login-alert { display: grid; gap: 4px; padding: 12px; border-radius: 4px; background: #fff0f0; color: #bf4a4a; font-size: 9px; line-height: 1.5; }
+.staff-login-alert span { padding-left: 19px; }
+.staff-login-message { padding: 10px; background: #edf3ed; color: #405a45; font-size: 10px; line-height: 1.5; }
+.staff-login-form button:focus-visible, .staff-login-carousel button:focus-visible { outline: 2px solid #ad9d7b; outline-offset: 2px; }
+.staff-login-page { font-family: Inter, Arial, sans-serif; }
+.staff-login-heading h2, .staff-login-role-info > strong { font-family: Inter, Arial, sans-serif; font-weight: 650; }
+.staff-login-heading h2 { font-size: 22px; }
+.staff-login-heading p { font-size: 12px; }
+.staff-login-field { font-size: 11px; }
+.staff-login-field input { font-family: Inter, Arial, sans-serif; font-size: 12px; }
+.staff-login-field > div button, .staff-login-options, .staff-login-options button { font-size: 11px; }
+.staff-login-submit { font-family: Inter, Arial, sans-serif; font-size: 12px; }
+.staff-login-role-info > strong { font-size: 12px; }
+.staff-login-role-info div { font-size: 11px; }
+.staff-login-role-info small { font-size: 10px; }
+.staff-login-preview-link { font-size: 11px; }
+.staff-login-alert, .staff-login-message { font-size: 11px; }
+.staff-login-pitch { width: min(100%, 560px); }
+.staff-login-pitch > span { display: block; color: #596b60; font-size: 11px; font-weight: 600; letter-spacing: .12em; line-height: 1.4; }
+.staff-login-pitch h1 { margin: 22px 0 14px; font-family: Tinos, Georgia, 'Times New Roman', serif; font-size: clamp(38px, 3.5vw, 50px); font-weight: 400; letter-spacing: -.025em; line-height: 1.12; }
+.staff-login-pitch p { max-width: 520px; margin: 0; font-family: Tinos, Georgia, 'Times New Roman', serif; font-size: 17px; line-height: 1.55; }
+.staff-login-carousel { width: min(100%, 560px); margin-bottom: 26px; }
+.staff-login-carousel > button { width: 40px; height: 40px; font-size: 24px; transition: background-color .2s ease, border-color .2s ease; }
+.staff-login-carousel > button:hover { border-color: #c9c4b8; background: #f5f2eb; }
+.staff-login-dots { gap: 8px; }
+.staff-login-dots button { width: 8px; height: 8px; transition: width .25s ease, background-color .25s ease; }
+.staff-login-dots button.active { width: 22px; }
+.staff-login-photo-stage { position: relative; width: min(100%, 560px); height: clamp(220px, 18vw, 290px); overflow: hidden; border-radius: 4px; background: #e1ded4; box-shadow: 0 8px 18px rgb(31 41 31 / 17%); }
+.staff-login-photo { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; opacity: 0; transform: scale(1.025); box-shadow: none; transition: opacity .72s ease, transform .85s cubic-bezier(.2, .75, .25, 1); }
+.staff-login-photo.is-visible { opacity: 1; transform: scale(1); }
+.staff-login-photo-outgoing { z-index: 1; opacity: 1; transform: scale(1); }
+.staff-login-photo-outgoing.is-transitioning { opacity: 0; transform: scale(1.025); }
+.staff-login-copyright { width: min(100%, 560px); }
+@media (prefers-reduced-motion: reduce) {
+  .staff-login-carousel > button, .staff-login-dots button, .staff-login-photo { transition: none; }
+}
+@media (max-width: 760px) {
+  .staff-login-page { grid-template-columns: 1fr; }
+  .staff-login-brand-panel { min-height: auto; padding: 24px 22px 16px; }
+  .staff-login-pitch { margin-top: 34px; padding-top: 0; }
+  .staff-login-pitch h1 { margin: 9px 0; font-size: 26px; }
+  .staff-login-pitch p { margin: 0; font-size: 11px; }
+  .staff-login-copyright { margin: 13px 0; }
+  .staff-login-carousel { display: none; }
+  .staff-login-pitch h1 { font-size: 34px; }
+  .staff-login-pitch p { font-size: 15px; }
+  .staff-login-photo-stage { height: 190px; }
+  .staff-login-form-panel { min-height: auto; padding: 27px 22px 40px; }
+  .staff-login-form { gap: 15px; }
+}
