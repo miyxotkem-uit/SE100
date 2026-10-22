@@ -10,15 +10,19 @@ export default function SearchPage({ initialValues, onSearch, onPreviewEmpty, sh
   const [activeSlide, setActiveSlide] = useState(0)
   const [isSearching, setIsSearching] = useState(false)
 
+  function goToSlide(nextSlide) {
+    if (nextSlide === activeSlide) return
+    setActiveSlide(nextSlide)
+  }
+
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
 
-    const interval = window.setInterval(() => {
+    const timer = window.setTimeout(() => {
       setActiveSlide((current) => (current + 1) % slides.length)
     }, 5000)
-
-    return () => window.clearInterval(interval)
-  }, [])
+    return () => window.clearTimeout(timer)
+  }, [activeSlide])
 
   function search(criteria) {
     setIsSearching(true)
@@ -34,21 +38,35 @@ export default function SearchPage({ initialValues, onSearch, onPreviewEmpty, sh
         <div className="hero-copy">
           <p className="eyebrow">CHẠM VÀO MỘT KHOẢNG NGHỈ</p>
           <h1>Gõ cửa bình yên.<br />Ở lại cùng Knock.</h1>
-          <p className="intro-copy">Bốn căn phòng riêng tư, một khu vườn thật xanh. Chọn một góc nhỏ cho chuyến đi cùng người thương.</p>
+          <p className="intro-copy">Chọn ngày, số người lớn, trẻ em và số phòng. Knock sẽ tự gợi ý tổ hợp phù hợp với sức chứa và giá cho nhóm của bạn.</p>
           <div className="hero-highlights"><span>♧ <b>Không gian riêng</b></span><span>◇ <b>Đặt phòng trực tiếp</b></span></div>
         </div>
         <div className="hero-gallery">
-          <div className="hero-photo-stack">
-            <img key={`left-${activeSlide}`} className="hero-photo-side left" src={slides[(activeSlide + 1) % slides.length]} alt="Góc vườn Knock" />
-            <img key={`right-${activeSlide}`} className="hero-photo-side right" src={slides[(activeSlide + 2) % slides.length]} alt="Hiên nhà Knock" />
-            <img key={`main-${activeSlide}`} className="hero-photo-main" src={slides[activeSlide]} alt="Phòng nghỉ Knock nhìn ra khu vườn" />
+          <div className="hero-photo-stack" role="group" aria-label="Ảnh không gian Knock">
+            {slides.map((image, index) => {
+              const relativePosition = (index - activeSlide + slides.length) % slides.length
+              const position = relativePosition === 0 ? 'center' : relativePosition === 1 ? 'right' : 'left'
+              const isActive = index === activeSlide
+              return (
+                <button
+                  key={image}
+                  type="button"
+                  className={`search-carousel-card ${position}`}
+                  aria-label={`Hiện ảnh ${index + 1}`}
+                  aria-pressed={isActive}
+                  onClick={() => goToSlide(index)}
+                >
+                  <img src={image} alt={isActive ? 'Phòng nghỉ Knock' : ''} />
+                </button>
+              )
+            })}
           </div>
           <div className="hero-gallery-controls">
-            <button type="button" aria-label="Ảnh trước" onClick={() => setActiveSlide((activeSlide + slides.length - 1) % slides.length)}>‹</button>
+            <button type="button" aria-label="Ảnh trước" onClick={() => goToSlide((activeSlide + slides.length - 1) % slides.length)}>‹</button>
             <div className="hero-dots" aria-label={`Ảnh ${activeSlide + 1} trên ${slides.length}`}>
-              {slides.map((_, i) => <button type="button" className={i === activeSlide ? 'selected' : ''} key={i} aria-label={`Xem ảnh ${i + 1}`} onClick={() => setActiveSlide(i)} />)}
+              {slides.map((_, i) => <button type="button" className={i === activeSlide ? 'selected' : ''} key={i} aria-label={`Xem ảnh ${i + 1}`} aria-current={i === activeSlide ? 'true' : undefined} onClick={() => goToSlide(i)} />)}
             </div>
-            <button type="button" aria-label="Ảnh tiếp theo" onClick={() => setActiveSlide((activeSlide + 1) % slides.length)}>›</button>
+            <button type="button" aria-label="Ảnh tiếp theo" onClick={() => goToSlide((activeSlide + 1) % slides.length)}>›</button>
           </div>
         </div>
       </section>
@@ -61,12 +79,12 @@ export default function SearchPage({ initialValues, onSearch, onPreviewEmpty, sh
         <h2>Chưa có phòng trống cho ngày bạn chọn.</h2>
         <p>Hãy thử đổi ngày nhận hoặc trả phòng, hoặc điều chỉnh số khách ở bộ lọc phía trên. Knock mong được đón bạn vào một dịp khác.</p>
         <button className="secondary-button" type="button" onClick={() => document.querySelector('.availability-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Thay đổi ngày ↗</button>
-        <aside className="info-banner"><span className="info-icon">i</span><div><strong>Giữ nguyên số khách khi đổi ngày</strong><p>Bạn có thể tìm lại cho {initialValues?.adults ?? 4} người lớn, {initialValues?.children ?? 0} trẻ em.</p></div></aside>
+        <aside className="info-banner"><span className="info-icon">i</span><div><strong>Thử thay đổi ngày hoặc số phòng</strong><p>Knock sẽ tìm tổ hợp phòng còn trống phù hợp với số người lớn và trẻ em trong nhóm.</p></div></aside>
       </section>}
 
       <aside className="info-banner">
         <span className="info-icon">i</span>
-        <div><strong>Khoảng nghỉ theo nhịp của bạn</strong><p>Nook1–4 · Chọn ngày và số khách để xem phòng trống. Bạn có thể chọn nhiều căn phòng ở bước tiếp theo. Hình ảnh và dữ liệu minh họa.</p></div>
+        <div><strong>Gợi ý phòng theo quy mô nhóm</strong><p>Chọn số người lớn, trẻ em và số phòng mong muốn. Kết quả sẽ tự đề xuất tổ hợp ít phòng, đủ sức chứa và có tổng giá phù hợp. Ở bước sau, bạn chỉ cần điền thông tin người đặt.</p></div>
       </aside>
       {!showNoRooms && <button className="demo-preview-link" type="button" onClick={onPreviewEmpty}>Xem thử tình huống “chưa có phòng trống”</button>}
     </main>
