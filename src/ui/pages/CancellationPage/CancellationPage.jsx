@@ -10,7 +10,7 @@
  * Nhận `bookingCode` và `initialStatus` từ URL hoặc props.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import CancellationHeader from '../../components/cancellation/CancellationHeader'
 import CancellationFooter from '../../components/cancellation/CancellationFooter'
 import AlertBanner from '../../components/cancellation/AlertBanner'
@@ -70,7 +70,7 @@ export default function CancellationPage({
   onBackToHome,
   onContactClick,
 }) {
-  const data = getCancellationData(bookingCode)
+  const [data, setData] = useState(() => getCancellationData(bookingCode))
   const savedAccountUpdate = readSavedAccountUpdate(data.bookingCode)
   const isConfirm = initialStatus === 'confirm-cancellation' || initialStatus === 'confirm-cancel'
   const startStatus = initialStatus === 'refunded'
@@ -85,6 +85,74 @@ export default function CancellationPage({
   const [accountInfo, setAccountInfo] = useState(savedAccountUpdate || data.accountInfo)
   const [cancellationReason, setCancellationReason] = useState('')
   const cancellationPending = status === 'confirm-cancel' || status === 'confirm-cancellation'
+
+  useEffect(() => {
+    if (!bookingCode) return
+
+    fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${bookingCode}&select=*`, {
+      headers: {
+        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
+      }
+    })
+      .then((res) => res.json())
+      .then((records) => {
+        if (!Array.isArray(records) || records.length === 0) return
+        const b = records[0]
+        const fallback = getCancellationData(bookingCode)
+        const depositPaid = Number(b.deposit_paid || b.total_price || fallback.depositPaid)
+
+        let tiLe = 100
+        if (b.check_in) {
+          const checkInTarget = new Date(`${b.check_in}T14:00:00+07:00`).getTime()
+          const hoursLeft = (checkInTarget - Date.now()) / 3600000
+          if (hoursLeft >= 72) tiLe = 100
+          else if (hoursLeft >= 24) tiLe = 50
+          else tiLe = 0
+        }
+        const refundAmount = b.refund_amount ? Number(b.refund_amount) : Math.round(depositPaid * tiLe / 100)
+        const deduction = b.refund_deduction ? Number(b.refund_deduction) : (depositPaid - refundAmount)
+
+        const rawIds = Array.isArray(b.room_ids) && b.room_ids.length > 0 ? b.room_ids : [b.room_id].filter(Boolean)
+        const formatRoomCode = (id) => (id.startsWith('nook') ? `NK-0${id.slice(4)}` : String(id).toUpperCase())
+        const formatRoomName = (id) => (id.startsWith('nook') ? `Nook ${id.slice(4)}` : id)
+
+        const roomCodes = rawIds.map(formatRoomCode).join(', ')
+        const roomNames = rawIds.map(formatRoomName).join(' + ')
+        const displayRoomName = rawIds.length > 1 ? `Combo ${rawIds.length} phòng: ${roomNames}` : (formatRoomName(rawIds[0] || 'nook1'))
+
+        setData((prev) => ({
+          ...prev,
+          bookingCode: b.booking_code,
+          roomCode: roomCodes || prev.roomCode,
+          roomName: displayRoomName || prev.roomName,
+          guests: `${b.guests_count || 2} khách`,
+          nights: b.nights || 1,
+          checkInDate: b.check_in || prev.checkInDate,
+          checkOutDate: b.check_out || prev.checkOutDate,
+          totalStay: Number(b.total_price || prev.totalStay),
+          depositPaid,
+          deduction,
+          refundAmount,
+          accountInfo: b.refund_bank ? {
+            bank: b.refund_bank,
+            maskedAccountNumber: `•••• ${String(b.refund_account_number || '').slice(-4)}`,
+            accountHolder: b.refund_account_holder,
+            receivedAt: b.refund_received_at || 'Đã tiếp nhận',
+            previousAccountNote: 'Tài khoản đã ghi nhận trên hệ thống'
+          } : prev.accountInfo
+        }))
+
+        if (b.refund_status === 'da_hoan_tien' || b.refund_status === 'refunded') {
+          setStatus('refunded')
+        } else if (b.refund_bank && b.refund_account_number) {
+          setStatus('account-received')
+        } else if (b.status === 'da_huy') {
+          setStatus('update-account')
+        }
+      })
+      .catch((err) => console.warn('Không tải được đơn hủy từ Supabase:', err))
+  }, [bookingCode])
 
   const currentTitle = TITLES[status] || TITLES['confirm-cancel']
 
@@ -104,6 +172,22 @@ export default function CancellationPage({
     setAccountInfo(updatedAccountInfo)
     saveAccountUpdate(data.bookingCode, updatedAccountInfo)
 
+    fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${data.bookingCode}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        refund_bank: formData.bank,
+        refund_account_number: rawNumber,
+        refund_account_holder: formData.accountHolder.toUpperCase(),
+        refund_status: 'da_tiep_nhan_tai_khoan',
+        refund_received_at: new Date().toISOString()
+      })
+    }).catch((err) => console.warn('Lỗi lưu tài khoản nhận cọc:', err))
+
     // Sau khi gửi form thành công -> chuyển sang Màn 2 (Knock đã nhận tài khoản mới)
     setStatus('account-received')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -112,6 +196,24 @@ export default function CancellationPage({
   function handleCancellationConfirm(reason) {
     setCancellationReason(reason)
     setStatus('update-account')
+
+    fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${data.bookingCode}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        status: 'da_huy',
+        cancelled_at: new Date().toISOString(),
+        cancellation_reason: reason,
+        refund_amount: data.refundAmount,
+        refund_deduction: data.deduction,
+        refund_status: 'cho_cap_nhat_tai_khoan'
+      })
+    }).catch((err) => console.warn('Lỗi cập nhật CSDL hủy phòng:', err))
+
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setTimeout(() => {
       const inputEl = document.getElementById('refund-acc-num') || document.getElementById('refund-bank')

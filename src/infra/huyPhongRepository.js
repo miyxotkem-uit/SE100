@@ -94,11 +94,24 @@ class HuyPhongRepository {
     const checkOutTime = checkOutThu ? `12:00 · ${checkOutThu}` : '12:00'
     const policyDeadline = this._tinhPolicyDeadline(booking.check_in)
 
+    const roomIds = Array.isArray(booking.room_ids) && booking.room_ids.length > 0
+      ? booking.room_ids
+      : (booking.room_id ? [booking.room_id] : [])
+    const formatCode = (id) => (id.startsWith('nook') ? `NK-0${id.slice(4)}` : String(id).toUpperCase())
+    const formatName = (id) => (id.startsWith('nook') ? `Nook ${id.slice(4)}` : id)
+    const roomCode = roomIds.length > 1
+      ? roomIds.map(formatCode).join(', ')
+      : (booking.room_id === 'nook1' ? 'NK-01' : (booking.room_id === 'nook2' ? 'NK-02' : booking.room_id || 'NK-01'))
+    const roomName = roomIds.length > 1
+      ? `Combo ${roomIds.length} phòng: ${roomIds.map(formatName).join(' + ')}`
+      : (room?.name || (booking.room_id === 'nook1' ? 'Nook 1' : 'Nook 2'))
+
     return {
       id: booking.id,
       bookingCode: booking.booking_code,
-      roomCode: booking.room_id === 'nook1' ? 'NK-01' : (booking.room_id === 'nook2' ? 'NK-02' : booking.room_id || 'NK-01'),
-      roomName: room?.name || (booking.room_id === 'nook1' ? 'Nook 1' : 'Nook 2'),
+      roomCode,
+      roomName,
+      roomIds,
       roomImage: room?.image || null,
       guests: `${booking.guests_count || 2} người lớn`,
       nights: Number(booking.nights || 1),
