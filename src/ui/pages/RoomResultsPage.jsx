@@ -268,7 +268,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
             return sum + (Number(room.standard_guests) || typeStandard || 2)
           }, 0)
           const roomTotal = selected.reduce((sum, room) => sum + Number(room.price_min ?? room.price ?? 0), 0) * nights
-          const surcharge = Math.max(0, adults - standard) * 200000 * nights
+          const surcharge = Math.max(0, adults - standard) * 100000 * nights
           const total = roomTotal + surcharge
           const excessCapacity = capacity - guestTotal
           if (!best || total < best.total || (total === best.total && excessCapacity < best.excessCapacity)) {
@@ -302,7 +302,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
     return sum + (Number(room.standard_guests) || typeStandard || 2)
   }, 0)
   const roomSubtotal = chosen.reduce((sum, room) => sum + Number(room.price_min ?? room.price ?? 0), 0) * nights
-  const total = roomSubtotal + Math.max(0, adults - chosenStandard) * 200000 * nights
+  const total = roomSubtotal + Math.max(0, adults - chosenStandard) * 100000 * nights
   const recommendedIds = recommendation?.rooms.map((room) => room.id) || []
 
   useEffect(() => {
