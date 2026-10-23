@@ -185,9 +185,14 @@ CREATE POLICY "Cho phép đọc danh sách phòng" ON rooms FOR SELECT USING (tr
 DROP POLICY IF EXISTS "Cho phép đọc đặt phòng" ON bookings;
 CREATE POLICY "Cho phép đọc đặt phòng" ON bookings FOR SELECT USING (true);
 
-DROP POLICY IF EXISTS "Cho phép tạo đặt phòng" ON bookings FOR INSERT WITH CHECK (true);
-DROP POLICY IF EXISTS "Cho phép cập nhật đặt phòng" ON bookings FOR UPDATE USING (true);
-DROP POLICY IF EXISTS "Cho phép hủy/xóa đặt phòng" ON bookings FOR DELETE USING (true);
+DROP POLICY IF EXISTS "Cho phép tạo đặt phòng" ON bookings;
+CREATE POLICY "Cho phép tạo đặt phòng" ON bookings FOR INSERT WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Cho phép cập nhật đặt phòng" ON bookings;
+CREATE POLICY "Cho phép cập nhật đặt phòng" ON bookings FOR UPDATE USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Cho phép hủy/xóa đặt phòng" ON bookings;
+CREATE POLICY "Cho phép hủy/xóa đặt phòng" ON bookings FOR DELETE USING (true);
 
 -- ===================================================
 -- NÂNG CẤP CƠ SỞ DỮ LIỆU HIỆN CÓ (CHẠY TRÊN SUPABASE SQL EDITOR NẾU ĐÃ CÓ BẢNG):
@@ -195,3 +200,15 @@ DROP POLICY IF EXISTS "Cho phép hủy/xóa đặt phòng" ON bookings FOR DELET
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS actual_check_in TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS actual_check_out TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS room_ids TEXT[] DEFAULT '{}';
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS deposit_paid NUMERIC DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS cancellation_reason TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_amount NUMERIC DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_deduction NUMERIC DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_bank TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_account_number TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_account_holder TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_status TEXT DEFAULT 'chua_yeu_cau';
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_received_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_completed_at TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_transaction_code TEXT;

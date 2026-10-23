@@ -1,0 +1,41 @@
+.alert-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  background-color: #ebf3ec;
+  border-left: 3px solid #457850;
+  border-top: 1px solid #dce8dd;
+  border-right: 1px solid #dce8dd;
+  border-bottom: 1px solid #dce8dd;
+  padding: 16px 20px;
+  margin-bottom: 32px;
+  box-sizing: border-box;
+}
+
+.alert-icon-wrapper {
+  color: #3f6e4a;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.alert-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.alert-title {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: #27402f;
+  line-height: 1.4;
+}
+
+.alert-description {
+  margin: 0;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: #496351;
+  line-height: 1.5;
+}

@@ -1,0 +1,42 @@
+.refund-complete-info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.complete-divider {
+  border: none;
+  border-top: 1px solid #ebe8df;
+  margin: 6px 0 14px;
+}
+
+.complete-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+}
+
+.complete-label {
+  color: var(--color-muted, #60685d);
+}
+
+.complete-value {
+  color: var(--color-text, #353a32);
+  font-weight: 500;
+  text-align: right;
+}
+
+.complete-subnote {
+  margin: -6px 0 6px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: #8a9489;
+}
+
+.transaction-code {
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
