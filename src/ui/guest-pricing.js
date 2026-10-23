@@ -1,4 +1,4 @@
-const EXTRA_ADULT_FEE = 200_000
+const EXTRA_ADULT_FEE = 100_000
 const CHILD_FEE = 100_000
 
 export function getRoomCapacity(rooms = []) {

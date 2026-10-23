@@ -144,6 +144,9 @@ export default function App() {
       const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
       const primaryRoom = selectedRooms[0]
 
+      const totalPrice = total + (Number(guest?.surchargePerNight) || 0) * nights
+      const depositPaid = depositPercent === 100 ? totalPrice : Math.round(totalPrice * depositPercent / 100)
+
       const record = {
         booking_code: bookingCode || `KNOCK-${Date.now().toString().slice(-4)}`,
         room_id: primaryRoom?.id || null,
@@ -157,8 +160,10 @@ export default function App() {
         guests_count: (Number(search?.adults) || 1) + (Number(search?.children) || 0),
         room_price: Number(primaryRoom?.price) || 0,
         nights,
-        total_price: total + (Number(guest?.surchargePerNight) || 0) * nights,
+        total_price: totalPrice,
+        deposit_paid: depositPaid,
         payment_method: paymentMethod || 'vnpay',
+        receipt_url: receipt?.name || null,
         status
       }
 
