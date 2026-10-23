@@ -41,6 +41,27 @@ class PhongRepository {
 
     return data
   }
+
+  /**
+   * ĐỌC: Lấy danh sách nhiều phòng theo danh sách id.
+   */
+  async docDanhSachPhongTheoIds(ids) {
+    if (!supabase) {
+      throw new Error('Chưa kết nối CSDL Supabase')
+    }
+    if (!ids || !ids.length) return []
+
+    const { data, error } = await supabase
+      .from('rooms')
+      .select('*')
+      .in('id', ids.map(String))
+
+    if (error) {
+      throw new Error(`Lỗi khi đọc danh sách phòng theo ids: ${error.message}`)
+    }
+
+    return data || []
+  }
 }
 
 module.exports = { PhongRepository }
