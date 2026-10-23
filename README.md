@@ -1,10 +1,15 @@
-# [Tên hệ thống] — SE100 · Nhóm N__
+# Quản lý homestay vài phòng — SE100 · Nhóm N02
 
-> Xoá dòng này rồi viết 5 dòng mô tả hệ thống: **ai** dùng, để **làm gì**, và điều gì **không được phép** xảy ra. Giảng viên đọc phần này đầu tiên khi duyệt đề tài, nên viết cho rõ.
+- **Người dùng:** Hệ thống được sử dụng bởi ba đối tượng chính là khách thuê phòng, chủ nhà và nhân viên dọn phòng.
+- **Mục đích:** Quản lý xuyên suốt vòng đời của một lượt đặt phòng từ khi giữ chỗ, đặt cọc, nhận phòng, trả phòng cho đến khi dọn phòng xong.
+- **Ràng buộc cốt lõi:** Tuyệt đối không được phép xảy ra tình trạng bán trùng một phòng cho nhiều khách khác nhau trong cùng một đêm.
+- **Luật giữ chỗ:** Hệ thống không được phép giữ chỗ quá 1 giờ nếu khách chưa thanh toán tiền cọc, quá thời hạn này phòng phải được tự động nhả ra.
+- **Luật hoàn cọc:** Không được phép hoàn lại tiền cọc cho khách nếu khách thực hiện thao tác hủy phòng dưới 7 ngày trước ngày nhận phòng.
+
 
 ## URL
 
-- Bản chạy: https://
+- Bản chạy: https://homestay-se100.pages.dev/
 - Pipeline: xem tab Actions
 
 ## Thành viên

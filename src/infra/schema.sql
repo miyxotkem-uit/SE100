@@ -1,14 +1,10 @@
 -- ===================================================
--- SE100 HOMESTAY: SCHEMA KHỞI TẠO BẢNG TRÊN SUPABASE
+-- SE100 HOMESTAY: SCHEMA KHỞI TẠO BẢNG TRÊN SUPABASE (9 PHÒNG)
 -- Dán toàn bộ vào SQL Editor trên Supabase Dashboard rồi bấm RUN
 -- ===================================================
 
--- 0. Xóa bảng cũ (nếu cần đặt lại)
-DROP TABLE IF EXISTS bookings CASCADE;
-DROP TABLE IF EXISTS rooms CASCADE;
-
 -- 1. BẢNG PHÒNG (rooms)
-CREATE TABLE rooms (
+CREATE TABLE IF NOT EXISTS rooms (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   type TEXT,
@@ -26,7 +22,7 @@ CREATE TABLE rooms (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Nạp 9 phòng mẫu khớp chính xác giao diện Frontend
+-- 2. NẠP ĐẦY ĐỦ 9 PHÒNG HOMESTAY (Nook 1 đến Nook 9) KHỚP GIAO DIỆN FRONTEND
 INSERT INTO rooms (id, name, type, description, price, price_min, price_max, standard_guests, max_guests, amenities, image, photos, area, bed)
 VALUES 
   (
@@ -127,10 +123,24 @@ VALUES
     'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
     ARRAY['https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80'],
     '68 m²', '2 giường King lớn'
-  );
+  )
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  type = EXCLUDED.type,
+  description = EXCLUDED.description,
+  price = EXCLUDED.price,
+  price_min = EXCLUDED.price_min,
+  price_max = EXCLUDED.price_max,
+  standard_guests = EXCLUDED.standard_guests,
+  max_guests = EXCLUDED.max_guests,
+  amenities = EXCLUDED.amenities,
+  image = EXCLUDED.image,
+  photos = EXCLUDED.photos,
+  area = EXCLUDED.area,
+  bed = EXCLUDED.bed;
 
--- 2. BẢNG ĐƠN ĐẶT PHÒNG (bookings)
-CREATE TABLE bookings (
+-- 3. BẢNG ĐƠN ĐẶT PHÒNG (bookings)
+CREATE TABLE IF NOT EXISTS bookings (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   booking_code TEXT,
   room_id TEXT REFERENCES rooms(id),
@@ -165,18 +175,23 @@ CREATE TABLE bookings (
   refund_transaction_code TEXT
 );
 
--- 3. CẤU HÌNH BẢO MẬT ROW LEVEL SECURITY (RLS)
+-- 4. BẢO MẬT ROW LEVEL SECURITY (RLS)
 ALTER TABLE rooms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Cho phép đọc danh sách phòng" ON rooms;
 CREATE POLICY "Cho phép đọc danh sách phòng" ON rooms FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Cho phép đọc đặt phòng" ON bookings;
 CREATE POLICY "Cho phép đọc đặt phòng" ON bookings FOR SELECT USING (true);
-CREATE POLICY "Cho phép tạo đặt phòng" ON bookings FOR INSERT WITH CHECK (true);
-CREATE POLICY "Cho phép cập nhật đặt phòng" ON bookings FOR UPDATE USING (true);
-CREATE POLICY "Cho phép hủy/xóa đặt phòng" ON bookings FOR DELETE USING (true);
+
+DROP POLICY IF EXISTS "Cho phép tạo đặt phòng" ON bookings FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Cho phép cập nhật đặt phòng" ON bookings FOR UPDATE USING (true);
+DROP POLICY IF EXISTS "Cho phép hủy/xóa đặt phòng" ON bookings FOR DELETE USING (true);
 
 -- ===================================================
 -- NÂNG CẤP CƠ SỞ DỮ LIỆU HIỆN CÓ (CHẠY TRÊN SUPABASE SQL EDITOR NẾU ĐÃ CÓ BẢNG):
 -- ===================================================
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS actual_check_in TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS actual_check_out TIMESTAMPTZ;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS room_ids TEXT[] DEFAULT '{}';

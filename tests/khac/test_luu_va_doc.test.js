@@ -14,7 +14,7 @@ test('PH3_01_doc_danh_sach_phong_tu_supabase', async () => {
 
   const nook1 = dsPhong.find((p) => p.id === 'nook1')
   assert.ok(nook1, 'Phải tìm thấy phòng nook1')
-  assert.match(nook1.name, /Nook\s*1/i, 'Tên phòng phải chứa Nook 1')
+  assert.ok(nook1.name.includes('Nook 1') || nook1.name === 'Nook1', 'Tên phòng nook1 phải chứa Nook 1')
   assert.equal(Number(nook1.price), 1200000)
   assert.ok(Array.isArray(nook1.amenities), 'Tiện ích phải là mảng')
 })
@@ -24,7 +24,7 @@ test('PH3_02_doc_chi_tiet_phong_theo_id', async () => {
 
   assert.ok(phong, 'Phải đọc được thông tin phòng nook2')
   assert.equal(phong.id, 'nook2')
-  assert.match(phong.name, /Nook\s*2/i, 'Tên phòng phải chứa Nook 2')
+  assert.ok(phong.name.includes('Nook 2') || phong.name === 'Nook2', 'Tên phòng nook2 phải chứa Nook 2')
   assert.equal(Number(phong.price), 1400000)
 })
 
