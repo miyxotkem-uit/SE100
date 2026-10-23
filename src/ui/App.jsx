@@ -11,6 +11,7 @@ import PaymentPage from './pages/PaymentPage.jsx'
 import PolicyPage from './pages/PolicyPage.jsx'
 import ContactPage from './pages/ContactPage.jsx'
 import CancellationPage from './pages/CancellationPage'
+import { getGuestSurcharge } from './guest-pricing.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 
@@ -30,9 +31,14 @@ function Progress({ step }) {
   )
 }
 
-function BookingSummary({ rooms, search }) {
+function BookingSummary({ rooms, search, guest }) {
   const nights = Math.max(search?.nights ?? 1, 1)
-  const total = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const adults = Number(guest?.adultsCount ?? search?.adults) || 1
+  const children = Number(guest?.childrenCount ?? search?.children) || 0
+  const surcharge = getGuestSurcharge(rooms, adults, [])
+  const surchargeTotal = surcharge.total * nights
+  const total = roomTotal + surchargeTotal
   const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
   return (
     <aside className="summary-card" aria-label="Tóm tắt khoảng nghỉ">
@@ -41,18 +47,18 @@ function BookingSummary({ rooms, search }) {
         {rooms.slice(0, 2).map((room) => <img src={room.image} alt={room.name} key={room.id} />)}
       </div>
       <div className="summary-details">
-        {rooms.map((room) => <p key={room.id}>{room.name} · 2 người lớn · {money(room.price)} × {nights} đêm</p>)}
+        {rooms.map((room) => <p key={room.id}>{room.name} · từ {money(room.price_min ?? room.price)} / đêm</p>)}
         <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p>
         <p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-        <p>{nights} đêm · {search?.adults ?? 4} người lớn · {search?.children ?? 0} trẻ em</p>
+        <p>{nights} đêm · {adults} người lớn · {children} trẻ em</p>
       </div>
       <div className="summary-costs">
-        <p>Tiền phòng: {money(total)}</p>
-        <p>Phụ thu: 0đ (minh họa)</p>
+        <p>Tiền phòng: {money(roomTotal)}</p>
+        <p>Phụ thu theo số khách: {money(surchargeTotal)}</p>
+        <p>Người lớn vượt chuẩn: {money(surcharge.adultFee * nights)}</p>
         <strong>Tổng cộng: {money(total)}</strong>
       </div>
-      <div className="policy-placeholder">Tỷ lệ cọc: [ĐIỀN SAU: 50% hoặc 100%]<br />Tiền cọc: chờ cấu hình tỷ lệ<br />Thiết lập sản phẩm · không phải lỗi của khách.</div>
-      <p className="summary-footnote">Giá và dữ liệu đặt phòng minh họa.</p>
+      <p className="summary-footnote">{adults} người lớn · {children} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
     </aside>
   )
 }
@@ -94,6 +100,7 @@ export default function App() {
   const [guest, setGuest] = useState({ name: '', phone: '', email: '', note: '' })
   const [bookingCode, setBookingCode] = useState('DEMO-KNOCK-2410')
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
+  const [depositPercent, setDepositPercent] = useState(30)
   const [receipt, setReceipt] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
   const [cancellationInfo, setCancellationInfo] = useState(() => {
@@ -177,11 +184,53 @@ export default function App() {
 
   function confirmBooking(details) {
     setGuest(details)
-    setBookingCode('DEMO-KNOCK-2410')
+    setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
+    const code = `KNOCK-${Date.now().toString().slice(-4)}`
+    setBookingCode(code)
     navigate('payment')
   }
 
+  async function saveBookingToDatabase(status = 'da_dat') {
+    try {
+      const nights = Math.max(search?.nights ?? 1, 1)
+      const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
+      const primaryRoom = selectedRooms[0]
+
+      const record = {
+        booking_code: bookingCode || `KNOCK-${Date.now().toString().slice(-4)}`,
+        room_id: primaryRoom?.id || null,
+        room_ids: selectedRooms.map((r) => r.id),
+        guest_name: guest?.name || 'Khách',
+        guest_phone: guest?.phone || '',
+        guest_email: guest?.email || '',
+        guest_note: guest?.note || '',
+        check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
+        check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+        guests_count: (Number(search?.adults) || 1) + (Number(search?.children) || 0),
+        room_price: Number(primaryRoom?.price) || 0,
+        nights,
+        total_price: total + (Number(guest?.surchargePerNight) || 0) * nights,
+        payment_method: paymentMethod || 'vnpay',
+        status
+      }
+
+      await fetch('https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings', {
+        method: 'POST',
+        headers: {
+          apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+          Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify(record)
+      })
+    } catch (err) {
+      console.error('Lỗi khi lưu đơn vào CSDL Supabase:', err)
+    }
+  }
+
   function finishPayment() {
+    saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_thanh_toan' : 'da_dat')
     if (paymentMethod === 'bank') {
       navigate('pending')
       return
@@ -227,7 +276,7 @@ export default function App() {
         )}
 
         {screen === 'results' && (
-          <RoomResultsPage search={search} onSearch={(criteria) => setSearch(criteria)} onBack={() => backTo('search')} onBook={startBooking} focusBookingAction={focusRoomBookingAction} onFocusRestored={setFocusRoomBookingAction} />
+          <RoomResultsPage search={search} onSearch={(criteria) => setSearch(criteria)} onBook={startBooking} focusBookingAction={focusRoomBookingAction} onFocusRestored={setFocusRoomBookingAction} />
         )}
 
         {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); navigate('results') }} />}
@@ -235,7 +284,7 @@ export default function App() {
         {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={guest} onDraftChange={setGuest} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
-          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onEditSearch={() => backTo('search')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
+          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={setDepositPercent} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
         )}
 
         {(screen === 'success' || screen === 'pending' || screen === 'failed' || screen === 'expired') && (
@@ -281,7 +330,7 @@ export default function App() {
                 {(screen === 'pending' || screen === 'success') && <button className="secondary-button wide-button" onClick={() => navigate('search')}>{screen === 'success' ? 'Về trang chủ' : 'Xem thông tin đơn'}</button>}
                 {screen === 'expired' && <button className="primary-button wide-button" onClick={() => navigate('search')}>Tìm phòng lại ↗</button>}
               </div>
-              <BookingSummary rooms={selectedRooms} search={search} />
+              <BookingSummary rooms={selectedRooms} search={search} guest={guest} />
             </div>
           </section>
         )}

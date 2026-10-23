@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import roomNook1 from '../assets/room-nook1.png'
 import roomNook2 from '../assets/room-nook2.png'
+import { getGuestSurcharge, getRoomCapacity } from '../guest-pricing.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 
-function InfoField({ label, value, onChange, type = 'text', required = false, placeholder = '', error = '', inputRef }) {
-  return <label className={`form-field${error ? ' invalid' : ''}`}><span>{label}{required ? ' *' : ''}</span><input ref={inputRef} type={type} required={required} aria-invalid={error ? 'true' : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{error && <small className="field-error">{error}</small>}</label>
+function InfoField({ label, value, onChange, type = 'text', required = false, placeholder = '', error = '', inputRef, maxLength, inputMode, autoComplete }) {
+  return <label className={`form-field${error ? ' invalid' : ''}`}><span>{label}{required ? ' *' : ''}</span><input ref={inputRef} type={type} required={required} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} aria-invalid={error ? 'true' : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{error && <small className="field-error">{error}</small>}</label>
 }
 
 export default function BookingPage({ rooms, search, initialGuest, onDraftChange, onBack, onContinue }) {
-  const [details, setDetails] = useState(() => ({ name: '', phone: '', email: '', note: '', ...initialGuest }))
+  const [details, setDetails] = useState(() => ({
+    name: '', phone: '', email: '', note: '', ...initialGuest,
+  }))
   const [fieldErrors, setFieldErrors] = useState({})
   const [accepted, setAccepted] = useState(false)
   const [showLeaveDialog, setShowLeaveDialog] = useState(false)
@@ -20,7 +23,15 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
   const leaveTriggerRef = useRef(null)
   const leaveDialogWasOpen = useRef(false)
   const nights = Math.max(search?.nights ?? 1, 1)
-  const total = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const adultsCount = Math.max(1, Number(search?.adults) || 1)
+  const childrenCount = Math.max(0, Number(search?.children) || 0)
+  const guestCount = adultsCount + childrenCount
+  const capacity = getRoomCapacity(rooms)
+  const hasCapacity = rooms.length > 0 && guestCount <= capacity.maximum
+  const surcharge = getGuestSurcharge(rooms, adultsCount, [])
+  const surchargeTotal = surcharge.total * nights
+  const total = roomTotal + surchargeTotal
 
   useEffect(() => {
     if (showLeaveDialog) {
@@ -49,18 +60,24 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
   function submit(event) {
     event.preventDefault()
     const errors = {}
-    if (!details.name.trim()) errors.name = 'Vui lòng nhập họ và tên.'
-    if (!details.phone.trim()) errors.phone = 'Vui lòng nhập số điện thoại.'
+    const phoneClean = details.phone.trim().replace(/\s+/g, '')
+    if (!phoneClean) {
+      errors.phone = 'Vui lòng nhập số điện thoại.'
+    } else if (!/^0\d{9}$/.test(phoneClean)) {
+      errors.phone = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
+    }
+    if (!details.name.trim()) errors.name = 'Vui lòng nhập họ tên người đặt phòng.'
     if (!details.email.trim()) errors.email = 'Vui lòng nhập email.'
-    else if (event.currentTarget.querySelector('input[type="email"]')?.validity.typeMismatch) errors.email = 'Email chưa đúng định dạng.'
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email.trim())) errors.email = 'Email cần có dạng ten@tenmien.com.'
+    if (!hasCapacity) errors.capacity = `Nhóm có ${guestCount} khách, sức chứa tối đa của phòng đã chọn là ${capacity.maximum} khách.`
     setFieldErrors(errors)
-    const firstInvalidField = ['name', 'phone', 'email'].find((field) => errors[field])
+    const firstInvalidField = ['name', 'phone', 'email'].find((field) => errors[field] && inputRefs.current[field])
     if (firstInvalidField) {
       const input = inputRefs.current[firstInvalidField]
       input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       input?.focus({ preventScroll: true })
     }
-    if (Object.keys(errors).length === 0 && accepted) onContinue(details)
+    if (Object.keys(errors).length === 0 && accepted) onContinue({ ...details, adultsCount, childrenCount, surchargePerNight: surcharge.total })
   }
 
   return (
@@ -73,28 +90,38 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
       <div className="checkout-grid">
         <form className="booking-form-column" noValidate onSubmit={submit}>
           <section className="checkout-card">
-            <h2>Thông tin người đặt</h2>
+            <h2>Thông tin liên hệ người đặt</h2>
             <p className="form-hint">Các trường có dấu * là bắt buộc.</p>
-            <InfoField label="Họ và tên" value={details.name} onChange={(value) => update('name', value)} required placeholder="Nguyễn Minh Anh" error={fieldErrors.name} inputRef={(element) => { inputRefs.current.name = element }} />
+            <InfoField label="Họ và tên người đặt" value={details.name} onChange={(value) => update('name', value)} autoComplete="name" maxLength={100} required placeholder="Nguyễn Minh Anh" error={fieldErrors.name} inputRef={(element) => { inputRefs.current.name = element }} />
             <div className="form-row">
-              <InfoField label="Số điện thoại" value={details.phone} onChange={(value) => update('phone', value)} type="tel" required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
-              <InfoField label="Email" value={details.email} onChange={(value) => update('email', value)} type="email" required placeholder="minhanh@example.com" error={fieldErrors.email} inputRef={(element) => { inputRefs.current.email = element }} />
+              <InfoField label="Số điện thoại" value={details.phone} onChange={(value) => update('phone', value)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={10} required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
+              <InfoField label="Email" value={details.email} onChange={(value) => update('email', value)} type="email" autoComplete="email" required placeholder="minhanh@example.com" error={fieldErrors.email} inputRef={(element) => { inputRefs.current.email = element }} />
             </div>
-            <InfoField label="Ghi chú cho homestay" value={details.note} onChange={(value) => update('note', value)} placeholder="Mình dự kiến đến lúc 14:00." />
-            <p className="form-hint">Thông tin liên hệ minh họa. Chỉ dùng để phục vụ đặt phòng.</p>
+            <div className="traveler-section">
+              <div><h3>Số lượng khách</h3><p>{guestCount} / {capacity.maximum} khách · tiêu chuẩn {capacity.standard} khách</p></div>
+              <p className="form-hint">{adultsCount} người lớn · {childrenCount} trẻ em. Chỉ cần cung cấp thông tin người đặt phòng.</p>
+            </div>
+            {!hasCapacity && <p className="booking-capacity-error" role="alert">{fieldErrors.capacity || `Đã chọn phòng có sức chứa tối đa ${capacity.maximum} khách, nhưng nhóm có ${guestCount} khách. Vui lòng quay lại chọn thêm phòng.`}</p>}
+            <div className="guest-charge-panel">
+              <strong>Phụ thu dự kiến: {formatMoney(surcharge.total)} / đêm</strong>
+              <span>Phụ thu người lớn vượt tiêu chuẩn: {formatMoney(surcharge.adultFee)} / đêm.</span>
+              <p>Phụ thu trẻ em được xác định theo độ tuổi trong chính sách lưu trú (dưới 6 tuổi, 6–11 tuổi, từ 12 tuổi). Vì bước này chỉ khai báo số lượng, phần phụ thu trẻ em sẽ được xác nhận theo độ tuổi.</p>
+            </div>
+            <label className="special-request-field"><span>Yêu cầu đặc biệt (không bắt buộc)</span><textarea value={details.note} maxLength={1000} rows="4" placeholder="Ví dụ: giờ đến dự kiến, chuẩn bị nôi em bé, dị ứng thực phẩm..." onChange={(event) => update('note', event.target.value)} /></label>
+            <p className="form-hint">Thông tin liên hệ chỉ dùng để phục vụ đặt phòng và gửi xác nhận.</p>
           </section>
 
           <section className="checkout-card policy-card">
             <h2>Chính sách lưu trú</h2>
-            <p>Hủy trước 3 ngày: hoàn 100% · Trước 1–2 ngày: 50% · Trong 24 giờ / Không đến: 0%.</p>
-            <p>Nhận 14:00 · Trả 12:00. Nhận sớm / trả muộn: phụ thu 30–50% giá phòng.</p>
+            <p>Hủy trước 3 ngày: hoàn 100% · trước 1–2 ngày: 50% · trong 24 giờ: 0%.</p>
+            <p>Giữ phòng 15 phút, cọc 30% hoặc thanh toán đủ. Khách thêm: 200.000đ/người/đêm; trẻ em và thú cưng tính theo chính sách.</p>
             <button className="text-button" type="button" onClick={() => setShowPolicyDialog(true)}>Xem đầy đủ chính sách ↗</button>
           </section>
 
           <section className="checkout-card confirm-card">
             <label className="policy-check"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>Tôi đã đọc và đồng ý với chính sách đặt phòng, hủy phòng và phụ thu của Knock.</span></label>
             <aside className="info-banner hold-banner"><span className="info-icon">i</span><div><strong>Giữ phòng trong 15 phút</strong><p>Sau khi xác nhận đặt phòng, bạn có 15 phút để hoàn tất bước thanh toán cọc.</p></div></aside>
-            <button className="primary-button wide-button" type="submit" disabled={!accepted}>Xác nhận đặt phòng ↗</button>
+            <button className="primary-button wide-button" type="submit" disabled={!accepted || !hasCapacity}>Xác nhận đặt phòng ↗</button>
             <button ref={leaveTriggerRef} className="secondary-button wide-button" type="button" onClick={() => setShowLeaveDialog(true)}>Trở lại chọn phòng ↗</button>
             <button className="simulate-failure" type="button" onClick={() => setShowConflictDialog(true)}>Mô phỏng phòng vừa được đặt</button>
           </section>
@@ -104,13 +131,12 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
           <h2>Khoảng nghỉ của bạn</h2>
           <div className="summary-photos">{rooms.slice(0, 2).map((room, i) => <img src={room.image ?? (i === 0 ? roomNook1 : roomNook2)} alt={room.name} key={room.id} />)}</div>
           <div className="summary-details">
-            {rooms.map((room) => <p key={room.id}>{room.name} · 2 người lớn · {formatMoney(room.price)} × {nights} đêm</p>)}
+            {rooms.map((room) => <p key={room.id}>{room.name} · từ {formatMoney(room.price_min ?? room.price)} / đêm</p>)}
             <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p><p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-            <p>{nights} đêm · {search?.adults ?? 4} người lớn · {search?.children ?? 0} trẻ em</p>
+            <p>{nights} đêm · {adultsCount} người lớn · {childrenCount} trẻ em</p>
           </div>
-          <div className="summary-costs"><p>Tiền phòng: {formatMoney(total)}</p><p>Phụ thu: 0đ (trong số khách tiêu chuẩn)</p><strong>Tổng cộng: {formatMoney(total)}</strong></div>
-          <div className="policy-placeholder">Tỷ lệ cọc: [ĐIỀN SAU: 50% hoặc 100%]<br />Tiền cọc: chờ cấu hình tỷ lệ<br />Thiết lập sản phẩm · không phải lỗi của khách.</div>
-          <p className="summary-footnote">Giá và dữ liệu đặt phòng minh họa.</p>
+          <div className="summary-costs"><p>Tiền phòng: {formatMoney(roomTotal)}</p><p>Phụ thu {nights} đêm: {formatMoney(surchargeTotal)}</p><strong>Tổng tạm tính: {formatMoney(total)}</strong></div>
+          <p className="summary-footnote">{adultsCount} người lớn · {childrenCount} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
         </aside>
       </div>
 
@@ -127,8 +153,13 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
         <section className="small-dialog policy-dialog" role="dialog" aria-modal="true" aria-labelledby="policy-title" onClick={(event) => event.stopPropagation()}>
           <button className="dialog-close" type="button" aria-label="Đóng" onClick={() => setShowPolicyDialog(false)}>×</button>
           <h2 id="policy-title">Chính sách lưu trú</h2>
-          <p>Hủy trước 3 ngày: hoàn 100%. Hủy trước 1–2 ngày: hoàn 50%. Hủy trong 24 giờ hoặc không đến: không hoàn tiền.</p>
-          <p>Nhận phòng lúc 14:00, trả phòng lúc 12:00. Nhận sớm hoặc trả muộn có thể phụ thu 30–50% giá phòng.</p>
+          <p>Hủy trước 3 ngày: hoàn cọc 100%; trước 1–2 ngày: 50%; trong 24 giờ: 0%. Tiền hoàn được xử lý trong tối đa 72 giờ.</p>
+          <p>Phòng giữ đến 18:00 ngày nhận. Đơn cọc bị hủy và không hoàn tiền sau giờ này; đơn đã thanh toán 100% vẫn được giữ.</p>
+          <p>Giữ phòng 15 phút. Thanh toán cọc 30% hoặc đủ 100% trong thời gian này, nếu không phòng được nhả tự động.</p>
+          <p>Nhận 14:00, trả 12:00. Nhận sớm trước 12:00 hoặc trả muộn sau 14:00: phụ thu 30–50%.</p>
+          <p>Khách vượt mức tiêu chuẩn: 200.000đ/người/đêm, gồm giường phụ và đồ dùng. Tối đa theo từng hạng phòng.</p>
+          <p>Trẻ dưới 6 tuổi: miễn phí cho 1 trẻ ngủ chung giường; từ 6 đến dưới 12 tuổi: 100.000đ/đêm; từ 12 tuổi: tính như người lớn, phụ thu 200.000đ/đêm kèm giường phụ.</p>
+          <p>Thú cưng: 200.000đ/con, tối đa 2 con; gồm vệ sinh đặc biệt và nệm cho thú dưới 8kg.</p>
           <button className="primary-button wide-button" type="button" onClick={() => setShowPolicyDialog(false)}>Đã hiểu</button>
         </section>
       </div>}

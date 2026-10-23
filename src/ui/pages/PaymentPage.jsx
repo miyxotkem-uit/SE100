@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import decorativeCode from '../assets/decorative-code.svg'
+import { getGuestSurcharge } from '../guest-pricing.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 
@@ -7,11 +8,19 @@ function BankQrIllustration() {
   return <img className="transfer-qr-image" src={decorativeCode} alt="Mã QR trang trí, không dùng để chuyển khoản" />
 }
 
-export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, receipt, onReceiptChange, onBack, onEditSearch, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false }) {
+export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, depositPercent = 30, onDepositPercentChange = () => {}, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false }) {
   const [secondsLeft, setSecondsLeft] = useState(15 * 60)
   const [warningDismissed, setWarningDismissed] = useState(false)
   const [receiptError, setReceiptError] = useState('')
-  const total = rooms.reduce((sum, room) => sum + room.price, 0) * Math.max(search?.nights ?? 1, 1)
+  const nights = Math.max(search?.nights ?? 1, 1)
+  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const adults = Number(guest?.adultsCount ?? search?.adults) || 1
+  const children = Number(guest?.childrenCount ?? search?.children) || 0
+  const surcharge = getGuestSurcharge(rooms, adults, [])
+  const surchargeTotal = surcharge.total * nights
+  const total = roomTotal + surchargeTotal
+  const depositAmount = Math.round(total * depositPercent / 100)
+  const remainingAmount = total - depositAmount
   const timer = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`
 
   useEffect(() => {
@@ -41,7 +50,6 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
 
   return (
     <main className="payment-page">
-      <button className="text-button payment-edit-search" type="button" onClick={onEditSearch}>← Sửa thông tin tìm phòng</button>
       <section className="page-intro compact-intro" aria-labelledby="payment-title">
         <p className="eyebrow">BƯỚC 3/4 · THANH TOÁN CỌC</p>
         <h1 id="payment-title">Chỉ còn một bước để nghỉ ngơi.</h1>
@@ -53,10 +61,18 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
       <div className="checkout-grid payment-grid">
         <form className="booking-form-column" onSubmit={submit}>
           <section className="checkout-card payment-methods">
-            <h2>Thanh toán cọc</h2>
-            <p className="form-hint">Tỷ lệ cọc: [ĐIỀN SAU: 50% hoặc 100%]</p>
-            <p className="deposit-amount"><strong>Tiền cọc: chờ cấu hình tỷ lệ</strong></p>
-            <p className="form-hint">Tỷ lệ cọc là thiết lập của homestay. Luồng dữ liệu đang minh họa.</p>
+            <div className="payment-section-heading">
+              <span className="payment-section-step">01</span>
+              <div><h2>Chọn cách thanh toán</h2><p className="form-hint">Hoàn tất trong 15 phút giữ phòng của bạn.</p></div>
+            </div>
+            <div className="deposit-options" role="group" aria-label="Tỷ lệ thanh toán">
+              {[30, 100].map((percent) => <button key={percent} type="button" className={depositPercent === percent ? 'selected' : ''} aria-pressed={depositPercent === percent} onClick={() => onDepositPercentChange(percent)}>
+                <span className="deposit-option-top"><strong>{percent === 30 ? 'Đặt cọc' : 'Thanh toán đủ'}</strong><span className="deposit-percent">{percent}%</span></span>
+                <span className="deposit-option-amount">{formatMoney(Math.round(total * percent / 100))}</span>
+                <span className="deposit-option-note">{percent === 30 ? '70% còn lại thanh toán khi nhận phòng' : 'Không còn khoản cần thanh toán'}</span>
+              </button>)}
+            </div>
+            <div className="deposit-amount"><span>{depositPercent === 30 ? 'Thanh toán ngay' : 'Tổng thanh toán ngay'}</span><strong>{formatMoney(depositAmount)}</strong><small>{depositPercent === 30 ? `Còn lại ${formatMoney(remainingAmount)} thanh toán khi nhận phòng` : 'Bạn đã thanh toán toàn bộ tiền phòng và phụ thu'}</small></div>
             <label className={`payment-method${method === 'vnpay' ? ' selected' : ''}`}>
               <input type="radio" name="payment-method" value="vnpay" checked={method === 'vnpay'} onChange={() => onMethodChange('vnpay')} />
               <span className="method-icon">⌁</span><span><strong>VNPAY</strong><small>Thanh toán an toàn tại cổng VNPAY</small>{method === 'vnpay' && <em>Bạn sẽ được chuyển đến VNPAY để tiếp tục.</em>}</span>
@@ -69,7 +85,7 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
 
           {method === 'bank' && <section className="checkout-card transfer-details">
             <h2>Thông tin chuyển khoản</h2>
-            <div className="transfer-information"><div><p>Ngân hàng: [ĐIỀN SAU]</p><p>Số tài khoản: [ĐIỀN SAU]</p><p>Người nhận: [ĐIỀN SAU]</p><p>Nội dung: {bookingCode}</p><p>Tiền cọc: chờ cấu hình tỷ lệ</p></div><BankQrIllustration /></div>
+            <div className="transfer-information"><div><p>Thông tin tài khoản sẽ được cung cấp khi bật thanh toán thật.</p><p>Nội dung chuyển khoản: {bookingCode}</p><p>Số tiền: {formatMoney(depositAmount)}</p></div><BankQrIllustration /></div>
             <p className="qr-caption">QR minh họa · không dùng để thanh toán</p>
             <aside className="info-banner"><span className="info-icon">i</span><div><strong>Thời gian nhận giao dịch</strong><p>Không chuyển tiền thật vào tài khoản minh họa. Đây là luồng giao diện thử nghiệm.</p></div></aside>
             <label className="receipt-upload"><input type="file" accept="image/png,image/jpeg,application/pdf" onChange={(event) => selectReceipt(event.target.files?.[0] ?? null)} /><span className="upload-cloud">↑</span><strong>Kéo thả ảnh biên nhận vào đây</strong><small>Hoặc chọn ảnh · JPG, PNG, PDF · Tối đa 10 MB</small><span className="upload-button">Chọn ảnh biên nhận ↗</span></label>
@@ -99,15 +115,14 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
             <h2>Khoảng nghỉ của bạn</h2>
             <div className="summary-photos">{rooms.slice(0, 2).map((room) => <img src={room.image} alt={room.name} key={room.id} />)}</div>
             <div className="summary-details">
-              {rooms.map((room) => <p key={room.id}>{room.name} · 2 người lớn · {formatMoney(room.price)} × {search?.nights ?? 1} đêm</p>)}
+              {rooms.map((room) => <p key={room.id}>{room.name} · {formatMoney(room.price_min ?? room.price)} × {search?.nights ?? 1} đêm</p>)}
               <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p><p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-              <p>{search?.nights ?? 1} đêm · {search?.adults ?? 4} người lớn · {search?.children ?? 0} trẻ em</p>
+              <p>{nights} đêm · {adults} người lớn · {children} trẻ em</p>
             </div>
-            <div className="summary-costs"><p>Tiền phòng: {formatMoney(total)}</p><p>Phụ thu: 0đ (trong số khách tiêu chuẩn)</p><strong>Tổng cộng: {formatMoney(total)}</strong></div>
-            <div className="policy-placeholder">Tỷ lệ cọc: [ĐIỀN SAU: 50% hoặc 100%]<br />Tiền cọc: chờ cấu hình tỷ lệ<br />Thiết lập sản phẩm · không phải lỗi của khách.</div>
-            <p className="summary-footnote">Giá và dữ liệu đặt phòng minh họa.</p>
+            <div className="summary-costs"><p>Tiền phòng tạm tính: {formatMoney(roomTotal)}</p><p>Phụ thu người lớn vượt chuẩn: {formatMoney(surcharge.adultFee * nights)}</p><strong>Tổng tạm tính: {formatMoney(total)}</strong></div>
+            <p className="summary-footnote">Giá chưa gồm phụ thu trẻ em. Chính sách tính theo độ tuổi: miễn phí / 100.000đ / 200.000đ mỗi đêm tùy nhóm tuổi; homestay sẽ xác nhận.</p>
           </aside>
-          <p className="guest-caption">{guest?.name} · {guest?.phone}<br />{guest?.email} · Thông tin minh họa</p>
+          <p className="guest-caption">{guest?.name} · {guest?.phone}<br />{guest?.email} · Thông tin người đặt</p>
         </aside>
       </div>
 
