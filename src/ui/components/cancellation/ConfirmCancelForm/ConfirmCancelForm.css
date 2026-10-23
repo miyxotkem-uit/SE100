@@ -1,0 +1,311 @@
+.confirm-cancel-section {
+  margin-bottom: 40px;
+}
+
+.confirm-cancel-heading {
+  margin: 0 0 6px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text, #353a32);
+}
+
+.confirm-cancel-desc {
+  margin: 0 0 20px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-muted, #60685d);
+}
+
+.confirm-cancel-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cancel-policy-box {
+  background-color: #ffffff;
+  border: 1px solid var(--color-border, #e0ded5);
+  padding: 20px 22px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.policy-rule-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-text, #353a32);
+  line-height: 1.5;
+}
+
+.highlight-rule {
+  color: #274730;
+}
+
+.warning-rule {
+  color: #7a3a2a;
+}
+
+.rule-bullet {
+  color: var(--color-forest, #354c3e);
+  font-weight: bold;
+  flex-shrink: 0;
+}
+
+.warning-rule .rule-bullet {
+  color: #c93b2b;
+}
+
+.checkbox-confirm-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  margin: 4px 0 2px;
+}
+
+.checkbox-custom {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--color-forest, #354c3e);
+  cursor: pointer;
+}
+
+.checkbox-text {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-text, #353a32);
+  line-height: 1.5;
+}
+
+.form-error-msg {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: #c93b2b;
+  margin-top: -6px;
+}
+
+.cancel-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.confirm-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: #3b2823;
+  color: #ffffff;
+  border: none;
+  padding: 13px 22px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color 0.15s ease;
+}
+
+.confirm-cancel-btn:hover:not(:disabled) {
+  background-color: #291a16;
+}
+
+.confirm-cancel-btn:disabled,
+.confirm-cancel-btn.is-disabled {
+  background-color: #8c827a;
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.keep-booking-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  color: var(--color-text, #353a32);
+  border: 1px solid var(--color-border, #e0ded5);
+  padding: 13px 20px;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color 0.15s ease;
+}
+
+.keep-booking-btn:hover {
+  background-color: #f7f5f0;
+}
+
+.btn-arrow {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.security-footnote {
+  margin: 10px 0 0;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  color: #7b857a;
+  line-height: 1.5;
+}
+
+.cancel-dialog-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(28, 34, 29, 0.58);
+  backdrop-filter: blur(3px);
+}
+
+.cancel-confirm-dialog {
+  box-sizing: border-box;
+  width: min(100%, 560px);
+  padding: 36px 40px 32px;
+  background: var(--color-canvas, #f5f2eb);
+  border: 1px solid #ded9cd;
+  box-shadow: 0 24px 80px rgba(16, 24, 18, 0.28);
+}
+
+.cancel-dialog-eyebrow {
+  margin: 0 0 12px;
+  color: var(--color-gold, #a98c62);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+}
+
+.cancel-confirm-dialog h2 {
+  margin: 0 0 12px;
+  color: #354c3e;
+  font-family: Tinos, Georgia, serif;
+  font-size: clamp(27px, 4vw, 34px);
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.cancel-dialog-description {
+  margin: 0 0 24px;
+  color: var(--color-muted, #60685d);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.cancel-reason-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--color-text, #353a32);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cancel-reason-label span {
+  color: #a24838;
+}
+
+.cancel-reason-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 112px;
+  padding: 12px 14px;
+  resize: vertical;
+  border: 1px solid var(--color-border, #d9d5cb);
+  border-radius: 0;
+  outline: none;
+  background: #fff;
+  color: var(--color-text, #353a32);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cancel-reason-input:focus {
+  border-color: var(--color-forest, #354c3e);
+  box-shadow: 0 0 0 2px rgba(53, 76, 62, 0.12);
+}
+
+.cancel-reason-input.has-error {
+  border-color: #a24838;
+}
+
+.cancel-reason-error {
+  display: block;
+  margin-top: 6px;
+  color: #a24838;
+  font-size: 12px;
+}
+
+.cancel-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.cancel-dialog-back-btn,
+.cancel-dialog-submit-btn {
+  min-height: 46px;
+  padding: 0 18px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.cancel-dialog-back-btn {
+  border: 1px solid #354c3e;
+  background: transparent;
+  color: #354c3e;
+}
+
+.cancel-dialog-back-btn:hover {
+  background: #ebe8df;
+}
+
+.cancel-dialog-submit-btn {
+  border: 1px solid #354c3e;
+  background: #354c3e;
+  color: #fff;
+}
+
+.cancel-dialog-submit-btn:hover {
+  background: #263a2e;
+}
+
+@media (max-width: 640px) {
+  .cancel-actions-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cancel-dialog-backdrop {
+    padding: 16px;
+  }
+
+  .cancel-confirm-dialog {
+    padding: 28px 22px 24px;
+  }
+
+  .cancel-dialog-actions {
+    flex-direction: column-reverse;
+  }
+
+  .cancel-dialog-back-btn,
+  .cancel-dialog-submit-btn {
+    width: 100%;
+  }
+}

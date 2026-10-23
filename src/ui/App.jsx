@@ -10,6 +10,8 @@ import BookingPage from './pages/BookingPage.jsx'
 import PaymentPage from './pages/PaymentPage.jsx'
 import PolicyPage from './pages/PolicyPage.jsx'
 import ContactPage from './pages/ContactPage.jsx'
+import CancellationPage from './pages/CancellationPage'
+import { getGuestSurcharge } from './guest-pricing.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 
@@ -29,9 +31,14 @@ function Progress({ step }) {
   )
 }
 
-function BookingSummary({ rooms, search }) {
+function BookingSummary({ rooms, search, guest }) {
   const nights = Math.max(search?.nights ?? 1, 1)
-  const total = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const adults = Number(guest?.adultsCount ?? search?.adults) || 1
+  const children = Number(guest?.childrenCount ?? search?.children) || 0
+  const surcharge = getGuestSurcharge(rooms, adults, [])
+  const surchargeTotal = surcharge.total * nights
+  const total = roomTotal + surchargeTotal
   const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
   return (
     <aside className="summary-card" aria-label="Tóm tắt khoảng nghỉ">
@@ -40,20 +47,48 @@ function BookingSummary({ rooms, search }) {
         {rooms.slice(0, 2).map((room) => <img src={room.image} alt={room.name} key={room.id} />)}
       </div>
       <div className="summary-details">
-        {rooms.map((room) => <p key={room.id}>{room.name} · 2 người lớn · {money(room.price)} × {nights} đêm</p>)}
+        {rooms.map((room) => <p key={room.id}>{room.name} · từ {money(room.price_min ?? room.price)} / đêm</p>)}
         <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p>
         <p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
-        <p>{nights} đêm · {search?.adults ?? 2} người lớn · {search?.children ?? 0} trẻ em</p>
+        <p>{nights} đêm · {adults} người lớn · {children} trẻ em</p>
       </div>
       <div className="summary-costs">
-        <p>Tiền phòng: {money(total)}</p>
-        <p>Phụ thu: 0đ (minh họa)</p>
+        <p>Tiền phòng: {money(roomTotal)}</p>
+        <p>Phụ thu theo số khách: {money(surchargeTotal)}</p>
+        <p>Người lớn vượt chuẩn: {money(surcharge.adultFee * nights)}</p>
         <strong>Tổng cộng: {money(total)}</strong>
       </div>
-      <div className="policy-placeholder">Tỷ lệ cọc: [ĐIỀN SAU: 50% hoặc 100%]<br />Tiền cọc: chờ cấu hình tỷ lệ<br />Thiết lập sản phẩm · không phải lỗi của khách.</div>
-      <p className="summary-footnote">Giá và dữ liệu đặt phòng minh họa.</p>
+      <p className="summary-footnote">{adults} người lớn · {children} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
     </aside>
   )
+}
+
+function parseCancellationRoute() {
+  const hash = window.location.hash || ''
+  const search = window.location.search || ''
+
+  const match = hash.match(/#\/(?:dat-phong|booking)\/([^/?#]+)\/(?:huy|cancel)/i)
+  if (match) {
+    const code = match[1]
+    const params = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '')
+    return {
+      isCancellation: true,
+      bookingCode: code,
+      status: params.get('status') || undefined,
+    }
+  }
+
+  if (hash.startsWith('#cancellation') || search.includes('cancellation')) {
+    const queryStr = hash.includes('?') ? hash.split('?')[1] : (search.startsWith('?') ? search.slice(1) : '')
+    const params = new URLSearchParams(queryStr)
+    return {
+      isCancellation: true,
+      bookingCode: params.get('booking') || params.get('code') || 'KN-261024-084',
+      status: params.get('status') || undefined,
+    }
+  }
+
+  return { isCancellation: false, bookingCode: 'KN-261024-084', status: undefined }
 }
 
 export default function App() {
@@ -65,12 +100,24 @@ export default function App() {
   const [guest, setGuest] = useState({ name: '', phone: '', email: '', note: '' })
   const [bookingCode, setBookingCode] = useState('DEMO-KNOCK-2410')
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
+  const [depositPercent, setDepositPercent] = useState(30)
   const [receipt, setReceipt] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
+  const [cancellationInfo, setCancellationInfo] = useState(() => {
+    const route = parseCancellationRoute()
+    return { bookingCode: route.bookingCode, status: route.status }
+  })
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
 
   useEffect(() => {
-    window.history.replaceState({ ...window.history.state, knockScreen: 'home', knockPath: ['home'] }, '', window.location.href)
+    const route = parseCancellationRoute()
+    const initialScreen = route.isCancellation ? 'cancellation' : 'home'
+    if (route.isCancellation) {
+      setCancellationInfo({ bookingCode: route.bookingCode, status: route.status })
+    }
+    currentScreen.current = initialScreen
+    setScreen(initialScreen)
+    window.history.replaceState({ ...window.history.state, knockScreen: initialScreen, knockPath: [initialScreen] }, '', window.location.href)
 
     function restoreScreen(event) {
       const nextScreen = event.state?.knockScreen ?? 'home'
@@ -78,8 +125,20 @@ export default function App() {
       setScreen(nextScreen)
     }
 
+    function handleHashChange() {
+      const nextRoute = parseCancellationRoute()
+      if (nextRoute.isCancellation) {
+        setCancellationInfo({ bookingCode: nextRoute.bookingCode, status: nextRoute.status })
+        navigate('cancellation')
+      }
+    }
+
     window.addEventListener('popstate', restoreScreen)
-    return () => window.removeEventListener('popstate', restoreScreen)
+    window.addEventListener('hashchange', handleHashChange)
+    return () => {
+      window.removeEventListener('popstate', restoreScreen)
+      window.removeEventListener('hashchange', handleHashChange)
+    }
   }, [])
 
   useEffect(() => {
@@ -125,6 +184,7 @@ export default function App() {
 
   function confirmBooking(details) {
     setGuest(details)
+    setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
     const code = `KNOCK-${Date.now().toString().slice(-4)}`
     setBookingCode(code)
     navigate('payment')
@@ -146,10 +206,10 @@ export default function App() {
         guest_note: guest?.note || '',
         check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
         check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-        guests_count: (Number(search?.adults) || 2) + (Number(search?.children) || 0),
+        guests_count: (Number(search?.adults) || 1) + (Number(search?.children) || 0),
         room_price: Number(primaryRoom?.price) || 0,
         nights,
-        total_price: total,
+        total_price: total + (Number(guest?.surchargePerNight) || 0) * nights,
         payment_method: paymentMethod || 'vnpay',
         status
       }
@@ -182,6 +242,17 @@ export default function App() {
     }, 1400)
   }
 
+  if (screen === 'cancellation') {
+    return (
+      <CancellationPage
+        bookingCode={cancellationInfo.bookingCode}
+        initialStatus={cancellationInfo.status}
+        onBackToHome={() => navigate('home')}
+        onContactClick={() => navigate('contact')}
+      />
+    )
+  }
+
   return (
     <div className="page-shell" id="home">
       {screen === 'home'
@@ -205,7 +276,7 @@ export default function App() {
         )}
 
         {screen === 'results' && (
-          <RoomResultsPage search={search} onSearch={(criteria) => setSearch(criteria)} onBack={() => backTo('search')} onBook={startBooking} focusBookingAction={focusRoomBookingAction} onFocusRestored={setFocusRoomBookingAction} />
+          <RoomResultsPage search={search} onSearch={(criteria) => setSearch(criteria)} onBook={startBooking} focusBookingAction={focusRoomBookingAction} onFocusRestored={setFocusRoomBookingAction} />
         )}
 
         {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); navigate('results') }} />}
@@ -213,7 +284,7 @@ export default function App() {
         {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={guest} onDraftChange={setGuest} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
-          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onEditSearch={() => backTo('search')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
+          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={setDepositPercent} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
         )}
 
         {(screen === 'success' || screen === 'pending' || screen === 'failed' || screen === 'expired') && (
@@ -229,12 +300,37 @@ export default function App() {
                 <p>{screen === 'pending' ? `Ảnh biên nhận ${receipt?.name ?? 'biên-nhan-minh-hoa.png'} đã được tiếp nhận. Đơn chưa được xác nhận nhận phòng.` : screen === 'success' ? 'Đã gửi Email/SMS xác nhận trong bản minh họa.' : screen === 'failed' ? 'Chưa có giao dịch thanh toán được xác nhận.' : 'Phòng không còn được giữ. Tình trạng phòng có thể thay đổi khi bạn tìm lại.'}</p>
                 <strong>Mã đơn minh họa: {bookingCode}</strong>
                 <p className="demo-note">Trạng thái minh họa · Không có giao dịch hoặc bản ghi thanh toán thật.</p>
-                {screen === 'success' && <div className="checkin-code"><img className="success-qr" src={decorativeCode} alt="Mã QR minh họa" /><div><strong>Mã nhận phòng minh họa: DEMO-2410</strong><p>Xuất trình mã nhận phòng khi đến homestay.</p></div></div>}
+                {screen === 'success' && (
+                  <>
+                    <div className="checkin-code"><img className="success-qr" src={decorativeCode} alt="Mã QR minh họa" /><div><strong>Mã nhận phòng minh họa: DEMO-2410</strong><p>Xuất trình mã nhận phòng khi đến homestay.</p></div></div>
+                    <div style={{ marginTop: '16px', padding: '14px 16px', background: '#f5f2eb', border: '1px solid #e0ded5', textAlign: 'left', borderRadius: '2px' }}>
+                      <strong style={{ display: 'block', fontSize: '13px', color: '#354c3e', marginBottom: '4px' }}>
+                        ✉️ Mô phỏng đường dẫn gửi trong Email đặt phòng:
+                      </strong>
+                      <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#60685d' }}>
+                        Khách có thể mở link này từ email để theo dõi hoặc thực hiện Hủy phòng &amp; Hoàn cọc.
+                      </p>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        style={{ fontSize: '12px', padding: '6px 14px' }}
+                        onClick={() => {
+                          const code = bookingCode || 'KN-261024-084'
+                          setCancellationInfo({ bookingCode: code, status: undefined })
+                          window.location.hash = `/dat-phong/${code}/huy`
+                          navigate('cancellation')
+                        }}
+                      >
+                        Mở trang Hủy phòng &amp; Hoàn cọc (Figma) ↗
+                      </button>
+                    </div>
+                  </>
+                )}
                 {screen === 'failed' && <button className="primary-button wide-button" onClick={() => backTo('payment')}>Thử lại thanh toán qua VNPAY ↗</button>}
                 {(screen === 'pending' || screen === 'success') && <button className="secondary-button wide-button" onClick={() => navigate('search')}>{screen === 'success' ? 'Về trang chủ' : 'Xem thông tin đơn'}</button>}
                 {screen === 'expired' && <button className="primary-button wide-button" onClick={() => navigate('search')}>Tìm phòng lại ↗</button>}
               </div>
-              <BookingSummary rooms={selectedRooms} search={search} />
+              <BookingSummary rooms={selectedRooms} search={search} guest={guest} />
             </div>
           </section>
         )}
