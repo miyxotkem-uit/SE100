@@ -8,11 +8,11 @@ import porchSide from '../assets/porch-side.png'
 const DEFAULT_ROOMS = [
   {
     id: 'nook1',
-    name: 'Nook 1 - Vườn Yên',
-    type: 'Tiêu chuẩn 2 · Tối đa 3 khách',
-    description: 'Một góc vườn yên bình, cửa kính lớn nhìn ra vườn hoa nhỏ',
-    price: 1200000,
-    max_guests: 3,
+    name: 'VIP Trung Tâm · The Center Signature',
+    type: 'Tiêu chuẩn 2 · Tối đa 4 khách',
+    description: 'Phòng độc bản với tầm nhìn 360°, hồ bơi mini/Jacuzzi, máy chiếu và dịch vụ Butler.',
+    price: 2500000, price_min: 2500000, price_max: 3500000, standard_guests: 2,
+    max_guests: 4,
     image: roomNook1,
     photos: [roomNook1, gardenSide, porchSide],
     amenities: ['WiFi', 'Điều hòa', 'Bếp', 'Ban công', 'Nước nóng'],
@@ -21,11 +21,11 @@ const DEFAULT_ROOMS = [
   },
   {
     id: 'nook2',
-    name: 'Nook 2 - Nắng Mai',
-    type: 'Tiêu chuẩn 2 · Tối đa 3 khách',
-    description: 'Đón nắng qua ô cửa gỗ mộc, không gian ấm cúng và thoáng đãng',
-    price: 1400000,
-    max_guests: 3,
+    name: 'Khu Đông · Sunrise Studio 1',
+    type: 'Tiêu chuẩn 2 · Tối đa 2 khách',
+    description: 'Ban công rộng để ngắm bình minh, có máy pha cà phê và võng lưới.',
+    price: 800000, price_min: 800000, price_max: 1200000, standard_guests: 2,
+    max_guests: 2,
     image: roomNook2,
     photos: [roomNook2, porchSide, gardenSide],
     amenities: ['WiFi', 'Điều hòa', 'Bếp', 'Ban công', 'Bồn tắm'],
@@ -34,10 +34,10 @@ const DEFAULT_ROOMS = [
   },
   {
     id: 'nook3',
-    name: 'Nook 3 - Gió Chiều',
-    type: 'Phòng Đôi Ban Công · Tối đa 2 khách',
-    description: 'Ban công thoáng gió nhìn ra rặng thông, thích hợp cho cặp đôi',
-    price: 1100000,
+    name: 'Khu Đông · Sunrise Studio 2',
+    type: 'Tiêu chuẩn 2 · Tối đa 2 khách',
+    description: 'Ban công rộng để ngắm bình minh, có máy pha cà phê và võng lưới.',
+    price: 800000, price_min: 800000, price_max: 1200000, standard_guests: 2,
     max_guests: 2,
     image: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=800&q=80',
     photos: ['https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=800&q=80'],
@@ -47,11 +47,11 @@ const DEFAULT_ROOMS = [
   },
   {
     id: 'nook4',
-    name: 'Nook 4 - Áp Mái',
-    type: 'Studio Áp Mái · Tối đa 2 khách',
-    description: 'Phòng áp mái lãng mạn với cửa sổ trời ngắm sao đêm',
-    price: 1300000,
-    max_guests: 2,
+    name: 'Khu Tây · Sunset Loft 1',
+    type: 'Tiêu chuẩn 2 · Tối đa 3 khách',
+    description: 'Loft dành cho cặp đôi, ban công rộng ngắm hoàng hôn, máy pha cà phê và võng lưới.',
+    price: 800000, price_min: 800000, price_max: 1200000, standard_guests: 2,
+    max_guests: 3,
     image: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=800&q=80',
     photos: ['https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=800&q=80'],
     amenities: ['WiFi', 'Điều hòa', 'Bếp mini', 'Cửa sổ trời', 'Nước nóng'],
@@ -60,11 +60,11 @@ const DEFAULT_ROOMS = [
   },
   {
     id: 'nook5',
-    name: 'Nook 5 - Gia Đình',
-    type: 'Phòng Gia Đình · Tối đa 4 khách',
-    description: 'Không gian rộng rãi cho gia đình nhỏ hoặc nhóm bạn 4 người',
-    price: 1900000,
-    max_guests: 4,
+    name: 'Khu Tây · Sunset Loft 2',
+    type: 'Tiêu chuẩn 2 · Tối đa 3 khách',
+    description: 'Loft dành cho cặp đôi, ban công rộng ngắm hoàng hôn, máy pha cà phê và võng lưới.',
+    price: 800000, price_min: 800000, price_max: 1200000, standard_guests: 2,
+    max_guests: 3,
     image: 'https://images.unsplash.com/photo-1540518614846-7ede433c4ef5?auto=format&fit=crop&w=800&q=80',
     photos: ['https://images.unsplash.com/photo-1540518614846-7ede433c4ef5?auto=format&fit=crop&w=800&q=80'],
     amenities: ['WiFi', 'Điều hòa', 'Bếp đầy đủ', 'Ban công lớn', 'Sofa', 'Tủ lạnh'],
@@ -73,11 +73,11 @@ const DEFAULT_ROOMS = [
   },
   {
     id: 'nook6',
-    name: 'Nook 6 - Mộc Trầm',
-    type: 'Phòng Deluxe · Tối đa 2 khách',
-    description: 'Thiết kế nội thất gỗ tự nhiên mộc mạc, yên tĩnh thư giãn',
-    price: 1350000,
-    max_guests: 2,
+    name: 'Khu Nam · Garden Family 1',
+    type: 'Tiêu chuẩn 4 · Tối đa 6 khách',
+    description: 'Phòng rộng với hai giường Queen, bếp nhỏ và sân vườn BBQ chung.',
+    price: 1500000, price_min: 1500000, price_max: 2200000, standard_guests: 4,
+    max_guests: 6,
     image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80',
     photos: ['https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80'],
     amenities: ['WiFi', 'Điều hòa', 'Bàn làm việc', 'Ban công', 'Máy pha cà phê'],
@@ -86,11 +86,11 @@ const DEFAULT_ROOMS = [
   },
   {
     id: 'nook7',
-    name: 'Nook 7 - Cỏ May',
-    type: 'Phòng Twin 2 Giường · Tối đa 2 khách',
-    description: 'Trang bị 2 giường đơn êm ái, phù hợp cho đôi bạn đi du lịch cùng nhau',
-    price: 1050000,
-    max_guests: 2,
+    name: 'Khu Nam · Garden Family 2',
+    type: 'Tiêu chuẩn 4 · Tối đa 6 khách',
+    description: 'Phòng rộng với hai giường Queen, bếp nhỏ và sân vườn BBQ chung.',
+    price: 1500000, price_min: 1500000, price_max: 2200000, standard_guests: 4,
+    max_guests: 6,
     image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80',
     photos: ['https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80'],
     amenities: ['WiFi', 'Điều hòa', 'Tủ lạnh mini', 'Nước nóng'],
@@ -99,11 +99,11 @@ const DEFAULT_ROOMS = [
   },
   {
     id: 'nook8',
-    name: 'Nook 8 - Vườn Trà',
-    type: 'Phòng Tiêu Chuẩn · Tối đa 3 khách',
-    description: 'Lối đi riêng hướng ra đồi xanh, hiên thưởng trà thoáng mát',
-    price: 1250000,
-    max_guests: 3,
+    name: 'Khu Bắc · Cozy Attic 1',
+    type: 'Tiêu chuẩn 2 · Tối đa 2 khách',
+    description: 'Gác mái ấm cúng, riêng tư, hướng ra rừng thông yên tĩnh.',
+    price: 700000, price_min: 700000, price_max: 1000000, standard_guests: 2,
+    max_guests: 2,
     image: 'https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=800&q=80',
     photos: ['https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=800&q=80'],
     amenities: ['WiFi', 'Điều hòa', 'Hiên thưởng trà', 'Bếp mini'],
@@ -112,11 +112,11 @@ const DEFAULT_ROOMS = [
   },
   {
     id: 'nook9',
-    name: 'Nook 9 - Panorama Penthouse',
-    type: 'Phòng Cao Cấp · Tối đa 4 khách',
-    description: 'Tầm nhìn 360 độ toàn cảnh thung lũng, ban công rộng và bồn tắm thư giãn',
-    price: 2200000,
-    max_guests: 4,
+    name: 'Khu Bắc · Cozy Attic 2',
+    type: 'Tiêu chuẩn 2 · Tối đa 2 khách',
+    description: 'Gác mái ấm cúng, riêng tư, hướng ra rừng thông yên tĩnh.',
+    price: 700000, price_min: 700000, price_max: 1000000, standard_guests: 2,
+    max_guests: 2,
     image: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
     photos: ['https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80'],
     amenities: ['WiFi', 'Điều hòa', 'Bồn tắm view núi', 'Bếp cao cấp', 'Ban công Panorama'],
@@ -128,22 +128,23 @@ const DEFAULT_ROOMS = [
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 const formatDate = (value) => value ? new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`)) : '24/10/2026'
 
-function RoomCard({ room, selected, onToggle, onDetails }) {
+function RoomCard({ room, selected, recommended = false, onToggle, onDetails }) {
   const [photoIndex, setPhotoIndex] = useState(0)
   const photos = room.photos?.length ? room.photos : [room.image]
 
   return (
-    <article className={`room-card${selected ? ' selected' : ''}`}>
+    <article className={`room-card${selected ? ' selected' : ''}${recommended ? ' recommended' : ''}`}>
       <div className="room-card-top">
         <div className="room-photo">
           <img src={photos[photoIndex] || room.image} alt={`${room.name} · ${photoIndex + 1}/${photos.length}`} />
         </div>
         <div className="room-card-description">
-          <button className="room-details-link" type="button" onClick={() => onDetails(room)}>⊞ Xem tiện ích <span>●</span></button>
+          <button className="room-details-link" type="button" onClick={() => onDetails(room)}>⊞ Xem tiện ích</button>
+          {recommended && <span className="room-recommendation-tag">Đề xuất cho nhóm bạn</span>}
           <h2>{room.name}</h2>
           <p>{room.type}</p>
           <p>{room.description}</p>
-          <strong>{formatMoney(room.price)} / đêm</strong>
+          <strong>{formatMoney(room.price_min ?? room.price)}{room.price_max > (room.price_min ?? room.price) ? `–${formatMoney(room.price_max)}` : ''} / đêm</strong>
         </div>
       </div>
       <div className="room-card-controls">
@@ -166,11 +167,12 @@ function RoomCard({ room, selected, onToggle, onDetails }) {
   )
 }
 
-export default function RoomResultsPage({ search, onSearch, onBack, onBook, focusBookingAction = false, onFocusRestored }) {
+export default function RoomResultsPage({ search, onSearch, onBook, focusBookingAction = false, onFocusRestored }) {
   const [rooms, setRooms] = useState(DEFAULT_ROOMS)
   const [existingBookings, setExistingBookings] = useState([])
   const [selectedIds, setSelectedIds] = useState([])
   const [detailRoom, setDetailRoom] = useState(null)
+  const [showCapacityConfirm, setShowCapacityConfirm] = useState(false)
   const bookingActionRef = useRef(null)
 
   useEffect(() => {
@@ -184,13 +186,22 @@ export default function RoomResultsPage({ search, onSearch, onBack, onBook, focu
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
-          const formatted = data.map((r) => ({
-            ...r,
-            price: Number(r.price),
-            max_guests: Number(r.max_guests || 3),
-            photos: Array.isArray(r.photos) && r.photos.length > 0 ? r.photos : [r.image],
-            amenities: Array.isArray(r.amenities) ? r.amenities : []
-          }))
+          const formatted = data.map((r) => {
+            const fallback = DEFAULT_ROOMS.find((room) => room.id === String(r.id))
+            const standardFromType = Number(String(r.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1])
+            return {
+              ...fallback,
+              ...r,
+              price: Number(r.price ?? fallback?.price ?? 0),
+              price_min: Number(r.price_min ?? r.price ?? fallback?.price ?? 0),
+              price_max: Number(r.price_max ?? r.price ?? fallback?.price ?? 0),
+              standard_guests: Number(r.standard_guests ?? standardFromType ?? fallback?.standard_guests ?? 2),
+              max_guests: Number(r.max_guests ?? r.capacity ?? fallback?.max_guests ?? 2),
+              photos: Array.isArray(r.photos) && r.photos.length > 0 ? r.photos : fallback?.photos ?? [r.image],
+              image: r.image || fallback?.image,
+              amenities: Array.isArray(r.amenities) ? r.amenities : fallback?.amenities ?? []
+            }
+          })
           setRooms(formatted)
         }
       })
@@ -212,23 +223,21 @@ export default function RoomResultsPage({ search, onSearch, onBack, onBook, focu
       .catch((err) => console.warn('Không tải được danh sách đặt phòng từ Supabase:', err))
   }, [])
 
-  const totalGuests = (Number(search?.adults) || 2) + (Number(search?.children) || 0)
+  const adults = Math.min(20, Math.max(1, Number(search?.adults) || 2))
+  const children = Math.min(20, Math.max(0, Number(search?.children) || 0))
+  const guestTotal = adults + children
+  const requestedRoomCount = Math.min(9, Math.max(1, Number(search?.roomCount) || 1))
+  const nights = Math.max(search?.nights ?? 1, 1)
 
-  // Quy tắc BR-03 (Sức chứa) & BR-04 (Chống trùng lịch):
-  // 1. Sức chứa tối đa của phòng phải >= số khách
-  // 2. Phòng không bị trùng lịch với bất kỳ đơn đặt phòng nào đang có hiệu lực
+  // Tìm phòng theo ngày và mức sức chứa tối đa cho từng căn.
   const availableRooms = useMemo(() => {
     const checkIn = search?.checkIn || '2026-10-24'
     const checkOut = search?.checkOut || '2026-10-25'
 
     return rooms.filter((room) => {
-      // 1. Kiểm tra sức chứa
-      const maxGuests = Number(room.max_guests || 2)
-      if (totalGuests > maxGuests) return false
-
-      // 2. Kiểm tra trùng lịch với các đơn trong CSDL
       const biTrungLich = existingBookings.some((don) => {
-        const phongBiChiem = don.room_id === room.id || (Array.isArray(don.room_ids) && don.room_ids.includes(room.id))
+        const occupiedIds = [...(Array.isArray(don.room_ids) ? don.room_ids : []), don.room_id].filter(Boolean).map(String)
+        const phongBiChiem = occupiedIds.includes(String(room.id))
         if (!phongBiChiem) return false
 
         // Đơn đã hủy không chiếm phòng
@@ -242,16 +251,63 @@ export default function RoomResultsPage({ search, onSearch, onBack, onBook, focu
 
       return !biTrungLich
     })
-  }, [rooms, totalGuests, search, existingBookings])
+  }, [rooms, search?.checkIn, search?.checkOut, existingBookings])
+
+  const recommendation = useMemo(() => {
+    const maxRooms = Math.min(9, availableRooms.length)
+    const findCombination = (roomCount) => {
+      let best = null
+      const selected = []
+
+      function visit(startIndex) {
+        if (selected.length === roomCount) {
+          const capacity = selected.reduce((sum, room) => sum + (Number(room.max_guests ?? room.capacity) || 0), 0)
+          if (capacity < guestTotal) return
+          const standard = selected.reduce((sum, room) => {
+            const typeStandard = Number(String(room.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1])
+            return sum + (Number(room.standard_guests) || typeStandard || 2)
+          }, 0)
+          const roomTotal = selected.reduce((sum, room) => sum + Number(room.price_min ?? room.price ?? 0), 0) * nights
+          const surcharge = Math.max(0, adults - standard) * 100000 * nights
+          const total = roomTotal + surcharge
+          const excessCapacity = capacity - guestTotal
+          if (!best || total < best.total || (total === best.total && excessCapacity < best.excessCapacity)) {
+            best = { rooms: [...selected], capacity, standard, roomTotal, surcharge, total, excessCapacity, count: roomCount }
+          }
+          return
+        }
+        const remaining = roomCount - selected.length
+        for (let index = startIndex; index <= availableRooms.length - remaining; index += 1) {
+          selected.push(availableRooms[index])
+          visit(index + 1)
+          selected.pop()
+        }
+      }
+
+      visit(0)
+      return best
+    }
+
+    for (let count = requestedRoomCount; count <= maxRooms; count += 1) {
+      const match = findCombination(count)
+      if (match) return match
+    }
+    return null
+  }, [availableRooms, adults, guestTotal, requestedRoomCount, nights])
 
   const chosen = useMemo(() => availableRooms.filter((room) => selectedIds.includes(room.id)), [availableRooms, selectedIds])
-  const total = chosen.reduce((sum, room) => sum + room.price, 0) * Math.max(search?.nights ?? 1, 1)
+  const chosenCapacity = chosen.reduce((sum, room) => sum + Number(room.max_guests || 0), 0)
+  const chosenStandard = chosen.reduce((sum, room) => {
+    const typeStandard = Number(String(room.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1])
+    return sum + (Number(room.standard_guests) || typeStandard || 2)
+  }, 0)
+  const roomSubtotal = chosen.reduce((sum, room) => sum + Number(room.price_min ?? room.price ?? 0), 0) * nights
+  const total = roomSubtotal + Math.max(0, adults - chosenStandard) * 100000 * nights
+  const recommendedIds = recommendation?.rooms.map((room) => room.id) || []
 
   useEffect(() => {
-    setSelectedIds((current) => {
-      return current.filter((id) => availableRooms.some((r) => r.id === id))
-    })
-  }, [availableRooms])
+    setSelectedIds(recommendedIds)
+  }, [recommendedIds.join('|')])
 
   useEffect(() => {
     if (!focusBookingAction) return undefined
@@ -271,50 +327,61 @@ export default function RoomResultsPage({ search, onSearch, onBack, onBook, focu
 
   return (
     <main className="results-page">
-      <button className="text-button" type="button" onClick={onBack}>← Sửa thông tin tìm phòng</button>
       <section className="page-intro compact-intro" aria-labelledby="results-title">
         <p className="eyebrow">BƯỚC 1/4 · CHỌN PHÒNG</p>
-        <h1 id="results-title">Chọn những góc nhỏ cho cả nhóm.</h1>
-        <p className="intro-copy">{search?.adults ?? 2} người lớn, {chosen.length} căn phòng đã chọn. Bạn có thể chọn nhiều phòng và xem tiện ích riêng của từng căn.</p>
+        <h1 id="results-title">Chọn phòng phù hợp với chuyến đi.</h1>
+        <p className="intro-copy">Tìm phòng cho {adults} người lớn và {children} trẻ em, với ít nhất {requestedRoomCount} phòng. Knock sẽ gợi ý tổ hợp phòng phù hợp theo sức chứa và giá.</p>
       </section>
       <RoomSearchForm compact initialValues={search} onSearch={onSearch} />
       <div className="results-heading">
-        <h2>{availableRooms.length} căn phòng phù hợp</h2>
+        <h2>{availableRooms.length} phòng đang trống</h2>
         <span>{formatDate(search?.checkIn)}–{formatDate(search?.checkOut)} · {search?.nights ?? 1} đêm</span>
       </div>
+      {recommendation ? <aside className="room-recommendation">
+        <div className="room-recommendation-copy">
+          <span className="room-recommendation-eyebrow">GỢI Ý TỰ ĐỘNG</span>
+          <strong>{recommendation.count} phòng cho {guestTotal} khách ({adults} người lớn, {children} trẻ em)</strong>
+          <p>{recommendation.rooms.map((room) => room.name).join(' · ')} · sức chứa tối đa {recommendation.capacity} khách</p>
+          {recommendation.count > requestedRoomCount && <small>Để đủ sức chứa, cần thêm {recommendation.count - requestedRoomCount} phòng so với số lượng bạn chọn.</small>}
+        </div>
+        <div className="room-recommendation-price"><strong>{formatMoney(recommendation.total)}</strong><span>ước tính {nights} đêm, chưa gồm phụ thu trẻ em theo độ tuổi</span></div>
+        <button type="button" className="room-recommendation-action" onClick={() => setSelectedIds(recommendedIds)}>
+          {recommendedIds.length === selectedIds.length && recommendedIds.every((id) => selectedIds.includes(id)) ? 'Đã chọn gợi ý' : 'Chọn combo này'}
+        </button>
+      </aside> : <aside className="room-recommendation unavailable" role="status">
+        <div className="room-recommendation-copy"><span className="room-recommendation-eyebrow">CHƯA CÓ TỔ HỢP PHÙ HỢP</span><strong>Chưa tìm được {requestedRoomCount} phòng trở lên cho {guestTotal} khách</strong><p>Hãy thử tăng số phòng hoặc đổi ngày nhận phòng.</p></div>
+      </aside>}
       {availableRooms.length > 0 ? (
         <div className="room-grid">
           {availableRooms.map((room) => (
-            <RoomCard key={room.id} room={room} selected={selectedIds.includes(room.id)} onToggle={toggle} onDetails={setDetailRoom} />
+            <RoomCard key={room.id} room={room} selected={selectedIds.includes(room.id)} recommended={recommendedIds.includes(room.id)} onToggle={toggle} onDetails={setDetailRoom} />
           ))}
         </div>
       ) : (
-        <div className="empty-rooms-banner" style={{ textAlign: 'center', padding: '3rem 1.5rem', background: '#faf8f5', borderRadius: '12px', margin: '2rem 0', border: '1px dashed #d6cec4' }}>
-          <h3 style={{ fontSize: '1.25rem', marginBottom: '0.5rem', color: '#333' }}>Không có phòng nào đủ sức chứa cho {totalGuests} khách</h3>
-          <p style={{ color: '#777', maxWidth: '480px', margin: '0 auto 1.5rem' }}>
-            Các căn phòng của homestay có sức chứa tối đa từ 2 đến 4 khách. Vui lòng giảm số lượng khách cho mỗi phòng hoặc chia đoàn để đặt nhiều phòng.
-          </p>
-          <button className="secondary-button" type="button" onClick={onBack}>← Đổi tiêu chí tìm kiếm</button>
+        <div className="empty-rooms-banner" role="status">
+          <p className="empty-rooms-eyebrow">KHÔNG CÓ PHÒNG PHÙ HỢP</p>
+          <h3>Chưa tìm thấy phòng đang trống</h3>
+          <p>Không có phòng còn trống vào những ngày đã chọn. Hãy thử đổi ngày nhận hoặc trả phòng.</p>
         </div>
       )}
       <aside className="info-banner surcharge-banner">
         <span className="info-icon">i</span>
         <div>
-          <strong>Vượt số khách tiêu chuẩn: phụ thu X VNĐ/người</strong>
-          <p>Mỗi phòng có sức chứa từ 2 đến 4 khách. Nhóm của bạn: {search?.adults ?? 2} người lớn, phụ thu 0đ minh họa.</p>
+          <strong>Thông tin khách nhập ở bước tiếp theo</strong>
+          <p>Bạn tìm phòng cho {adults} người lớn và {children} trẻ em, yêu cầu từ {requestedRoomCount} phòng. Knock kiểm tra tổng sức chứa; ở bước tiếp theo chỉ cần nhập thông tin người đặt. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
         </div>
       </aside>
       <div className="selection-summary">
         <div>
-          <strong>Đã chọn {chosen.length} phòng</strong>
-          <p>{chosen.map((room) => room.name).join(' + ') || 'Chưa chọn phòng'} · {search?.adults ?? 2} người lớn · {search?.nights ?? 1} đêm</p>
+          <strong>Đã chọn {chosen.length} phòng · sức chứa tối đa {chosenCapacity} khách</strong>
+          <p>{chosen.map((room) => room.name).join(' + ') || 'Chưa chọn phòng'} · {guestTotal} khách · {search?.nights ?? 1} đêm</p>
         </div>
         <div className="selection-total">
           <strong>{formatMoney(total)}</strong>
-          <p>Tiền phòng · Phụ thu 0đ</p>
+          <p>Giá tạm tính từ mức thấp nhất · chưa gồm phụ thu theo độ tuổi</p>
         </div>
-        <button ref={bookingActionRef} className="primary-button" type="button" disabled={!chosen.length} onClick={() => onBook(chosen)}>
-          Đặt phòng ↗
+        <button ref={bookingActionRef} className="primary-button" type="button" disabled={!chosen.length} onClick={() => setShowCapacityConfirm(true)}>
+          Tiếp tục nhập thông tin ↗
         </button>
       </div>
 
@@ -332,25 +399,38 @@ export default function RoomResultsPage({ search, onSearch, onBack, onBook, focu
             </div>
             <h3>Tiện ích riêng của {detailRoom.name}</h3>
             <div className="drawer-amenities">
-              {detailRoom.amenities?.map((item) => (
+              {detailRoom.amenities?.length ? detailRoom.amenities.map((item) => (
                 <span key={item}>♧ {item}</span>
-              ))}
+              )) : <p className="amenities-empty">Tiện ích của phòng này sẽ được cập nhật sớm.</p>}
             </div>
             <div className="room-description-panel">
               <strong>{detailRoom.area} · {detailRoom.bed}</strong>
               <p>{detailRoom.type}</p>
               <p>{detailRoom.description}</p>
             </div>
-            <p className="drawer-price">{formatMoney(detailRoom.price)} / đêm</p>
-            <label className="room-select">
-              <input type="checkbox" checked={selectedIds.includes(detailRoom.id)} onChange={() => toggle(detailRoom)} /> Chọn phòng · {detailRoom.name} {selectedIds.includes(detailRoom.id) ? 'đã chọn' : 'chưa chọn'}
-            </label>
-            <button className="primary-button wide-button" type="button" onClick={() => setDetailRoom(null)}>
-              Giữ lựa chọn và đóng ↗
-            </button>
+            <p className="drawer-price">{formatMoney(detailRoom.price_min ?? detailRoom.price)}{detailRoom.price_max > (detailRoom.price_min ?? detailRoom.price) ? `–${formatMoney(detailRoom.price_max)}` : ''} / đêm</p>
+            <div className="drawer-actions">
+              <label className="room-select">
+                <input type="checkbox" checked={selectedIds.includes(detailRoom.id)} onChange={() => toggle(detailRoom)} /> Chọn phòng · {detailRoom.name} {selectedIds.includes(detailRoom.id) ? 'đã chọn' : 'chưa chọn'}
+              </label>
+              <button className="primary-button wide-button" type="button" onClick={() => setDetailRoom(null)}>
+                Giữ lựa chọn và đóng ↗
+              </button>
+            </div>
           </section>
         </div>
       )}
+
+      {showCapacityConfirm && <div className="dialog-backdrop" role="presentation" onClick={() => setShowCapacityConfirm(false)}>
+        <section className="small-dialog capacity-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="capacity-confirm-title" onClick={(event) => event.stopPropagation()}>
+          <button className="dialog-close" type="button" aria-label="Đóng" onClick={() => setShowCapacityConfirm(false)}>×</button>
+          <p className="eyebrow">XÁC NHẬN SỨC CHỨA</p>
+          <h2 id="capacity-confirm-title">Bạn muốn tiếp tục với sức chứa này?</h2>
+          <p>Bạn đang đặt cho <strong>{adults} người lớn và {children} trẻ em</strong>. {chosen.length} phòng đã chọn có sức chứa tối đa <strong>{chosenCapacity} khách</strong>. {guestTotal > chosenCapacity ? 'Sức chứa hiện chưa đủ; hãy quay lại chọn thêm phòng.' : 'Bạn chỉ cần nhập thông tin người đặt ở bước tiếp theo.'}</p>
+          <button className="primary-button wide-button" type="button" disabled={guestTotal > chosenCapacity} onClick={() => { setShowCapacityConfirm(false); onBook(chosen) }}>Tiếp tục nhập thông tin ↗</button>
+          <button className="secondary-button wide-button" type="button" onClick={() => setShowCapacityConfirm(false)}>Quay lại chọn thêm phòng</button>
+        </section>
+      </div>}
     </main>
   )
 }

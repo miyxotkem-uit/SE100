@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import './LandingPage.css'
 import heroVisible from '../assets/landing-hero-visible.png'
 import heroHidden from '../assets/landing-hero-hidden.png'
@@ -19,12 +20,6 @@ import galleryIcon from '../assets/landing-gallery-icon.svg'
 import starIcon from '../assets/landing-star.svg'
 
 const heroSlides = [heroVisible, heroHidden, roomPhotograph]
-const roomPhotos = [
-  { image: heroVisible, room: 'Nook 1', alt: 'Nook 1 nhìn ra khoảng xanh' },
-  { image: heroHidden, room: 'Nook 1', alt: 'Một góc nghỉ khác của Nook 1' },
-  { image: roomPhotograph, room: 'Nook 2', alt: 'Nook 2 hướng ra biển' },
-]
-
 const amenities = [
   { image: amenityGarden, title: 'Góc xanh', copy: 'Một chỗ ngồi ngoài trời để nhâm nhi và trò chuyện.' },
   { image: amenityCommon, title: 'Không gian chung', copy: 'Ngồi lại bên nhau, không cần một lịch trình vội.' },
@@ -51,8 +46,73 @@ export default function LandingPage({ onFindRooms }) {
   const [previousSlide, setPreviousSlide] = useState(null)
   const [isTransitioning, setIsTransitioning] = useState(false)
   const [stayTab, setStayTab] = useState('overview')
+  const [activeRoom, setActiveRoom] = useState(null)
+  const [activeRoomPhoto, setActiveRoomPhoto] = useState(0)
+  const [roomPhotoIndexes, setRoomPhotoIndexes] = useState({})
   const [inquirySent, setInquirySent] = useState(false)
+  const [supabaseRooms, setSupabaseRooms] = useState([])
   const transitionTimer = useRef(null)
+
+  useEffect(() => {
+    fetch('https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/rooms?select=id,name,type,description,price,max_guests,image,photos,amenities&order=id', {
+      headers: {
+        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
+      }
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Supabase rooms returned ${response.status}`)
+        return response.json()
+      })
+      .then((data) => {
+        if (Array.isArray(data)) setSupabaseRooms(data)
+      })
+      .catch((error) => console.warn('Không tải được danh sách phòng cho trang chủ:', error))
+  }, [])
+
+  useEffect(() => {
+    if (activeRoom || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+    const timers = []
+    const rooms = supabaseRooms.length ? supabaseRooms : [
+      { id: 'fallback-nook1', image: heroVisible, photos: [heroVisible] },
+      { id: 'fallback-nook2', image: roomPhotograph, photos: [roomPhotograph] }
+    ]
+
+    rooms.forEach((room, roomIndex) => {
+      const photos = (Array.isArray(room.photos) && room.photos.length ? room.photos : [room.image]).filter(Boolean)
+      if (photos.length < 2) return
+      let timer
+      const rotate = () => {
+        setRoomPhotoIndexes((current) => {
+          const previous = current[room.id] ?? 0
+          const offset = 1 + Math.floor(Math.random() * (photos.length - 1))
+          return { ...current, [room.id]: (previous + offset) % photos.length }
+        })
+        timer = window.setTimeout(rotate, 4800 + Math.random() * 2200)
+        timers.push(timer)
+      }
+      timer = window.setTimeout(rotate, 1100 + roomIndex * 360 + Math.random() * 1200)
+      timers.push(timer)
+    })
+
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [supabaseRooms, activeRoom])
+
+  const roomCards = supabaseRooms.length ? supabaseRooms : [
+    { id: 'fallback-nook1', name: 'Nook 1', image: heroVisible, photos: [heroVisible], price: null, type: null, max_guests: null },
+    { id: 'fallback-nook2', name: 'Nook 2', image: roomPhotograph, photos: [roomPhotograph], price: null, type: null, max_guests: null }
+  ]
+  const galleryRooms = roomCards.map((room) => {
+    const photos = (Array.isArray(room.photos) && room.photos.length ? room.photos : [room.image]).filter(Boolean)
+    return {
+      ...room,
+      photos: photos.map((image, index) => ({
+        image,
+        fallback: room.image && room.image !== image ? room.image : null,
+        alt: `${room.name} · ảnh ${index + 1}`
+      }))
+    }
+  })
 
   function goToSlide(nextSlide) {
     if (nextSlide === activeSlide) return
@@ -74,6 +134,15 @@ export default function LandingPage({ onFindRooms }) {
   }, [activeSlide])
 
   useEffect(() => () => window.clearTimeout(transitionTimer.current), [])
+
+  useEffect(() => {
+    if (!activeRoom) return undefined
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setActiveRoom(null)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [activeRoom])
 
   function submitInquiry(event) {
     event.preventDefault()
@@ -146,26 +215,101 @@ export default function LandingPage({ onFindRooms }) {
       <section className="landing-stay landing-section" id="stay">
         <p className="landing-eyebrow">Ở LẠI CÙNG KNOCK</p>
         <div className="landing-section-heading">
-          <div><h2>Chọn một khoảng nghỉ của bạn.</h2><p>Khám phá Nook 1 và Nook 2 trước khi lên kế hoạch cho chuyến đi.</p></div>
+          <div><h2>Chọn một khoảng nghỉ của bạn.</h2><p>{supabaseRooms.length ? `Khám phá ${supabaseRooms.length} phòng từ danh sách Supabase.` : 'Đang tải danh sách phòng.'}</p></div>
         </div>
         <div className="stay-tabs" role="tablist" aria-label="Thông tin chỗ ở">
           <button id="stay-tab-overview" role="tab" aria-selected={stayTab === 'overview'} aria-controls="stay-panel-overview" type="button" className={stayTab === 'overview' ? 'active' : ''} onClick={() => setStayTab('overview')}>Chỗ ở</button>
           <button id="stay-tab-gallery" role="tab" aria-selected={stayTab === 'gallery'} aria-controls="stay-panel-gallery" type="button" className={stayTab === 'gallery' ? 'active' : ''} onClick={() => setStayTab('gallery')}>Bộ ảnh</button>
         </div>
         <div className="landing-room-grid" id="stay-panel-overview" role="tabpanel" aria-labelledby="stay-tab-overview" hidden={stayTab !== 'overview'}>
-          <article className="landing-room-card">
-            <img src={heroVisible} alt="Nook 1, phòng nghỉ nhìn ra khu vườn" />
-            <div><h3>Nook 1</h3><p>Sức chứa &amp; hạng phòng: cần xác nhận</p><p>Một góc nghỉ nhẹ nhàng, dành cho những ngày chậm.</p><strong>Giá cần xác nhận</strong><button type="button" onClick={() => setStayTab('gallery')}><img src={galleryIcon} alt="" /> Xem ảnh</button></div>
-          </article>
-          <article className="landing-room-card">
-            <img src={roomPhotograph} alt="Nook 2, phòng nghỉ hướng ra biển" />
-            <div><h3>Nook 2</h3><p>Sức chứa &amp; hạng phòng: cần xác nhận</p><p>Tìm một khoảng riêng để thảnh thơi cùng nhau.</p><strong>Giá cần xác nhận</strong><button type="button" onClick={() => setStayTab('gallery')}><img src={galleryIcon} alt="" /> Xem ảnh</button></div>
-          </article>
+          {roomCards.map((room) => {
+            const image = room.image || room.photos?.[0] || heroVisible
+            const photos = (Array.isArray(room.photos) && room.photos.length ? room.photos : [image]).filter(Boolean)
+            const photoIndex = (roomPhotoIndexes[room.id] ?? 0) % photos.length
+            const displayedImage = photos[photoIndex] || image
+            return <article className="landing-room-card" key={room.id}>
+              <button className="landing-room-photo-deck" type="button" aria-label={`Xem ảnh và thông tin ${room.name}`} onClick={() => { setActiveRoom(room); setActiveRoomPhoto(0) }}>
+                <img key={`${room.id}-${photoIndex}`} className="room-deck-main" src={displayedImage} alt="" onError={(event) => { event.currentTarget.hidden = true; event.currentTarget.nextElementSibling.hidden = false }} />
+                <span className="room-deck-unavailable" hidden>Ảnh phòng đang cập nhật</span>
+                <span className="room-deck-count">{String(photoIndex + 1).padStart(2, '0')} <i>/</i> {String(photos.length).padStart(2, '0')}</span>
+                <span className="room-deck-open">Khám phá <span aria-hidden="true">↗</span></span>
+                <span className="room-deck-caption"><strong>{room.name}</strong><small>{room.type || (room.max_guests ? `Tối đa ${room.max_guests} khách` : 'Không gian nghỉ riêng tư')}</small></span>
+              </button>
+              <div className="landing-room-card-info">
+                <h3>{room.name}</h3>
+                <p>{room.type || (room.max_guests ? `Sức chứa tối đa ${room.max_guests} khách` : 'Sức chứa đang cập nhật')}</p>
+                <div><strong>{room.price ? `${new Intl.NumberFormat('vi-VN').format(Number(room.price))}đ / đêm` : 'Giá đang cập nhật'}</strong><button type="button" onClick={() => { setActiveRoom(room); setActiveRoomPhoto(0) }}>Chi tiết ↗</button></div>
+              </div>
+            </article>
+          })}
         </div>
         <div className="room-gallery-grid" id="stay-panel-gallery" role="tabpanel" aria-labelledby="stay-tab-gallery" hidden={stayTab !== 'gallery'}>
-          {roomPhotos.map((photo, index) => <figure key={`${photo.room}-${index}`}><img src={photo.image} alt={photo.alt} /><figcaption>{photo.room} · Góc ảnh {index + 1}</figcaption></figure>)}
+          {galleryRooms.map((room) => <article className="room-gallery-card" key={room.id}>
+            <div className="room-gallery-heading"><h3>{room.name}</h3><span>{room.photos.length} ảnh</span></div>
+            <div className={`room-gallery-photos photo-count-${Math.min(room.photos.length, 3)}`}>
+              {room.photos.map((photo, index) => <figure key={`${room.id}-${index}`}>
+                <img
+                  src={photo.image}
+                  alt={photo.alt}
+                  onError={(event) => {
+                    const image = event.currentTarget
+                    if (image.dataset.fallback && image.dataset.fallbackTried !== 'true') {
+                      image.dataset.fallbackTried = 'true'
+                      image.src = image.dataset.fallback
+                    } else {
+                      image.hidden = true
+                      image.nextElementSibling.hidden = false
+                    }
+                  }}
+                  data-fallback={photo.fallback || undefined}
+                />
+                <span className="room-gallery-unavailable" hidden>Ảnh chưa tải được</span>
+                <figcaption>Ảnh {String(index + 1).padStart(2, '0')}</figcaption>
+              </figure>)}
+            </div>
+          </article>)}
         </div>
       </section>
+
+      {activeRoom && (() => {
+        const photos = (Array.isArray(activeRoom.photos) && activeRoom.photos.length ? activeRoom.photos : [activeRoom.image]).filter(Boolean)
+        const photoIndex = activeRoomPhoto % Math.max(photos.length, 1)
+        const formatPrice = (price) => price ? `${new Intl.NumberFormat('vi-VN').format(Number(price))}đ / đêm` : 'Giá đang cập nhật'
+        return createPortal(<div className="landing-room-modal-backdrop" role="presentation" onClick={() => setActiveRoom(null)}>
+          <section className="landing-room-modal" role="dialog" aria-modal="true" aria-labelledby="landing-room-modal-title" onClick={(event) => event.stopPropagation()}>
+            <button className="landing-room-modal-close" type="button" aria-label="Đóng thông tin phòng" onClick={() => setActiveRoom(null)}>×</button>
+            <div className="landing-room-modal-gallery">
+              <img key={`${activeRoom.id}-${photoIndex}`} src={photos[photoIndex] || activeRoom.image} alt={`${activeRoom.name} · ảnh ${photoIndex + 1}`} data-fallback={activeRoom.image || undefined} onError={(event) => {
+                const image = event.currentTarget
+                if (image.dataset.fallback && image.dataset.fallbackTried !== 'true') {
+                  image.dataset.fallbackTried = 'true'
+                  image.src = image.dataset.fallback
+                } else {
+                  image.hidden = true
+                  image.nextElementSibling.hidden = false
+                }
+              }} />
+              <div className="room-modal-image-empty" hidden>Ảnh phòng đang cập nhật</div>
+              {photos.length > 1 && <>
+                <button className="room-modal-arrow previous" type="button" aria-label="Ảnh trước" onClick={() => setActiveRoomPhoto((current) => (current + photos.length - 1) % photos.length)}>‹</button>
+                <button className="room-modal-arrow next" type="button" aria-label="Ảnh tiếp theo" onClick={() => setActiveRoomPhoto((current) => (current + 1) % photos.length)}>›</button>
+                <span className="room-modal-photo-count">{photoIndex + 1} / {photos.length}</span>
+              </>}
+            </div>
+            {photos.length > 1 && <div className="room-modal-thumbnails" aria-label="Ảnh phòng">
+              {photos.map((photo, index) => <button className={photoIndex === index ? 'active' : ''} type="button" key={`${activeRoom.id}-photo-${index}`} aria-label={`Xem ảnh ${index + 1}`} aria-pressed={photoIndex === index} onClick={() => setActiveRoomPhoto(index)}><img src={photo} alt="" onError={(event) => { event.currentTarget.hidden = true }} /></button>)}
+            </div>}
+            <div className="landing-room-modal-info">
+              <p className="landing-eyebrow">THÔNG TIN PHÒNG</p>
+              <h2 id="landing-room-modal-title">{activeRoom.name}</h2>
+              <p className="room-modal-type">{activeRoom.type || (activeRoom.max_guests ? `Tối đa ${activeRoom.max_guests} khách` : 'Hạng phòng đang cập nhật')}{activeRoom.max_guests && activeRoom.type && !/tối đa/i.test(activeRoom.type) ? ` · Tối đa ${activeRoom.max_guests} khách` : ''}</p>
+              <p>{activeRoom.description || 'Thông tin chi tiết đang được cập nhật.'}</p>
+              {activeRoom.amenities?.length > 0 && <div className="room-modal-amenities">{activeRoom.amenities.map((item) => <span key={item}>{item}</span>)}</div>}
+              <div className="room-modal-footer"><strong>{formatPrice(activeRoom.price)}</strong><button className="landing-button" type="button" onClick={() => { setActiveRoom(null); onFindRooms?.() }}>Tìm phòng <img src={landingIcon} alt="" /></button></div>
+            </div>
+          </section>
+        </div>, document.body)
+      })()}
 
       <section className="landing-amenities landing-section" id="amenities">
         <p className="landing-eyebrow">NHỮNG ĐIỀU NHỎ, VỪA ĐỦ</p>
@@ -208,7 +352,7 @@ export default function LandingPage({ onFindRooms }) {
             <label>Ngày nhận phòng<input name="checkIn" type="date" /></label>
             <label>Ngày trả phòng<input name="checkOut" type="date" /></label>
             <label>Số khách<input name="guests" type="number" min="1" placeholder="Số người dự kiến" /></label>
-            <label>Chỗ ở quan tâm<select name="room" defaultValue=""><option value="" disabled>Nook 1 / Nook 2 / Tư vấn</option><option>Nook 1</option><option>Nook 2</option><option>Tư vấn</option></select></label>
+            <label>Chỗ ở quan tâm<select name="room" defaultValue=""><option value="" disabled>Chọn phòng / Tư vấn</option>{supabaseRooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}<option value="consultation">Tư vấn</option></select></label>
             <label className="full">Lời nhắn<textarea name="note" placeholder="Bạn có mong muốn nào cho kỳ nghỉ?" rows="3" /></label>
           </div>
           <p className="inquiry-caption">Thông tin liên hệ chỉ phục vụ yêu cầu tư vấn lưu trú của bạn.</p>

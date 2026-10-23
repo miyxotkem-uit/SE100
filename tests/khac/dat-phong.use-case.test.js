@@ -109,3 +109,75 @@ test('UC-02: Đặt phòng bị từ chối nếu trùng lịch với đơn đã
     },
   );
 });
+
+test('UC-02: Đặt combo nhiều phòng thành công và lưu đúng danh sách mã phòng', async () => {
+  const { phongRepo, datPhongRepo } = taoMockRepos();
+  const luatService = new LuatDatPhongService();
+  const app = new DatPhongUseCase(luatService, phongRepo, datPhongRepo);
+
+  // Đặt combo p1 (sức chứa 1) và p3 (sức chứa 4) -> tổng sức chứa 5 cho 4 khách
+  const don = await app.datPhong({
+    roomIds: ['p1', 'p3'],
+    checkIn: '2026-10-25',
+    checkOut: '2026-10-27',
+    guestsCount: 4,
+    guestName: 'Le Thi C',
+    guestPhone: '0987654321',
+    guestEmail: 'c@example.com',
+    homNay: '2026-10-16',
+  });
+
+  assert.deepEqual(don.roomIds, ['p1', 'p3']);
+  assert.equal(don.nights, 2);
+  // (500000 + 1500000) * 2 = 4000000
+  assert.equal(don.totalPrice, 4000000);
+  assert.equal(don.depositPaid, 4000000);
+});
+
+test('UC-02 & BR-03: Đặt phòng có phụ thu người lớn và thanh toán cọc 30%', async () => {
+  const { phongRepo, datPhongRepo } = taoMockRepos();
+  const luatService = new LuatDatPhongService();
+  const app = new DatPhongUseCase(luatService, phongRepo, datPhongRepo);
+
+  // p3 có capacity 4, mặc định standard_guests = 2
+  // Khách đi 4 người lớn (vượt chuẩn 2 người lớn) -> phụ thu 2 * 100.000 = 200.000/đêm
+  // 1 đêm: tiền phòng 1.500.000 + phụ thu 200.000 = 1.700.000
+  // Cọc 30%: Math.round(1.700.000 * 30 / 100) = 510.000
+  const don = await app.datPhong({
+    roomId: 'p3',
+    checkIn: '2026-10-26',
+    checkOut: '2026-10-27',
+    guestsCount: 4,
+    adultsCount: 4,
+    depositPercent: 30,
+    guestName: 'Pham Van D',
+    guestPhone: '0933221100',
+    guestEmail: 'd@example.com',
+    homNay: '2026-10-16',
+  });
+
+  assert.equal(don.nights, 1);
+  assert.equal(don.totalPrice, 1700000);
+  assert.equal(don.depositPaid, 510000);
+  assert.equal(don.depositPercent, 30);
+});
+
+test('BR-02: Giữ phòng phát hành thời hạn giữ đúng 15 phút', async () => {
+  const { phongRepo, datPhongRepo } = taoMockRepos();
+  const luatService = new LuatDatPhongService();
+  const app = new DatPhongUseCase(luatService, phongRepo, datPhongRepo);
+
+  const thoiDiem = new Date('2026-10-20T10:00:00.000Z');
+  const luotGiu = await app.giuPhong(
+    ['p1', 'p3'],
+    3,
+    '2026-10-28',
+    '2026-10-30',
+    '2026-10-20',
+    thoiDiem,
+  );
+
+  assert.deepEqual(luotGiu.maPhong, ['p1', 'p3']);
+  assert.equal(luotGiu.hetHanLuc.getTime() - luotGiu.batDauGiu.getTime(), 15 * 60 * 1000);
+});
+
