@@ -1,0 +1,83 @@
+.cancellation-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 76px;
+  padding: 0 max(24px, calc((100vw - 1200px) / 2));
+  background-color: var(--color-canvas, #f5f2eb);
+  border-bottom: 1px solid var(--color-border, #e0ded5);
+  box-sizing: border-box;
+}
+
+.cancellation-header-brand {
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  user-select: none;
+}
+
+.cancellation-header-brand .brand-title {
+  font-family: Tinos, Georgia, serif;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--color-forest, #354c3e);
+  letter-spacing: -0.5px;
+}
+
+.cancellation-header-brand .brand-sub {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  color: var(--color-muted, #60685d);
+  margin-top: 3px;
+}
+
+.cancellation-header-title {
+  font-family: Inter, Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1.8px;
+  color: var(--color-muted, #60685d);
+  text-transform: uppercase;
+}
+
+.cancellation-header-action {
+  display: flex;
+  align-items: center;
+}
+
+.header-contact-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  color: var(--color-text, #353a32);
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 4px;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.header-contact-btn:hover {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+.contact-icon {
+  color: var(--color-muted, #60685d);
+}
+
+@media (max-width: 640px) {
+  .cancellation-header {
+    height: 64px;
+    padding: 0 16px;
+  }
+  .cancellation-header-title {
+    display: none;
+  }
+}
