@@ -7,6 +7,8 @@ import {
   BangGiaDatPhong,
   LuotGiuPhong,
 } from '../domain/luat-dat-phong.service';
+import { randomUUID } from 'node:crypto';
+import { QuyenLoiTraDu, kiemTraQuyenLoi, trangThaiQuaHan, THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong';
 
 export interface IPhongRepository {
   docDanhSachPhong(): Promise<any[]>;
@@ -19,7 +21,7 @@ export interface IDatPhongRepository {
   luuDonDatPhong(don: any): Promise<any>;
   docDanhSachDatPhong?(): Promise<any[]>;
   docDatPhongTheoMa?(bookingCode: string): Promise<any>;
-  capNhatTrangThai?(idOrCode: string, status: string, extra?: any): Promise<any>;
+  capNhatTrangThai?(idOrCode: string, status: string, extra?: any, expectedStatus?: string): Promise<any>;
 }
 
 export interface TimKiemYeuCau {
@@ -45,7 +47,7 @@ export interface DatPhongYeuCau {
   paymentMethod?: string;
   depositPercent?: 30 | 100;
   receiptUrl?: string;
-  status?: string;
+  benefit?: QuyenLoiTraDu;
   homNay?: string;
   hienTai?: Date;
 }
@@ -61,11 +63,11 @@ export class DatPhongUseCase {
    * Ánh xạ danh sách bản ghi đặt phòng thô từ infra sang cấu trúc DonHienCo của domain
    */
   private anhXaDonHienCo(records: any[]): DonHienCo[] {
-    return records.map((r) => {
+    return records.flatMap((r) => {
       let hieuLuc: HieuLucDon;
       const status = r.status || 'da_dat';
 
-      if (status === 'da_dat' || status === 'daDat' || status === 'confirmed' || status === 'da_nhan_phong') {
+      if (['da_dat', 'daDat', 'confirmed', 'da_nhan_phong', 'cho_duyet_coc'].includes(status)) {
         hieuLuc = { loai: 'daDat' };
       } else if (status === 'cho_thanh_toan' || status === 'choThanhToan' || status === 'pending') {
         const batDauGiu = r.created_at ? new Date(r.created_at) : new Date();
@@ -74,12 +76,13 @@ export class DatPhongUseCase {
         hieuLuc = { loai: 'khac' };
       }
 
-      return {
-        maPhong: String(r.room_id || r.roomId),
+      const roomIds = r.room_ids || r.roomIds || [r.room_id || r.roomId];
+      return roomIds.map((roomId: string | number) => ({
+        maPhong: String(roomId),
         ngayNhan: r.check_in || r.checkIn,
         ngayTra: r.check_out || r.checkOut,
         hieuLuc,
-      };
+      }));
     });
   }
 
@@ -191,6 +194,11 @@ export class DatPhongUseCase {
   async datPhong(req: DatPhongYeuCau): Promise<any> {
     const homNay = req.homNay || new Date().toISOString().slice(0, 10);
     const hienTai = req.hienTai || new Date();
+    const benefit = req.benefit ?? null;
+    kiemTraQuyenLoi(req.depositPercent ?? 100, benefit);
+    if (!req.guestName?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(req.guestEmail || '')) {
+      throw new Error('Vui lòng nhập đầy đủ họ tên và email hợp lệ');
+    }
 
     // 1. Kiểm tra ngày
     if (!this.luatService.kiemTraNgay(req.checkIn, req.checkOut, homNay)) {
@@ -282,7 +290,7 @@ export class DatPhongUseCase {
 
     // 7. Lưu đơn đặt phòng qua tầng infra
     const donMoi = {
-      bookingCode: `BK-${Date.now().toString().slice(-6)}`,
+      bookingCode: `BK-${randomUUID()}`,
       roomId: String(primaryRoom.id),
       roomIds: targetRoomIds,
       guestName: req.guestName,
@@ -295,13 +303,91 @@ export class DatPhongUseCase {
       roomPrice,
       nights,
       totalPrice,
-      depositPaid,
+      depositPaid: 0,
+      paymentAmount: depositPaid,
       depositPercent,
       paymentMethod: req.paymentMethod || 'vnpay',
-      receiptUrl: req.receiptUrl || null,
-      status: req.status || (req.paymentMethod === 'bank' ? 'cho_thanh_toan' : 'da_dat'),
+      receiptUrl: null,
+      benefit,
+      createdAt: hienTai.toISOString(),
+      status: 'cho_thanh_toan',
     };
 
     return await this.datPhongRepo.luuDonDatPhong(donMoi);
+  }
+
+  private async docDon(bookingCode: string): Promise<any> {
+    if (!this.datPhongRepo.docDatPhongTheoMa) throw new Error('Repository chưa hỗ trợ đọc mã đơn');
+    const don = await this.datPhongRepo.docDatPhongTheoMa(bookingCode);
+    if (!don) throw new Error('Không tìm thấy đơn đặt phòng');
+    return don;
+  }
+
+  private async chuyenTrangThai(don: any, status: string, extra: any): Promise<any> {
+    if (!this.datPhongRepo.capNhatTrangThai) throw new Error('Repository chưa hỗ trợ cập nhật trạng thái');
+    const result = await this.datPhongRepo.capNhatTrangThai(don.booking_code || don.bookingCode, status, extra, don.status);
+    if (!result) throw new Error('Trạng thái đơn đã thay đổi, vui lòng tải lại');
+    return result;
+  }
+
+  // Chỉ gọi sau tín hiệu thanh toán đã được xác thực hoặc tiếp nhận biên nhận.
+  async ghiNhanThanhToan(
+    bookingCode: string, receiptUrl?: string, hienTai = new Date(),
+    luaChon: { paymentMethod?: 'bank' | 'vnpay'; depositPercent?: 30 | 100; benefit?: QuyenLoiTraDu } = {},
+  ): Promise<any> {
+    const don = await this.docDon(bookingCode);
+    const created = Date.parse(don.created_at || don.createdAt);
+    if (don.status !== 'cho_thanh_toan' || !Number.isFinite(created)
+      || hienTai.getTime() < created || !Number.isFinite(hienTai.getTime())
+      || hienTai.getTime() >= created + THOI_GIAN_GIU_MS) {
+      throw new Error('Đơn không còn trong thời hạn thanh toán');
+    }
+    const method = luaChon.paymentMethod ?? don.payment_method ?? don.paymentMethod;
+    if (method === 'bank' && !receiptUrl?.trim()) throw new Error('Vui lòng tải biên nhận chuyển khoản');
+    const percent = Number(luaChon.depositPercent ?? don.deposit_percent ?? don.depositPercent);
+    const benefit = luaChon.benefit === undefined ? (don.benefit ?? null) : luaChon.benefit;
+    kiemTraQuyenLoi(percent, benefit);
+    const total = Number(don.total_price ?? don.totalPrice);
+    return this.chuyenTrangThai(don, method === 'bank' ? 'cho_duyet_coc' : 'da_dat', {
+      receipt_url: method === 'bank' ? receiptUrl : null,
+      deposit_paid: Math.round(total * percent / 100),
+      payment_method: method, deposit_percent: percent, benefit,
+    });
+  }
+
+  async duyetCoc(bookingCode: string, hopLe: boolean, hienTai = new Date()): Promise<any> {
+    const don = await this.docDon(bookingCode);
+    if (don.status !== 'cho_duyet_coc') throw new Error('Đơn không ở trạng thái chờ duyệt cọc');
+    return this.chuyenTrangThai(don, hopLe ? 'da_dat' : 'da_huy', hopLe ? {} : {
+      cancelled_at: hienTai.toISOString(), cancellation_reason: 'Biên nhận không hợp lệ',
+      deposit_paid: 0, refund_amount: 0, refund_status: 'khong_hoan',
+    });
+  }
+
+  // Điểm vào cho scheduler; không chạy hoặc ghi vào CSDL thật trong phiên agent.
+  async xuLyDonQuaHan(hienTai = new Date()): Promise<any[]> {
+    if (!this.datPhongRepo.docDanhSachDatPhong) throw new Error('Repository chưa hỗ trợ danh sách đơn');
+    const results = [];
+    for (const don of await this.datPhongRepo.docDanhSachDatPhong()) {
+      if (!['cho_thanh_toan', 'cho_duyet_coc', 'da_dat'].includes(don.status)) continue;
+      if (don.status !== 'cho_thanh_toan' && ![30, 100].includes(Number(don.deposit_percent ?? don.depositPercent))) {
+        results.push({ bookingCode: don.booking_code || don.bookingCode, warning: 'Thiếu tỷ lệ thanh toán, cần quản lý xác minh' });
+        continue;
+      }
+      const next = trangThaiQuaHan({
+        status: don.status, checkIn: don.check_in || don.checkIn, checkOut: don.check_out || don.checkOut,
+        createdAt: don.created_at || don.createdAt,
+        depositPercent: Number(don.deposit_percent ?? don.depositPercent) as 30 | 100,
+        benefit: don.benefit ?? null,
+      }, hienTai);
+      if (next === don.status) continue;
+      const extra = next === 'da_tra_phong' ? { completed_at: hienTai.toISOString() } : {
+        cancelled_at: hienTai.toISOString(),
+        cancellation_reason: next === 'no_show' ? 'Không đến sau 18:00, đơn cọc 30%' : 'Hết hạn giữ phòng 15 phút',
+        refund_amount: 0, refund_status: 'khong_hoan',
+      };
+      results.push(await this.chuyenTrangThai(don, next, extra));
+    }
+    return results;
   }
 }

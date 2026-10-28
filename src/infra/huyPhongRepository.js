@@ -1,17 +1,10 @@
 const { supabase } = require('./supabaseClient')
 
-// Fallback runtime cache để đảm bảo code và test hoạt động ngay cả khi Supabase RLS chưa bật quyền UPDATE
-const globalHuyPhongCache = new Map()
-
 /**
  * Tầng Infra - Quản lý Lưu và Đọc dữ liệu HỦY PHÒNG & HOÀN CỌC trên CSDL Supabase.
  * Thuần túy thao tác cơ sở dữ liệu, đáp ứng đầy đủ các màn hình của luồng Hủy phòng.
  */
 class HuyPhongRepository {
-  constructor() {
-    this._cache = globalHuyPhongCache
-  }
-
   /**
    * ĐỌC: Lấy toàn bộ thông tin đơn đặt phòng phục vụ màn hình hủy & hoàn cọc theo bookingCode.
    * Dữ liệu trả về được chuẩn hóa khớp chính xác với state của màn hình CancellationPage.
@@ -46,8 +39,8 @@ class HuyPhongRepository {
       room = rData
     }
 
-    // Lấy cache runtime nếu có (bảo vệ khi RLS trên cloud chưa cấp quyền UPDATE)
-    const cached = this._cache.get(bookingCode) || {}
+    // Metadata cũ chỉ dùng để đọc; ghi mới phải được CSDL xác nhận thành công.
+    const cached = {}
 
     // Trích xuất metadata lưu trong guest_note nếu schema Supabase chưa chạy ALTER TABLE
     let meta = {}
@@ -60,12 +53,13 @@ class HuyPhongRepository {
       }
     }
 
-    const dbDeposit = Number(booking.deposit_paid || 0)
-    const depositPaid = Number(cached.depositPaid ?? (dbDeposit > 0 ? dbDeposit : null) ?? meta.depositPaid ?? booking.room_price ?? (booking.total_price ? booking.total_price / 2 : 0))
+    const dbDeposit = booking.deposit_paid == null ? null : Number(booking.deposit_paid)
+    const depositPaid = Number(cached.depositPaid ?? dbDeposit ?? meta.depositPaid ?? booking.room_price ?? (booking.total_price ? booking.total_price / 2 : 0))
     const deduction = Number(cached.deduction ?? booking.refund_deduction ?? meta.deduction ?? 0)
-    const dbRefund = Number(booking.refund_amount || 0)
-    const refundAmount = Number(cached.refundAmount ?? (dbRefund > 0 ? dbRefund : null) ?? meta.refundAmount ?? (depositPaid - deduction))
-    const isCancelled = cached.status === 'da_huy' || booking.status === 'da_huy' || meta.status === 'da_huy'
+    const dbRefund = booking.status === 'da_huy' || booking.status === 'no_show' ? Number(booking.refund_amount ?? 0) : null
+    const refundAmount = Number(cached.refundAmount ?? dbRefund ?? meta.refundAmount ?? (depositPaid - deduction))
+    const isNoShow = booking.status === 'no_show'
+    const isCancelled = isNoShow || cached.status === 'da_huy' || booking.status === 'da_huy' || meta.status === 'da_huy'
 
     const bank = cached.bank || booking.refund_bank || meta.bank || ''
     const accNum = cached.accountNumber || booking.refund_account_number || meta.accountNumber || ''
@@ -126,11 +120,14 @@ class HuyPhongRepository {
       refundPercent: depositPaid > 0 && refundAmount === depositPaid ? '100%' : `${Math.round((refundAmount / (depositPaid || 1)) * 100)}%`,
       policyDeadline,
       cancelTime: cached.cancelTime || (booking.cancelled_at ? this._dinhDangThoiGian(booking.cancelled_at) : (meta.cancelTime || '')),
-      cancelStatus: isCancelled ? 'Đã hủy · Không thể khôi phục' : 'Chờ xác nhận hủy',
+      cancelStatus: isNoShow ? 'Vắng mặt · no_show' : isCancelled ? 'Đã hủy · Không thể khôi phục' : 'Chờ xác nhận hủy',
       cancellationReason: cached.reason || booking.cancellation_reason || meta.reason || '',
       maskedEmail: this._anEmail(booking.guest_email || ''),
       initialStatus: currentUIStatus,
-      status: currentUIStatus,
+      status: booking.status,
+      currentUIStatus,
+      checkIn: booking.check_in,
+      checkOut: booking.check_out,
       policyRule: `Áp dụng ví dụ: hủy trước ${policyDeadline}, hoàn 100% cọc.`,
       accountInfo: {
         bank,
@@ -155,210 +152,53 @@ class HuyPhongRepository {
    * LƯU: Bước 1 - Xác nhận hủy đơn đặt phòng trên Supabase.
    */
   async xacNhanHuyPhong(bookingCode, { reason = 'Khách yêu cầu hủy qua giao diện', refundAmount, deduction = 0 } = {}) {
-    if (!supabase) {
-      throw new Error('Chưa kết nối CSDL Supabase')
-    }
-
-    const { data: booking, error: findError } = await supabase
-      .from('bookings')
-      .select('*')
-      .eq('booking_code', bookingCode)
-      .maybeSingle()
-
-    if (findError || !booking) {
-      throw new Error(`Không tìm thấy đơn đặt phòng có mã ${bookingCode}`)
-    }
-
-    const nowIso = new Date().toISOString()
-    const finalDeposit = Number(booking.deposit_paid || booking.room_price || (booking.total_price / 2) || 0)
-    const finalRefund = refundAmount !== undefined ? Number(refundAmount) : (finalDeposit - deduction)
-    const cancelTimeStr = this._dinhDangThoiGian(nowIso)
-
-    // Cập nhật runtime cache
-    const currentCached = this._cache.get(bookingCode) || {}
-    this._cache.set(bookingCode, {
-      ...currentCached,
-      status: 'da_huy',
-      cancelTime: cancelTimeStr,
-      reason,
-      depositPaid: finalDeposit,
-      refundAmount: finalRefund,
-      deduction,
-      refundStatus: 'cho_cap_nhat_tai_khoan'
-    })
-
-    // Thử cập nhật trực tiếp vào các cột chuyên dụng nếu CSDL đã chạy ALTER TABLE
-    const updatePayload = {
-      status: 'da_huy',
-      cancelled_at: nowIso,
-      cancellation_reason: reason,
-      refund_amount: finalRefund,
-      refund_deduction: deduction,
-      refund_status: 'cho_cap_nhat_tai_khoan'
-    }
-
-    try {
-      const { data, error } = await supabase
-        .from('bookings')
-        .update(updatePayload)
-        .eq('booking_code', bookingCode)
-        .select()
-
-      if (error && (error.message.includes('column') || error.message.includes('schema cache'))) {
-        // Fallback ghi chú vào guest_note nếu chưa có cột
-        const meta = {
-          status: 'da_huy',
-          cancelTime: cancelTimeStr,
-          reason,
-          refundAmount: finalRefund,
-          deduction,
-          refundStatus: 'cho_cap_nhat_tai_khoan'
-        }
-        const noteWithMeta = `${booking.guest_note || ''}\n[CANCEL_META]:${JSON.stringify(meta)}`.trim()
-        await supabase
-          .from('bookings')
-          .update({ status: 'da_huy', guest_note: noteWithMeta })
-          .eq('booking_code', bookingCode)
-      }
-    } catch {
-      // Bỏ qua lỗi kết nối tạm thời, runtime cache đã lưu giữ trạng thái
-    }
-
-    return { booking_code: bookingCode, status: 'da_huy' }
+    if (!supabase) throw new Error('Chưa kết nối CSDL Supabase')
+    const { data: booking, error: readError } = await supabase.from('bookings').select('*')
+      .eq('booking_code', bookingCode).maybeSingle()
+    if (readError) throw new Error(readError.message)
+    if (!booking) throw new Error(`Không tìm thấy đơn đặt phòng có mã ${bookingCode}`)
+    const paid = Number(booking.deposit_paid ?? 0)
+    const refund = refundAmount === undefined ? paid - deduction : Number(refundAmount)
+    const { data, error } = await supabase.from('bookings').update({
+      status: 'da_huy', cancelled_at: new Date().toISOString(), cancellation_reason: reason,
+      refund_amount: refund, refund_deduction: deduction,
+      refund_status: refund > 0 ? 'cho_cap_nhat_tai_khoan' : 'khong_hoan'
+    }).eq('booking_code', bookingCode).eq('status', booking.status).select().maybeSingle()
+    if (error) throw new Error(`Không hủy được đơn: ${error.message}`)
+    if (!data) throw new Error('Trạng thái đơn đã thay đổi, vui lòng tải lại')
+    return data
   }
 
   /**
    * LƯU: Bước 2 - Cập nhật thông tin tài khoản ngân hàng nhận tiền hoàn cọc.
    */
   async capNhatTaiKhoanHoanTien(bookingCode, { bank, accountNumber, accountHolder }) {
-    if (!supabase) {
-      throw new Error('Chưa kết nối CSDL Supabase')
-    }
-
+    if (!supabase) throw new Error('Chưa kết nối CSDL Supabase')
     if (!bank || !accountNumber || !accountHolder) {
       throw new Error('Vui lòng cung cấp đầy đủ thông tin: ngân hàng, số tài khoản, tên chủ tài khoản')
     }
-
-    const { data: booking, error: findError } = await supabase
-      .from('bookings')
-      .select('*')
-      .eq('booking_code', bookingCode)
-      .maybeSingle()
-
-    if (findError || !booking) {
-      throw new Error(`Không tìm thấy đơn đặt phòng có mã ${bookingCode}`)
-    }
-
-    const nowIso = new Date().toISOString()
-    const receivedAtStr = this._dinhDangThoiGian(nowIso)
-
-    // Cập nhật runtime cache
-    const currentCached = this._cache.get(bookingCode) || {}
-    this._cache.set(bookingCode, {
-      ...currentCached,
-      bank,
-      accountNumber: accountNumber.trim(),
-      accountHolder: accountHolder.trim().toUpperCase(),
-      refundStatus: 'da_tiep_nhan_tai_khoan',
-      receivedAt: receivedAtStr
-    })
-
-    const updatePayload = {
-      refund_bank: bank,
-      refund_account_number: accountNumber.trim(),
+    const { data, error } = await supabase.from('bookings').update({
+      refund_bank: bank, refund_account_number: accountNumber.trim(),
       refund_account_holder: accountHolder.trim().toUpperCase(),
-      refund_status: 'da_tiep_nhan_tai_khoan',
-      refund_received_at: nowIso
-    }
-
-    try {
-      const { error } = await supabase
-        .from('bookings')
-        .update(updatePayload)
-        .eq('booking_code', bookingCode)
-
-      if (error && (error.message.includes('column') || error.message.includes('schema cache'))) {
-        let existingMeta = {}
-        if (booking.guest_note && booking.guest_note.includes('[CANCEL_META]:')) {
-          try { existingMeta = JSON.parse(booking.guest_note.split('[CANCEL_META]:')[1]) } catch { existingMeta = {} }
-        }
-        const newMeta = {
-          ...existingMeta,
-          bank,
-          accountNumber: accountNumber.trim(),
-          accountHolder: accountHolder.trim().toUpperCase(),
-          refundStatus: 'da_tiep_nhan_tai_khoan',
-          receivedAt: receivedAtStr
-        }
-        const rawBaseNote = booking.guest_note ? booking.guest_note.split('[CANCEL_META]:')[0].trim() : ''
-        const noteWithMeta = `${rawBaseNote}\n[CANCEL_META]:${JSON.stringify(newMeta)}`.trim()
-        await supabase
-          .from('bookings')
-          .update({ guest_note: noteWithMeta })
-          .eq('booking_code', bookingCode)
-      }
-    } catch {
-      // Runtime cache đã giữ trạng thái
-    }
-
-    return { booking_code: bookingCode, refund_status: 'da_tiep_nhan_tai_khoan' }
+      refund_status: 'da_tiep_nhan_tai_khoan', refund_received_at: new Date().toISOString()
+    }).eq('booking_code', bookingCode).eq('status', 'da_huy').select().maybeSingle()
+    if (error) throw new Error(`Không lưu được tài khoản hoàn: ${error.message}`)
+    if (!data) throw new Error('Không tìm thấy đơn đã hủy để cập nhật tài khoản')
+    return data
   }
 
   /**
    * LƯU: Bước 4 - Đánh dấu đã hoàn tiền thành công (khớp màn hình RefundCompleteInfo).
    */
-  async hoanTatHoanTien(bookingCode, { transactionCode, completedAt, note } = {}) {
-    if (!supabase) {
-      throw new Error('Chưa kết nối CSDL Supabase')
-    }
-
-    const nowIso = completedAt || new Date().toISOString()
-    const txCode = transactionCode || `RF-${Date.now().toString().slice(-8)}`
-    const completedAtStr = this._dinhDangThoiGian(nowIso)
-
-    // Cập nhật runtime cache
-    const currentCached = this._cache.get(bookingCode) || {}
-    this._cache.set(bookingCode, {
-      ...currentCached,
-      refundStatus: 'da_hoan_tien',
-      completedAt: completedAtStr,
-      transactionCode: txCode
-    })
-
-    const updatePayload = {
-      refund_status: 'da_hoan_tien',
-      refund_completed_at: nowIso,
-      refund_transaction_code: txCode
-    }
-
-    try {
-      const { error } = await supabase
-        .from('bookings')
-        .update(updatePayload)
-        .eq('booking_code', bookingCode)
-
-      if (error && (error.message.includes('column') || error.message.includes('schema cache'))) {
-        const { data: booking } = await supabase.from('bookings').select('guest_note').eq('booking_code', bookingCode).maybeSingle()
-        let meta = {}
-        if (booking?.guest_note?.includes('[CANCEL_META]:')) {
-          try { meta = JSON.parse(booking.guest_note.split('[CANCEL_META]:')[1]) } catch { meta = {} }
-        }
-        meta.refundStatus = 'da_hoan_tien'
-        meta.completedAt = completedAtStr
-        meta.transactionCode = txCode
-
-        const baseNote = booking?.guest_note ? booking.guest_note.split('[CANCEL_META]:')[0].trim() : ''
-        const noteWithMeta = `${baseNote}\n[CANCEL_META]:${JSON.stringify(meta)}`.trim()
-        await supabase
-          .from('bookings')
-          .update({ guest_note: noteWithMeta })
-          .eq('booking_code', bookingCode)
-      }
-    } catch {
-      // Runtime cache đã giữ trạng thái
-    }
-
-    return { booking_code: bookingCode, refund_status: 'da_hoan_tien' }
+  async hoanTatHoanTien(bookingCode, { transactionCode, completedAt } = {}) {
+    if (!supabase) throw new Error('Chưa kết nối CSDL Supabase')
+    const { data, error } = await supabase.from('bookings').update({
+      refund_status: 'da_hoan_tien', refund_completed_at: completedAt || new Date().toISOString(),
+      refund_transaction_code: transactionCode || `RF-${Date.now()}`
+    }).eq('booking_code', bookingCode).eq('status', 'da_huy').select().maybeSingle()
+    if (error) throw new Error(`Không ghi nhận được hoàn tiền: ${error.message}`)
+    if (!data) throw new Error('Không tìm thấy đơn đã hủy để hoàn tiền')
+    return data
   }
 
   /**
@@ -384,7 +224,7 @@ class HuyPhongRepository {
       room_price: Number(donMau.roomPrice || 1200000),
       nights: Number(donMau.nights || 2),
       total_price: Number(donMau.totalPrice || 2400000),
-      deposit_paid: Number(donMau.depositPaid || donMau.roomPrice || (donMau.totalPrice ? donMau.totalPrice / 2 : 1200000)),
+      deposit_paid: Number(donMau.depositPaid ?? donMau.roomPrice ?? (donMau.totalPrice ? donMau.totalPrice / 2 : 1200000)),
       payment_method: 'vnpay',
       status: donMau.status || 'da_dat'
     }
@@ -451,17 +291,17 @@ class HuyPhongRepository {
   }
 
   _tinhPolicyDeadline(checkInStr) {
-    if (!checkInStr) return '14:00 · 7 ngày trước nhận phòng'
+    if (!checkInStr) return '14:00 · 3 ngày trước nhận phòng'
     try {
       const d = new Date(checkInStr)
-      if (isNaN(d.getTime())) return '14:00 · 7 ngày trước nhận phòng'
-      d.setDate(d.getDate() - 7)
+      if (isNaN(d.getTime())) return '14:00 · 3 ngày trước nhận phòng'
+      d.setDate(d.getDate() - 3)
       const day = String(d.getDate()).padStart(2, '0')
       const month = String(d.getMonth() + 1).padStart(2, '0')
       const year = d.getFullYear()
       return `14:00 · ${day}/${month}/${year}`
     } catch {
-      return '14:00 · 7 ngày trước nhận phòng'
+      return '14:00 · 3 ngày trước nhận phòng'
     }
   }
 }

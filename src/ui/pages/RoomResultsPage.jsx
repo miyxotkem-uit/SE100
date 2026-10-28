@@ -240,8 +240,9 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
         const phongBiChiem = occupiedIds.includes(String(room.id))
         if (!phongBiChiem) return false
 
-        // Đơn đã hủy không chiếm phòng
-        const conHieuLuc = don.status !== 'da_huy' && don.status !== 'cancelled'
+        // Chờ duyệt vẫn chiếm lịch; lượt chờ thanh toán chỉ chiếm trong 15 phút.
+        const conHieuLuc = ['cho_duyet_coc', 'da_dat', 'da_nhan_phong'].includes(don.status)
+          || (don.status === 'cho_thanh_toan' && Date.now() < Date.parse(don.created_at) + 15 * 60 * 1000)
         if (!conHieuLuc) return false
 
         // Ràng buộc BR-04: Hai khoảng ngày giao nhau khi checkIn < don.check_out && don.check_in < checkOut

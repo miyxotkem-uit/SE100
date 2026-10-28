@@ -4,8 +4,8 @@ import './ConfirmCancelForm.css'
 export default function ConfirmCancelForm({
   onConfirmCancel,
   onKeepBooking,
-  policyDeadline = '14:00 · 17/10/2026',
-  refundPercent = '100%',
+  policyDeadline = '14:00 ngày nhận phòng',
+  refundPercent = 'theo thời điểm xác nhận',
   refundAmount = 1200000,
 }) {
   const [agreed, setAgreed] = useState(false)
@@ -53,13 +53,13 @@ export default function ConfirmCancelForm({
           <div className="policy-rule-item highlight-rule">
             <span className="rule-bullet">•</span>
             <div>
-              <strong>Áp dụng cho đơn này:</strong> Hủy trước <strong>{policyDeadline}</strong> được hoàn <strong>{refundPercent}</strong> tiền cọc ({money(refundAmount)}).
+              <strong>Áp dụng cho đơn này:</strong> Khoản hoàn dự kiến khi xác nhận trước <strong>{policyDeadline}</strong>: <strong>{refundPercent}</strong> tiền cọc ({money(refundAmount)}).
             </div>
           </div>
           <div className="policy-rule-item">
             <span className="rule-bullet">•</span>
             <div>
-              Hủy sau {policyDeadline}: Tiền cọc không được hoàn lại theo quy định của Knock Homestay.
+              Trên 72 giờ hoàn 100%; từ 24 đến 72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 ngày nhận hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, hoàn 0%.
             </div>
           </div>
           <div className="policy-rule-item">

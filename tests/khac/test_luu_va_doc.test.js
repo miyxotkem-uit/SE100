@@ -1,5 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+require('../support/supabase-memory.cjs')
 const { PhongRepository } = require('../../src/infra/phongRepository')
 const { DatPhongRepository } = require('../../src/infra/datPhongRepository')
 

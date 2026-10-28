@@ -113,7 +113,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
 
           <section className="checkout-card policy-card">
             <h2>Chính sách lưu trú</h2>
-            <p>Hủy trước 3 ngày: hoàn 100% · trước 1–2 ngày: 50% · trong 24 giờ: 0%.</p>
+            <p>Tính theo 14:00 ngày nhận: trên 72 giờ hoàn 100%; 24–72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc.</p>
             <p>Giữ phòng 15 phút, cọc 30% hoặc thanh toán đủ. Khách thêm: 200.000đ/người/đêm; trẻ em và thú cưng tính theo chính sách.</p>
             <button className="text-button" type="button" onClick={() => setShowPolicyDialog(true)}>Xem đầy đủ chính sách ↗</button>
           </section>
@@ -153,10 +153,10 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
         <section className="small-dialog policy-dialog" role="dialog" aria-modal="true" aria-labelledby="policy-title" onClick={(event) => event.stopPropagation()}>
           <button className="dialog-close" type="button" aria-label="Đóng" onClick={() => setShowPolicyDialog(false)}>×</button>
           <h2 id="policy-title">Chính sách lưu trú</h2>
-          <p>Hủy trước 3 ngày: hoàn cọc 100%; trước 1–2 ngày: 50%; trong 24 giờ: 0%. Tiền hoàn được xử lý trong tối đa 72 giờ.</p>
-          <p>Phòng giữ đến 18:00 ngày nhận. Đơn cọc bị hủy và không hoàn tiền sau giờ này; đơn đã thanh toán 100% vẫn được giữ.</p>
-          <p>Giữ phòng 15 phút. Thanh toán cọc 30% hoặc đủ 100% trong thời gian này, nếu không phòng được nhả tự động.</p>
-          <p>Nhận 14:00, trả 12:00. Nhận sớm trước 12:00 hoặc trả muộn sau 14:00: phụ thu 30–50%.</p>
+          <p>Tính theo 14:00 ngày nhận: trên 72 giờ hoàn 100%; 24–72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc. Tiền hoàn được xử lý trong tối đa 72 giờ.</p>
+          <p>Phòng giữ đến 18:00 ngày nhận. Đơn đã đặt cọc 30% chưa check-in chuyển no_show và nhả lịch sau giờ này; đơn trả đủ 100% giữ đến checkout.</p>
+          <p>Giữ phòng 15 phút. Thanh toán cọc 30% hoặc đủ 100% trong thời gian này, nếu chưa thanh toán hoặc gửi biên nhận thì nhả lịch. Tiếp nhận biên nhận trong hạn: đã đặt, chờ duyệt và không tính hạn 15 phút nữa.</p>
+          <p>Nhận 14:00, trả 12:00. Trả đủ 100% chọn một quyền lợi lúc thanh toán: nhận 13:00 hoặc trả 13:00; cọc 30% không có quyền lợi. Mốc hủy luôn là 14:00.</p>
           <p>Khách vượt mức tiêu chuẩn: 200.000đ/người/đêm, gồm giường phụ và đồ dùng. Tối đa theo từng hạng phòng.</p>
           <p>Trẻ dưới 6 tuổi: miễn phí cho 1 trẻ ngủ chung giường; từ 6 đến dưới 12 tuổi: 100.000đ/đêm; từ 12 tuổi: tính như người lớn, phụ thu 200.000đ/đêm kèm giường phụ.</p>
           <p>Thú cưng: 200.000đ/con, tối đa 2 con; gồm vệ sinh đặc biệt và nệm cho thú dưới 8kg.</p>

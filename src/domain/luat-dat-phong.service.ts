@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { THOI_GIAN_GIU_MS } from './chinh-sach-dat-phong';
 
 // Bên gọi ánh xạ trạng thái đơn sang loại kiểm tra này.
 // "khac" gom các đơn không còn chiếm phòng.
@@ -44,7 +45,7 @@ export interface BangGiaDatPhong {
   readonly conLai: number;
 }
 
-const MUOI_LAM_PHUT = 15 * 60 * 1000;
+const MUOI_LAM_PHUT = THOI_GIAN_GIU_MS;
 const PHU_THU_NGUOI_LON_MOI_DEM = 100_000;
 
 function laNgayISO(ngay: string): boolean {

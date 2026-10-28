@@ -1,3 +1,4 @@
+import { MO_TA_HOAN_COC } from '../../domain/chinh-sach-dat-phong.ts'
 import roomNook1 from '../assets/room-nook1.png'
 import roomNook2 from '../assets/room-nook2.png'
 
@@ -26,7 +27,7 @@ export const MOCK_CANCELLATIONS = {
     cancelStatus: 'Chờ xác nhận hủy',
     maskedEmail: 'm•••@gmail.com',
     initialStatus: 'confirm-cancel',
-    policyRule: 'Áp dụng ví dụ: hủy trước 14:00 · 17/10/2026, hoàn 100% cọc.',
+    policyRule: MO_TA_HOAN_COC,
     accountInfo: {
       bank: 'ACB · Ngân hàng Á Châu',
       maskedAccountNumber: '•••• 7890',
@@ -61,7 +62,7 @@ export const MOCK_CANCELLATIONS = {
     cancelStatus: 'Đã hủy · Không thể khôi phục',
     maskedEmail: 'm•••@gmail.com',
     initialStatus: 'account-received',
-    policyRule: 'Áp dụng ví dụ: hủy trước 14:00 · 17/10/2026, hoàn 100% cọc.',
+    policyRule: MO_TA_HOAN_COC,
     accountInfo: {
       bank: 'Vietcombank · Ngân hàng Ngoại thương',
       maskedAccountNumber: '•••• 4826',

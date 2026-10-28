@@ -162,6 +162,9 @@ CREATE TABLE IF NOT EXISTS bookings (
   status TEXT DEFAULT 'da_dat',
   created_at TIMESTAMPTZ DEFAULT NOW(),
   deposit_paid NUMERIC DEFAULT 0,
+  deposit_percent INT,
+  benefit TEXT,
+  completed_at TIMESTAMPTZ,
   cancelled_at TIMESTAMPTZ,
   cancellation_reason TEXT,
   refund_amount NUMERIC DEFAULT 0,
@@ -212,3 +215,78 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_status TEXT DEFAULT 'chua_y
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_received_at TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_completed_at TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_transaction_code TEXT;
+
+-- Chính sách 29/10/2026: không suy đoán tỷ lệ cho đơn lịch sử.
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS deposit_percent INT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS benefit TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
+ALTER TABLE bookings ALTER COLUMN status SET DEFAULT 'cho_thanh_toan';
+
+-- Kiểm tra và ghi cùng transaction; khóa các phòng theo thứ tự để chống trùng lịch.
+CREATE OR REPLACE FUNCTION bao_ve_vong_doi_dat_phong() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+DECLARE
+  ids TEXT[];
+  dang_chiem BOOLEAN;
+  gio_nhan TIMESTAMPTZ;
+  so_gio NUMERIC;
+  ti_le NUMERIC;
+BEGIN
+  ids := CASE WHEN cardinality(NEW.room_ids) > 0 THEN NEW.room_ids ELSE ARRAY[NEW.room_id] END;
+  gio_nhan := (NEW.check_in + TIME '14:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
+  IF NEW.deposit_percent IS NOT NULL AND NEW.deposit_percent NOT IN (30, 100) THEN
+    RAISE EXCEPTION 'Tỷ lệ thanh toán phải là 30 hoặc 100';
+  END IF;
+  IF NEW.benefit IS NOT NULL AND (NEW.benefit NOT IN ('nhan_som', 'tra_muon') OR NEW.deposit_percent IS DISTINCT FROM 100) THEN
+    RAISE EXCEPTION 'Quyền lợi chỉ dành cho khách trả đủ 100%%';
+  END IF;
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.status = 'cho_thanh_toan' AND NEW.status IN ('cho_duyet_coc', 'da_dat')
+      AND clock_timestamp() >= OLD.created_at + INTERVAL '15 minutes' THEN
+      RAISE EXCEPTION 'Đơn đã hết thời hạn thanh toán';
+    END IF;
+    IF OLD.status = 'da_nhan_phong' AND NEW.status = 'da_huy' THEN
+      RAISE EXCEPTION 'Đã nhận phòng, không được hủy';
+    END IF;
+    IF OLD.status = 'da_dat' AND NEW.status = 'da_huy' AND clock_timestamp() >= gio_nhan THEN
+      RAISE EXCEPTION 'Từ 14:00 ngày nhận không được hủy';
+    END IF;
+    IF OLD.status IN ('da_huy', 'no_show', 'da_tra_phong') AND NEW.status <> OLD.status THEN
+      RAISE EXCEPTION 'Đơn đã kết thúc, không được mở lại';
+    END IF;
+    IF NEW.status = 'no_show' AND OLD.status <> 'no_show' AND
+      (OLD.status NOT IN ('da_dat', 'cho_duyet_coc') OR NEW.deposit_percent IS DISTINCT FROM 30 OR
+       clock_timestamp() <= (NEW.check_in + TIME '18:00') AT TIME ZONE 'Asia/Ho_Chi_Minh') THEN
+      RAISE EXCEPTION 'Chỉ no-show sau 18:00 cho đơn đã đặt cọc 30%% chưa nhận phòng';
+    END IF;
+    IF OLD.status IN ('da_dat', 'cho_duyet_coc') AND NEW.status = 'da_huy'
+      AND NOT (OLD.status = 'cho_duyet_coc' AND NEW.cancellation_reason = 'Biên nhận không hợp lệ') THEN
+      IF clock_timestamp() >= gio_nhan THEN RAISE EXCEPTION 'Đã qua mốc hủy 14:00'; END IF;
+      so_gio := EXTRACT(EPOCH FROM (gio_nhan - clock_timestamp())) / 3600;
+      ti_le := CASE WHEN so_gio > 72 THEN 1 WHEN so_gio >= 24 THEN 0.5 ELSE 0.3 END;
+      NEW.refund_amount := ROUND(OLD.deposit_paid * ti_le);
+      NEW.refund_deduction := OLD.deposit_paid - NEW.refund_amount;
+    END IF;
+  END IF;
+  IF NEW.status = 'cho_duyet_coc' AND COALESCE(NEW.receipt_url, '') = '' THEN
+    RAISE EXCEPTION 'Chờ duyệt phải có biên nhận';
+  END IF;
+  IF NEW.status = 'no_show' THEN NEW.refund_amount := 0; END IF;
+  dang_chiem := NEW.status IN ('cho_duyet_coc', 'da_dat', 'da_nhan_phong')
+    OR (NEW.status = 'cho_thanh_toan' AND NEW.created_at + INTERVAL '15 minutes' > clock_timestamp());
+  IF dang_chiem THEN
+    PERFORM id FROM rooms WHERE id = ANY(ids) ORDER BY id FOR UPDATE;
+    IF EXISTS (SELECT 1 FROM bookings b WHERE b.id <> NEW.id
+      AND (b.status IN ('cho_duyet_coc', 'da_dat', 'da_nhan_phong')
+        OR (b.status = 'cho_thanh_toan' AND b.created_at + INTERVAL '15 minutes' > clock_timestamp()))
+      AND NEW.check_in < b.check_out AND b.check_in < NEW.check_out
+      AND ids && CASE WHEN cardinality(b.room_ids) > 0 THEN b.room_ids ELSE ARRAY[b.room_id] END) THEN
+      RAISE EXCEPTION 'Phòng đã được đặt hoặc đang giữ trong khoảng ngày này';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS kiem_tra_vong_doi_dat_phong ON bookings;
+CREATE TRIGGER kiem_tra_vong_doi_dat_phong BEFORE INSERT OR UPDATE ON bookings
+FOR EACH ROW EXECUTE FUNCTION bao_ve_vong_doi_dat_phong();

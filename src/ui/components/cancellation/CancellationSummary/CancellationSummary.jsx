@@ -1,3 +1,4 @@
+import { MO_TA_HOAN_COC } from '../../../../domain/chinh-sach-dat-phong.ts'
 import RefundCompleteInfo from '../RefundCompleteInfo/RefundCompleteInfo.jsx'
 import './CancellationSummary.css'
 
@@ -6,7 +7,7 @@ export default function CancellationSummary({
   depositPaid = 1200000,
   deduction = 0,
   refundAmount = 1200000,
-  policyRule = 'Áp dụng ví dụ: hủy trước 14:00 · 17/10/2026, hoàn 100% cọc.',
+  policyRule = MO_TA_HOAN_COC,
   refundDetails,
   onUpdateAccountClick,
 }) {

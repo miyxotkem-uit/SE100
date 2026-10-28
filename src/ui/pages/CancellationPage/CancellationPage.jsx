@@ -23,6 +23,7 @@ import ReceivedAccountInfo from '../../components/cancellation/ReceivedAccountIn
 import RefundTimeline from '../../components/cancellation/RefundTimeline'
 import { getCancellationData } from '../../mock/cancellations'
 import './CancellationPage.css'
+import { duocPhepHuy, tiLeHoanCoc, MO_TA_HOAN_COC } from '../../../domain/chinh-sach-dat-phong.ts'
 
 function readSavedAccountUpdate(bookingCode) {
   try {
@@ -62,6 +63,10 @@ const TITLES = {
     h1: 'Tiền cọc đã được hoàn.',
     sub: 'Khoản hoàn đã hoàn tất. Cảm ơn bạn đã dành một khoảng nghỉ cho Knock.',
   },
+  'cancelled-no-refund': {
+    h1: 'Đơn đã kết thúc.',
+    sub: 'Không có khoản hoàn cọc cần xử lý cho đơn này.',
+  },
 }
 
 export default function CancellationPage({
@@ -84,7 +89,10 @@ export default function CancellationPage({
   const [status, setStatus] = useState(startStatus)
   const [accountInfo, setAccountInfo] = useState(savedAccountUpdate || data.accountInfo)
   const [cancellationReason, setCancellationReason] = useState('')
+  const [cancelError, setCancelError] = useState('')
+  const [cancelling, setCancelling] = useState(false)
   const cancellationPending = status === 'confirm-cancel' || status === 'confirm-cancellation'
+  const cancellationAllowed = data.checkIn && duocPhepHuy(data.bookingStatus, data.checkIn, new Date())
 
   useEffect(() => {
     if (!bookingCode) return
@@ -99,19 +107,12 @@ export default function CancellationPage({
       .then((records) => {
         if (!Array.isArray(records) || records.length === 0) return
         const b = records[0]
-        const fallback = getCancellationData(bookingCode)
-        const depositPaid = Number(b.deposit_paid || b.total_price || fallback.depositPaid)
+        const depositPaid = Number(b.deposit_paid ?? 0)
 
-        let tiLe = 100
-        if (b.check_in) {
-          const checkInTarget = new Date(`${b.check_in}T14:00:00+07:00`).getTime()
-          const hoursLeft = (checkInTarget - Date.now()) / 3600000
-          if (hoursLeft >= 72) tiLe = 100
-          else if (hoursLeft >= 24) tiLe = 50
-          else tiLe = 0
-        }
-        const refundAmount = b.refund_amount ? Number(b.refund_amount) : Math.round(depositPaid * tiLe / 100)
-        const deduction = b.refund_deduction ? Number(b.refund_deduction) : (depositPaid - refundAmount)
+        const tiLe = b.status === 'cho_thanh_toan' ? 0 : tiLeHoanCoc(b.check_in, new Date())
+        const ended = ['da_huy', 'no_show'].includes(b.status)
+        const refundAmount = ended ? Number(b.refund_amount ?? 0) : Math.round(depositPaid * tiLe / 100)
+        const deduction = ended ? Number(b.refund_deduction ?? 0) : depositPaid - refundAmount
 
         const rawIds = Array.isArray(b.room_ids) && b.room_ids.length > 0 ? b.room_ids : [b.room_id].filter(Boolean)
         const formatRoomCode = (id) => (id.startsWith('nook') ? `NK-0${id.slice(4)}` : String(id).toUpperCase())
@@ -124,6 +125,10 @@ export default function CancellationPage({
         setData((prev) => ({
           ...prev,
           bookingCode: b.booking_code,
+          bookingStatus: b.status,
+          checkIn: b.check_in,
+          policyRule: MO_TA_HOAN_COC,
+          refundPercent: `${tiLe}%`,
           roomCode: roomCodes || prev.roomCode,
           roomName: displayRoomName || prev.roomName,
           guests: `${b.guests_count || 2} khách`,
@@ -147,6 +152,8 @@ export default function CancellationPage({
           setStatus('refunded')
         } else if (b.refund_bank && b.refund_account_number) {
           setStatus('account-received')
+        } else if (b.status === 'no_show' || (b.status === 'da_huy' && refundAmount <= 0)) {
+          setStatus('cancelled-no-refund')
         } else if (b.status === 'da_huy') {
           setStatus('update-account')
         }
@@ -193,26 +200,57 @@ export default function CancellationPage({
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function handleCancellationConfirm(reason) {
-    setCancellationReason(reason)
-    setStatus('update-account')
-
-    fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${data.bookingCode}`, {
-      method: 'PATCH',
-      headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        status: 'da_huy',
-        cancelled_at: new Date().toISOString(),
-        cancellation_reason: reason,
-        refund_amount: data.refundAmount,
-        refund_deduction: data.deduction,
-        refund_status: 'cho_cap_nhat_tai_khoan'
+  async function handleCancellationConfirm(reason) {
+    if (cancelling) return
+    setCancelling(true)
+    setCancelError('')
+    try {
+      const url = `https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${encodeURIComponent(data.bookingCode)}`
+      const read = await fetch(`${url}&select=*`, {
+        headers: {
+          apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+          Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
+        }
       })
-    }).catch((err) => console.warn('Lỗi cập nhật CSDL hủy phòng:', err))
+      if (!read.ok) throw new Error('Không đọc được đơn đặt phòng. Vui lòng thử lại.')
+      const [booking] = await read.json()
+      const now = new Date()
+      if (!booking || !duocPhepHuy(booking.status, booking.check_in, now)) {
+        throw new Error('Đơn không đủ điều kiện hủy. Chỉ được hủy trước 14:00 ngày nhận và khi chưa nhận phòng.')
+      }
+      const paid = Number(booking.deposit_paid ?? 0)
+      const rate = booking.status === 'cho_thanh_toan' ? 0 : tiLeHoanCoc(booking.check_in, now)
+      const refund = Math.round(paid * rate / 100)
+      const response = await fetch(`${url}&status=eq.${booking.status}`, {
+        method: 'PATCH',
+        headers: {
+          apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+          Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify({
+          status: 'da_huy',
+          cancelled_at: new Date().toISOString(),
+          cancellation_reason: reason,
+          refund_amount: refund,
+          refund_deduction: paid - refund,
+          refund_status: refund > 0 ? 'cho_cap_nhat_tai_khoan' : 'khong_hoan'
+        })
+      })
+      if (!response.ok) throw new Error('Không hủy được đơn. Vui lòng tải lại và kiểm tra trạng thái.')
+      const [saved] = await response.json()
+      if (!saved) throw new Error('Đơn vừa đổi trạng thái. Vui lòng tải lại.')
+      const finalRefund = Number(saved.refund_amount ?? refund)
+      setData(prev => ({ ...prev, bookingStatus: 'da_huy', refundAmount: finalRefund, deduction: Number(saved.refund_deduction ?? paid - finalRefund), cancelTime: now.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) }))
+      setCancellationReason(reason)
+      setStatus(finalRefund > 0 ? 'update-account' : 'cancelled-no-refund')
+    } catch (err) {
+      setCancelError(err.message)
+      return
+    } finally {
+      setCancelling(false)
+    }
 
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setTimeout(() => {
@@ -252,6 +290,9 @@ export default function CancellationPage({
         </header>
 
         <AlertBanner status={status} />
+        {cancelError && <p role="alert">{cancelError}</p>}
+        {cancelling && <p role="status">Đang xác nhận hủy…</p>}
+        {status === 'cancelled-no-refund' && <p>Đơn đã kết thúc. Không có khoản hoàn cọc cần cung cấp tài khoản.</p>}
 
         <div className="cancellation-grid-layout">
           {/* Cột trái: Thông tin ghi nhận, tóm tắt hoàn cọc, form hoặc timeline */}
@@ -292,10 +333,11 @@ export default function CancellationPage({
               onUpdateAccountClick={status === 'update-account' ? handleFocusForm : undefined}
             />
 
-            {cancellationPending && (
+            {cancellationPending && !cancellationAllowed && <p>Chỉ được hủy trước 14:00 ngày nhận và khi chưa nhận phòng. Vui lòng kiểm tra trạng thái đơn.</p>}
+            {cancellationPending && cancellationAllowed && (
               <ConfirmCancelForm
-                policyDeadline="14:00 · 17/10/2026"
-                refundPercent="100%"
+                policyDeadline={`14:00 ngày nhận ${data.checkIn || data.checkInDate}`}
+                refundPercent={data.refundPercent || 'Theo thời điểm xác nhận'}
                 refundAmount={data.refundAmount}
                 onConfirmCancel={handleCancellationConfirm}
                 onKeepBooking={onBackToHome}

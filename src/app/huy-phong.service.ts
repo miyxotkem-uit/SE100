@@ -50,15 +50,15 @@ export class HuyPhongUseCase {
       throw new Error(`Không tìm thấy đơn đặt phòng với mã ${bookingCode}`);
     }
 
-    if (thongTin.currentUIStatus === 'confirm-cancel' || thongTin.status === 'da_dat') {
+    if (['cho_thanh_toan', 'cho_duyet_coc', 'da_dat'].includes(thongTin.status)) {
       const depositPaid = Number(thongTin.depositPaid || 0);
       try {
-        const tiLe = this.luatService.tinhTiLeHoanCoc(thongTin.checkIn, thoiDiem);
+        const tiLe = thongTin.status === 'cho_thanh_toan' ? 0 : this.luatService.tinhTiLeHoanCoc(thongTin.checkIn, thoiDiem);
         const { tienHoan, tienKhauTru } = this.luatService.tinhTienHoan(depositPaid, tiLe);
         const eligible = this.luatService.kiemTraDuocPhepHuy(
           thongTin.status || 'da_dat',
           thoiDiem,
-          thongTin.checkOut,
+          thongTin.checkIn,
         );
 
         return {
@@ -139,7 +139,7 @@ export class HuyPhongUseCase {
     const ketQuaTiepNhan: TaiKhoanHoanDaNhan = this.luatService.tiepNhanTaiKhoanHoan(
       trangThaiTaiKhoanHienTai,
       taiKhoan,
-      Number(thongTin.refundAmount || 1),
+      Number(thongTin.refundAmount ?? 0),
     );
 
     // Cập nhật CSDL qua tầng infra
