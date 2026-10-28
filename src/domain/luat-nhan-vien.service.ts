@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import type { HieuLucDon } from './luat-dat-phong.service';
 
 export type TrangThaiLuuTru =
@@ -119,7 +118,6 @@ function tienPhuThu(giaMoiDem: number, tiLe?: TiLePhuThu): number {
   return ketQua;
 }
 
-@Injectable()
 export class LuatNhanVienService {
   kiemTraChuyenTrangThai(hienTai: TrangThaiLuuTru, mucTieu: TrangThaiLuuTru): boolean {
     switch (hienTai) {
