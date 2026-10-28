@@ -6,9 +6,11 @@
 
 **Ràng buộc cốt lõi:** Tuyệt đối không được phép xảy ra tình trạng bán trùng một phòng cho nhiều khách khác nhau trong cùng một đêm.
 
-**Luật giữ chỗ:** Hệ thống không được phép giữ chỗ quá 1 giờ nếu khách chưa thanh toán tiền cọc, quá thời hạn này phòng phải được tự động nhả ra.
+**Luật giữ chỗ:** Sau khi điền đủ thông tin, bấm đặt và tạo đơn thành công, giữ lịch 15 phút. Tiếp nhận biên nhận trong hạn thì chuyển `cho_duyet_coc`, tiếp tục giữ và không áp dụng hạn 15 phút. Biên nhận sai: hủy ngay, nhả lịch.
 
-**Luật hoàn cọc:** Không được phép hoàn lại tiền cọc cho khách nếu khách thực hiện thao tác hủy phòng dưới 7 ngày trước ngày nhận phòng.
+**Luật hoàn cọc:** Tính theo 14:00 ngày nhận (giờ Việt Nam): >72 giờ hoàn 100%; 24–72 giờ hoàn 50%; >0 và <24 giờ hoàn 30% số tiền đã trả. Từ 14:00 hoặc đã nhận phòng: không hủy, hoàn 0%.
+
+**No-show và quyền lợi:** Sau 18:00 chỉ đơn đã đặt cọc 30% chưa check-in chuyển `no_show` và nhả lịch. Trả đủ 100% giữ đến checkout, được chọn một quyền lợi nhận 13:00 hoặc trả 13:00 tại bước thanh toán. Chính sách đầy đủ: [docs/chinh-sach-dat-phong.md](docs/chinh-sach-dat-phong.md).
 
 ## URL
 

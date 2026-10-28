@@ -1,52 +1,42 @@
 sequenceDiagram
 %% Phụ trách: N02-A
 autonumber
-
 actor KhachHang as Khách hàng
 participant HuyPhongUseCase
 participant LuatHuyPhongService
 participant HuyPhongRepository
 participant Supabase
 
-Note over KhachHang, Supabase: GIAI ĐOẠN 1: TRA CỨU ĐƠN VÀ TÍNH TOÁN MỨC HOÀN CỌC (BR-01, FR-05)
-
-KhachHang->>HuyPhongUseCase: layThongTinHuy(bookingCode)
+KhachHang->>HuyPhongUseCase: layThongTinHuy(bookingCode, thoiDiem)
 HuyPhongUseCase->>HuyPhongRepository: docThongTinHuyPhong(bookingCode)
-HuyPhongRepository->>Supabase: SELECT * FROM bookings WHERE booking_code = bookingCode
-Supabase-->>HuyPhongRepository: Trả về thông tin đơn đặt phòng
-HuyPhongRepository-->>HuyPhongUseCase: Dữ liệu đơn đặt phòng
-
+HuyPhongRepository->>Supabase: SELECT bookings theo booking_code
+Supabase-->>HuyPhongRepository: Đơn
+HuyPhongRepository-->>HuyPhongUseCase: Trạng thái đơn, checkIn, checkOut, số tiền đã trả
 HuyPhongUseCase->>LuatHuyPhongService: kiemTraDuocPhepHuy(status, thoiDiem, checkIn)
-alt Đơn đã nhận phòng hoặc đã hoàn tất (Không được hủy)
+alt Từ 14h ngày nhận hoặc đã nhận phòng hoặc đơn đã kết thúc
     LuatHuyPhongService-->>HuyPhongUseCase: false
-    HuyPhongUseCase-->>KhachHang: Báo lỗi "Đơn đã nhận phòng hoặc không đủ điều kiện hủy"
-else Đơn đủ điều kiện hủy
+    HuyPhongUseCase-->>KhachHang: Không được hủy; hoàn 0%
+else Chờ thanh toán, chờ duyệt hoặc đã đặt và trước 14h ngày nhận
     LuatHuyPhongService-->>HuyPhongUseCase: true
     HuyPhongUseCase->>LuatHuyPhongService: tinhTiLeHoanCoc(checkIn, thoiDiem)
-    Note over LuatHuyPhongService: Áp dụng luật BR-01: ≥72h: 100%, 24h-72h: 50%, <24h: 0%
-    LuatHuyPhongService-->>HuyPhongUseCase: Tỷ lệ hoàn cọc (100% / 50% / 0%)
-    HuyPhongUseCase-->>KhachHang: Hiển thị tóm tắt hủy phòng và tiền hoàn ước tính
+    Note over LuatHuyPhongService: >72h hoàn 100%; 24–72h hoàn 50%; >0 và <24h hoàn 30%; mốc cố định 14h UTC+7
+    HuyPhongUseCase-->>KhachHang: Khoản hoàn dự kiến (chưa trả tiền thì không hoàn)
+    KhachHang->>HuyPhongUseCase: xacNhanHuyPhong(yeuCau)
+    HuyPhongUseCase->>HuyPhongRepository: docThongTinHuyPhong(bookingCode)
+    HuyPhongRepository-->>HuyPhongUseCase: Đơn hiện tại
+    HuyPhongUseCase->>LuatHuyPhongService: huyDon(yeuCauDomain)
+    Note over LuatHuyPhongService: Kiểm tra lại điều kiện và tính tiền tại lúc xác nhận
+    LuatHuyPhongService-->>HuyPhongUseCase: da_huy, tiền hoàn, tiền khấu trừ
+    HuyPhongUseCase->>HuyPhongRepository: xacNhanHuyPhong(bookingCode, options)
+    HuyPhongRepository->>Supabase: UPDATE có điều kiện trạng thái; kiểm tra mốc hủy tại CSDL
+    Supabase-->>HuyPhongRepository: da_huy, nhả lịch
+    HuyPhongUseCase-->>KhachHang: Hủy thành công
+    opt Có tiền hoàn
+        KhachHang->>HuyPhongUseCase: capNhatTaiKhoanHoan(yeuCauTaiKhoan)
+        HuyPhongUseCase->>LuatHuyPhongService: kiemTraTaiKhoanHoan(taiKhoan)
+        HuyPhongUseCase->>HuyPhongRepository: capNhatTaiKhoanHoanTien(bookingCode, taiKhoan)
+        HuyPhongRepository->>Supabase: UPDATE tài khoản và refund_status=da_tiep_nhan_tai_khoan
+        HuyPhongUseCase-->>KhachHang: Đã tiếp nhận, theo dõi tiến trình hoàn
+    end
 end
-
-Note over KhachHang, Supabase: GIAI ĐOẠN 2: XÁC NHẬN HỦY VÀ CUNG CẤP TÀI KHOẢN HOÀN TIỀN
-
-KhachHang->>HuyPhongUseCase: xacNhanHuy(bookingCode, reason)
-HuyPhongUseCase->>HuyPhongRepository: xacNhanHuyPhong(bookingCode, options)
-HuyPhongRepository->>Supabase: UPDATE bookings SET status = 'da_huy', cancellation_reason = reason
-Supabase-->>HuyPhongRepository: Cập nhật thành công
-HuyPhongRepository-->>HuyPhongUseCase: Trạng thái đơn đã hủy (da_huy)
-HuyPhongUseCase-->>KhachHang: Thông báo hủy thành công, chuyển sang form nhập số tài khoản
-
-KhachHang->>HuyPhongUseCase: capNhatTaiKhoanHoan(bookingCode, bank, accountNumber, accountHolder)
-HuyPhongUseCase->>LuatHuyPhongService: kiemTraTaiKhoanHoan(thongTinTK)
-alt Thông tin tài khoản ngân hàng không hợp lệ
-    LuatHuyPhongService-->>HuyPhongUseCase: Báo lỗi định dạng tài khoản
-    HuyPhongUseCase-->>KhachHang: Yêu cầu nhập đúng thông tin ngân hàng
-else Thông tin tài khoản hợp lệ
-    LuatHuyPhongService-->>HuyPhongUseCase: Hợp lệ
-    HuyPhongUseCase->>HuyPhongRepository: capNhatTaiKhoanHoanTien(bookingCode, thongTinTK)
-    HuyPhongRepository->>Supabase: UPDATE bookings SET bank_info = thongTinTK, refund_status = 'processing'
-    Supabase-->>HuyPhongRepository: Cập nhật hoàn tất
-    HuyPhongRepository-->>HuyPhongUseCase: Đã ghi nhận tài khoản hoàn tiền
-    HuyPhongUseCase-->>KhachHang: Hiển thị màn hình tiếp nhận và tiến trình hoàn tiền
-end
+Note over HuyPhongUseCase,Supabase: no_show là sự kiện riêng của hệ thống, không phải khách hủy đơn

@@ -38,6 +38,13 @@ Phụ trách: N02-A
 - 2e.1. Hệ thống từ chối và báo lỗi: "Số lượng khách thực tế vượt quá sức chứa tối đa cho phép của phòng (vi phạm BR-03). Vui lòng đổi phòng hoặc đặt thêm phòng mới."
 - 2e.2. Khóa xác nhận nhận phòng. Kết thúc use case, điều kiện sau **không** đạt.
 
+## Giờ nhận/trả và quyền lợi trả đủ
+
+- Chuẩn nhận 14:00, trả 12:00, giờ Việt Nam.
+- Trả đủ 100% chọn một quyền lợi tại bước thanh toán: nhận 13:00 hoặc trả 13:00; cọc 30% không có quyền lợi. Lễ tân đối chiếu trường benefit.
+- Mốc hủy và hoàn cọc luôn là 14:00, không đổi theo quyền lợi. Đã nhận phòng thực tế thì không được hủy dù chưa tới 14:00.
+- Sau 18:00 chỉ đơn cọc 30% chưa nhận phòng chuyển no_show. Trả đủ giữ đến checkout; nếu không đến, kết thúc thành da_tra_phong khi đến giờ checkout, không tạo actual_check_in giả.
+
 ## Ràng buộc liên quan
 
 - BR-03: Phụ thu phí khi vượt khách tiêu chuẩn hoặc nhận phòng sớm. Bảo vệ tại bước 2.

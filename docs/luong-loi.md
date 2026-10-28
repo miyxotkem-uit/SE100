@@ -15,8 +15,8 @@ Sơ đồ tuần tự: `diagrams/seq-dat-phong.mmd`
 ### Trải nghiệm từ đầu đến cuối của người dùng:
 1. **Tìm kiếm & lọc phòng:** Khách hàng nhập ngày nhận phòng (check-in), ngày trả phòng (check-out) và số lượng khách. Hệ thống lọc ra các phòng thỏa mãn sức chứa (BR-03) và không bị trùng lịch (BR-04).
 2. **Chọn phòng & Nhập thông tin:** Khách hàng tick chọn phòng mong muốn (mặc định không tick sẵn phòng nào để tránh chọn nhầm), nhập Họ tên, Số điện thoại (bắt đầu bằng số 0, đủ 10–11 số), Email.
-3. **Xác nhận & Đặt phòng:** Bấm xác nhận thanh toán/đặt phòng.
-4. **Hiển thị kết quả:** Màn hình xác nhận thành công hiển thị mã đặt phòng (ví dụ: `KNOCK-1729...`), phòng được khóa lịch. Tải lại trang dữ liệu đơn đặt phòng vẫn còn nguyên vẹn.
+3. **Xác nhận & Đặt phòng:** Điền đủ thông tin và bấm đặt; tạo đơn cho_thanh_toan thành công rồi giữ lịch 15 phút.
+4. **Thanh toán và kết quả:** Chọn cọc 30% hoặc trả đủ 100%. VNPAY thành công → da_dat; gửi biên nhận → cho_duyet_coc, không áp dụng hạn 15 phút nữa. Chủ duyệt → da_dat; biên nhận sai → da_huy, nhả lịch. Chi tiết giờ, hoàn cọc và no-show: docs/chinh-sach-dat-phong.md.
 
 ---
 
@@ -37,8 +37,8 @@ Sơ đồ tuần tự: `diagrams/seq-dat-phong.mmd`
 | Người / Nhánh | Phần việc | Mã nguồn phụ trách | Đầu ra thực tế |
 | :--- | :--- | :--- | :--- |
 | **Người 1**<br>`ph1-man-hinh` | Màn hình giao diện | `src/ui/pages/RoomResultsPage.jsx`<br>`src/ui/pages/BookingPage.jsx`<br>`src/ui/pages/PaymentPage.jsx` | Giao diện React hiển thị danh sách phòng, form nhập thông tin khách hàng, validation regex SĐT `0\d{9,10}` và trang thanh toán. |
-| **Người 2**<br>`ph2-luat` | Luật nghiệp vụ | `src/domain/dat-phong.service.ts`<br>`tests/luat/` | Các hàm kiểm tra thuần túy logic: `kiemTraNgay`, `kiemTraSucChua` (BR-03), `coTrungLich` (BR-04). Không phụ thuộc UI hay DB. |
-| **Người 3**<br>`ph3-luu-va-doc` | Lưu và đọc dữ liệu | `src/infra/phong.repository.ts`<br>`src/infra/dat-phong.repository.ts`<br>`src/infra/supabase.ts` | Hàm đọc 9 phòng từ Supabase `rooms`, hàm đọc và lưu đơn đặt phòng vào bảng `bookings`. |
+| **Người 2**<br>`ph2-luat` | Luật nghiệp vụ | `src/domain/luat-dat-phong.service.ts`<br>`tests/luat/` | Các hàm kiểm tra thuần túy logic: `kiemTraNgay`, `kiemTraSucChua` (BR-03), `coTrungLich` (BR-04). Không phụ thuộc UI hay DB. |
+| **Người 3**<br>`ph3-luu-va-doc` | Lưu và đọc dữ liệu | `src/infra/phongRepository.js`<br>`src/infra/datPhongRepository.js`<br>`src/infra/supabaseClient.js` | Hàm đọc 9 phòng từ Supabase `rooms`, hàm đọc và lưu đơn đặt phòng vào bảng `bookings`. |
 | **Người 4**<br>`ph4-ghep` | Ghép nối luồng lõi & Điều phối | `src/app/dat-phong.service.ts`<br>`tests/khac/dat-phong.use-case.test.js` | Tầng App (`DatPhongUseCase`) gọi `ph3` lấy dữ liệu, đưa qua `ph2` kiểm tra ràng buộc, rồi trả về `ph1` hiển thị. Đảm bảo toàn bộ luồng chạy thông suốt từ đầu đến cuối. |
 
 ---
@@ -51,4 +51,4 @@ Sơ đồ tuần tự: `diagrams/seq-dat-phong.mmd`
   - Không thể đặt phòng nếu số khách vượt quá sức chứa tối đa (`BR-03`).
   - Không thể đặt trùng khoảng ngày với một đơn đã tồn tại (`BR-04`).
   - Số điện thoại bắt buộc phải đúng định dạng số Việt Nam (`0\d{9,10}`).
-- [x] **Kiểm thử tự động:** Toàn bộ 13/13 ca kiểm thử (Domain rules + Use Case ghép nối) chạy pass `npm test`.
+- Kết quả kiểm thử chính sách hiện hành được ghi trong log-tac-tu/dong-bo-trang-thai.md; không dùng số lượng ca của phiên cũ để chứng minh luật mới.
