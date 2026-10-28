@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS rooms (
   photos TEXT[] DEFAULT '{}',
   area TEXT,
   bed TEXT,
+  is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -172,7 +173,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   refund_status TEXT DEFAULT 'chua_yeu_cau',
   refund_received_at TIMESTAMPTZ,
   refund_completed_at TIMESTAMPTZ,
-  refund_transaction_code TEXT
+  refund_transaction_code TEXT,
+  smart_lock_code TEXT
 );
 
 -- 4. BẢO MẬT ROW LEVEL SECURITY (RLS)
@@ -181,6 +183,9 @@ ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Cho phép đọc danh sách phòng" ON rooms;
 CREATE POLICY "Cho phép đọc danh sách phòng" ON rooms FOR SELECT USING (true);
+
+DROP POLICY IF EXISTS "Cho phép cập nhật phòng" ON rooms;
+CREATE POLICY "Cho phép cập nhật phòng" ON rooms FOR UPDATE USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Cho phép đọc đặt phòng" ON bookings;
 CREATE POLICY "Cho phép đọc đặt phòng" ON bookings FOR SELECT USING (true);
@@ -212,3 +217,5 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_status TEXT DEFAULT 'chua_y
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_received_at TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_completed_at TIMESTAMPTZ;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS refund_transaction_code TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS smart_lock_code TEXT;
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
