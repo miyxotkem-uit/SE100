@@ -1,20 +1,7 @@
 ﻿import { useEffect, useMemo, useState } from 'react'
 import './StaffPortal.css'
-
-const API = 'https://canlufoxuqllcbjquyjo.supabase.co/rest/v1'
-const SUPABASE_URL = 'https://canlufoxuqllcbjquyjo.supabase.co'
-const GUEST_ID_BUCKET = 'guest-identification'
-const KEY = 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
-const headers = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }
-
-function authenticatedHeaders(extra = {}) {
-  let accessToken = ''
-  try {
-    const session = JSON.parse(localStorage.getItem('knock_staff_session') || sessionStorage.getItem('knock_staff_session') || '{}')
-    accessToken = session.access_token || ''
-  } catch { /* Dùng public key fallback nếu không có phiên */ }
-  return { ...headers, ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}), ...extra }
-}
+import { readStaffData, signedIdentityUrl } from '../staff-client.js'
+import { approveTransfer, checkIn, checkOut, cancelBooking, checkoutQuote, cancellationQuote } from '../staff-operations.js'
 
 const STAFF_NAV = [
   ['overview', 'Tổng quan', '⌂'],
@@ -23,7 +10,7 @@ const STAFF_NAV = [
   ['payments', 'Duyệt thanh toán', '◉'],
 ]
 
-const today = () => new Date().toLocaleDateString('sv-SE')
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
 const money = (value) => `${new Intl.NumberFormat('vi-VN').format(Number(value) || 0)}đ`
 const dateText = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('vi-VN') : '—'
 const roomsIn = (booking) => [...new Set([...(booking.room_ids || []), booking.room_id].filter(Boolean).map(String))]
@@ -38,12 +25,6 @@ const statusName = (status) => ({
 }[status] || status || 'Chưa rõ')
 
 const activeOn = (booking, day) => !cancelled(booking) && booking.check_in <= day && booking.check_out > day
-async function readTable(table, query) {
-  const response = await fetch(`${API}/${table}?${query}`, { headers: authenticatedHeaders() })
-  if (!response.ok) throw new Error(`Không đọc được ${table}: ${response.status} ${await response.text()}`)
-  return response.json()
-}
-
 function exportToCsvFile(filename, headers, rows) {
   const bom = '\uFEFF'
   const csvContent = bom + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n')
@@ -98,12 +79,14 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
     setLoading(true)
     setError('')
     try {
-      const [roomRows, bookingRows] = await Promise.all([
-        readTable('rooms', 'select=*&order=id'),
-        readTable('bookings', 'select=*&order=created_at.desc'),
-      ])
-      setRooms(roomRows || [])
-      setBookings(bookingRows || [])
+      if (preview) {
+        setRooms([])
+        setBookings([])
+      } else {
+        const data = await readStaffData()
+        setRooms(data.rooms || [])
+        setBookings(data.bookings || [])
+      }
     } catch (err) {
       setError(err.message || 'Không thể kết nối Supabase.')
       setRooms([])
@@ -140,58 +123,26 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
 
   const roomName = (id) => rooms.find((room) => String(room.id) === String(id))?.name || id
 
-  async function patchBooking(booking, patch, message) {
-    if (preview) {
-      setBookings((all) => all.map((item) => item.id === booking.id ? { ...item, ...patch } : item))
-      setSelected((prev) => prev ? { ...prev, ...patch } : null)
-      setNotice(message)
-      return
-    }
+  async function runAction(booking, action, message) {
     setError('')
     setNotice('')
     try {
-      const response = await fetch(`${API}/bookings?id=eq.${encodeURIComponent(booking.id)}`, {
-        method: 'PATCH',
-        headers: authenticatedHeaders({ Prefer: 'return=representation' }),
-        body: JSON.stringify(patch),
-      })
-      if (!response.ok) throw new Error(await response.text())
-      const rows = await response.json()
-      const updated = rows[0] || { ...booking, ...patch }
+      if (preview) throw new Error('Chế độ xem thử không cập nhật dữ liệu.')
+      const updated = await action()
       setBookings((all) => all.map((item) => item.id === booking.id ? updated : item))
-      setSelected(updated)
+      setSelected((prev) => prev?.id === booking.id ? updated : prev)
       setNotice(message)
+      return true
     } catch (err) {
-      setError(`Không cập nhật được đơn: ${err.message}`)
+      setError(err.message || 'Không thể thực hiện thao tác với đơn.')
+      return false
     }
   }
 
-  async function uploadIdentityAndCheckIn(booking, file) {
-    if (preview) {
-      setBookings((all) => all.map((item) => item.id === booking.id ? { ...item, status: 'da_nhan_phong' } : item))
-      setSelected((prev) => prev ? { ...prev, status: 'da_nhan_phong' } : null)
-      setNotice('Đã xác nhận khách nhận phòng thành công (Chế độ xem trước).')
-      return
-    }
-    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      setError('Chọn ảnh CCCD định dạng JPG, PNG hoặc WEBP, dung lượng tối đa 10 MB.')
-      return
-    }
-    setError('')
-    setNotice('')
-    try {
-      const objectPath = `${encodeURIComponent(booking.id)}/identity-card`
-      const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${GUEST_ID_BUCKET}/${objectPath}`, {
-        method: 'POST',
-        headers: authenticatedHeaders({ 'Content-Type': file.type, 'x-upsert': 'true' }),
-        body: file,
-      })
-      if (!response.ok) throw new Error(`Không lưu được ảnh CCCD. Kiểm tra bucket ${GUEST_ID_BUCKET}: ${await response.text()}`)
-      await patchBooking(booking, { status: 'da_nhan_phong' }, 'Đã lưu ảnh CCCD và xác nhận khách check-in thành công.')
-    } catch (err) {
-      setError(err.message || 'Không thể lưu ảnh CCCD.')
-    }
-  }
+  const onApprove = (booking, paid) => runAction(booking, () => approveTransfer(booking.id, paid), 'Đã duyệt chuyển khoản.')
+  const onCheckIn = (booking, file, rate) => runAction(booking, () => checkIn(booking.id, file, rate), 'Đã lưu CCCD và xác nhận check-in.')
+  const onCheckOut = (booking, values) => runAction(booking, () => checkOut(booking.id, values), 'Đã quyết toán và xác nhận check-out.')
+  const onCancel = (booking, reason) => runAction(booking, () => cancelBooking(booking.id, reason), 'Đã hủy đơn và lưu mức hoàn cọc.')
 
   function navigate(key) {
     setTab(key)
@@ -204,7 +155,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
       {preview && (
         <div className="staff-preview-banner">
           <strong>ĐANG XEM THỬ</strong>
-          <span>Dữ liệu đọc từ Supabase · Thao tác chỉ lưu trong phiên xem thử</span>
+          <span>Chế độ xem giao diện; không tải dữ liệu thật.</span>
           <a href="#staff-login">Đến đăng nhập</a>
         </div>
       )}
@@ -422,8 +373,10 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
                         rooms={rooms}
                         section={tab}
                         close={() => setSelected(null)}
-                        update={patchBooking}
-                        onCheckIn={uploadIdentityAndCheckIn}
+                        onApprove={onApprove}
+                        onCheckIn={onCheckIn}
+                        onCheckOut={onCheckOut}
+                        onCancel={onCancel}
                       />
                     )}
                   </div>
@@ -451,8 +404,10 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
                         rooms={rooms}
                         section={tab}
                         close={() => setSelected(null)}
-                        update={patchBooking}
-                        onCheckIn={uploadIdentityAndCheckIn}
+                        onApprove={onApprove}
+                        onCheckIn={onCheckIn}
+                        onCheckOut={onCheckOut}
+                        onCancel={onCancel}
                       />
                     </div>
                   ) : (
@@ -471,8 +426,10 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
           rooms={rooms}
           section={tab}
           close={() => setSelected(null)}
-          update={patchBooking}
-          onCheckIn={uploadIdentityAndCheckIn}
+          onApprove={onApprove}
+          onCheckIn={onCheckIn}
+          onCheckOut={onCheckOut}
+          onCancel={onCancel}
         />
       )}
     </div>
@@ -567,12 +524,48 @@ function BookingTable({ rows, roomName, onSelect }) {
   )
 }
 
-function BookingDetail({ booking, rooms, section, close, update, onCheckIn, inline = false }) {
+function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, onCheckOut, onCancel, inline = false }) {
   const [identityFile, setIdentityFile] = useState(null)
   const [identityPreview, setIdentityPreview] = useState('')
   const [identityUrl, setIdentityUrl] = useState('')
-  const [uploadingIdentity, setUploadingIdentity] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [earlyRate, setEarlyRate] = useState('')
+  const [lateRate, setLateRate] = useState('')
+  const [extraFee, setExtraFee] = useState(() => String(booking.additional_fee || 0))
+  const [amountCollected, setAmountCollected] = useState('')
+  const [depositReceived, setDepositReceived] = useState(() => String(booking.deposit_paid || Math.round(Number(booking.total_price || 0) * 0.3)))
+  const [confirmedTransfer, setConfirmedTransfer] = useState(false)
+  const [cancelReason, setCancelReason] = useState('')
   const roomNames = roomsIn(booking).map((id) => rooms.find((room) => String(room.id) === id)?.name || id)
+
+  useEffect(() => {
+    setIdentityFile(null)
+    setEarlyRate('')
+    setLateRate('')
+    setExtraFee(String(booking.additional_fee || 0))
+    setAmountCollected('')
+    setDepositReceived(String(booking.deposit_paid || Math.round(Number(booking.total_price || 0) * 0.3)))
+    setConfirmedTransfer(false)
+    setCancelReason('')
+  }, [booking.id])
+
+  let checkout = null
+  let checkoutError = ''
+  if (booking.status === 'da_nhan_phong') {
+    try { checkout = checkoutQuote(booking, { lateRate, extraFee }) }
+    catch (err) { checkoutError = err.message }
+  }
+  let cancellation = null
+  let cancellationError = ''
+  if (['cho_thanh_toan', 'da_dat'].includes(booking.status)) {
+    try { cancellation = cancellationQuote(booking) }
+    catch (err) { cancellationError = err.message }
+  }
+
+  async function execute(action) {
+    setWorking(true)
+    try { await action() } finally { setWorking(false) }
+  }
 
   useEffect(() => {
     if (!identityFile) {
@@ -590,21 +583,11 @@ function BookingDetail({ booking, rooms, section, close, update, onCheckIn, inli
       setIdentityUrl('')
       return () => { stale = true }
     }
-    const objectPath = `${encodeURIComponent(booking.id)}/identity-card`
-    fetch(`${SUPABASE_URL}/storage/v1/object/sign/${GUEST_ID_BUCKET}/${objectPath}`, {
-      method: 'POST',
-      headers: authenticatedHeaders(),
-      body: JSON.stringify({ expiresIn: 300 }),
-    })
-      .then((res) => res.ok ? res.json() : null)
-      .then((data) => {
-        if (!stale && data?.signedURL) {
-          setIdentityUrl(data.signedURL.startsWith('http') ? data.signedURL : `${SUPABASE_URL}/storage/v1${data.signedURL}`)
-        }
-      })
+    signedIdentityUrl(booking.identity_path || `${booking.id}/identity-card`)
+      .then((url) => { if (!stale) setIdentityUrl(url || '') })
       .catch(() => {})
     return () => { stale = true }
-  }, [booking.id, booking.status])
+  }, [booking.id, booking.status, booking.identity_path])
 
   const panel = (
     <aside className={`staff-booking-detail ${inline ? 'inline' : ''}`}>
@@ -631,8 +614,11 @@ function BookingDetail({ booking, rooms, section, close, update, onCheckIn, inli
         <h3>Tiền phòng &amp; thanh toán</h3>
         <p>Tiền phòng / đêm <strong>{money(booking.room_price)}</strong></p>
         <p>Tổng đơn <strong>{money(booking.total_price)}</strong></p>
+        <p>Tiền cọc đã ghi nhận <strong>{money(booking.deposit_paid)}</strong></p>
         <p>Phương thức · {booking.payment_method || '—'}</p>
-        {booking.receipt_url && <a href={booking.receipt_url} target="_blank" rel="noreferrer">Xem biên nhận ↗</a>}
+        {booking.receipt_url && (/^https?:\/\//i.test(booking.receipt_url)
+          ? <a href={booking.receipt_url} target="_blank" rel="noreferrer">Xem biên nhận ↗</a>
+          : <p>Biên nhận ghi nhận: {booking.receipt_url} (đối chiếu giao dịch ngân hàng trước khi duyệt)</p>)}
       </section>
 
       <section className="staff-detail-section">
@@ -648,12 +634,19 @@ function BookingDetail({ booking, rooms, section, close, update, onCheckIn, inli
 
       <div className="staff-detail-actions">
         {booking.status === 'cho_thanh_toan' && (
-          <button
-            className="staff-button primary"
-            onClick={() => update(booking, { status: 'da_dat' }, `Đã duyệt thanh toán thành công cho đơn ${booking.booking_code || booking.id}.`)}
-          >
-            Duyệt thanh toán
-          </button>
+          <div className="staff-id-upload">
+            <label className="staff-form-field">
+              <span>Số tiền đã nhận qua chuyển khoản (30% hoặc 100% tổng đơn)</span>
+              <input type="number" min="0" step="1" value={depositReceived} onChange={(event) => setDepositReceived(event.target.value)} />
+            </label>
+            <label className="staff-form-field">
+              <span><input type="checkbox" checked={confirmedTransfer} onChange={(event) => setConfirmedTransfer(event.target.checked)} /> Đã đối chiếu giao dịch ngân hàng</span>
+            </label>
+            <button className="staff-button primary" disabled={working || !confirmedTransfer}
+              onClick={() => execute(() => onApprove?.(booking, depositReceived))}>
+              Duyệt thanh toán
+            </button>
+          </div>
         )}
 
         {booking.status === 'da_dat' && booking.check_in <= today() && (
@@ -663,40 +656,59 @@ function BookingDetail({ booking, rooms, section, close, update, onCheckIn, inli
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setIdentityFile(event.target.files?.[0] || null)} />
             </label>
             <small className="staff-privacy-note">Ảnh CCCD sẽ được tải lên bucket riêng tư của homestay.</small>
+            <label className="staff-form-field">
+              <span>Phụ thu nhận trước 12:00 (chọn khi nhận sớm)</span>
+              <select value={earlyRate} onChange={(event) => setEarlyRate(event.target.value)}>
+                <option value="">Không áp dụng</option><option value="30">30%</option><option value="50">50%</option>
+              </select>
+            </label>
             {identityPreview && <img src={identityPreview} alt="Xem trước ảnh CCCD" />}
             <button
               className="staff-button primary"
-              disabled={!identityFile || uploadingIdentity}
-              onClick={async () => {
-                setUploadingIdentity(true)
-                try {
-                  await onCheckIn?.(booking, identityFile)
-                } finally {
-                  setUploadingIdentity(false)
-                }
-              }}
+              disabled={!identityFile || working}
+              onClick={() => execute(() => onCheckIn?.(booking, identityFile, earlyRate))}
             >
-              {uploadingIdentity ? <span>Đang lưu ảnh...</span> : <span>Xác nhận check-in (Lưu CCCD)</span>}
+              {working ? <span>Đang lưu ảnh...</span> : <span>Xác nhận check-in (Lưu CCCD)</span>}
             </button>
           </div>
         )}
 
         {booking.status === 'da_nhan_phong' && (
-          <button
-            className="staff-button primary"
-            onClick={() => update(booking, { status: 'da_tra_phong' }, 'Đã xác nhận khách check-out.')}
-          >
-            Xác nhận check-out
-          </button>
+          <div className="staff-id-upload">
+            <label className="staff-form-field"><span>Phụ thu trả sau 14:00 (chọn khi trả trễ)</span>
+              <select value={lateRate} onChange={(event) => setLateRate(event.target.value)}>
+                <option value="">Không áp dụng</option><option value="30">30%</option><option value="50">50%</option>
+              </select>
+            </label>
+            <label className="staff-form-field"><span>Phụ thu phát sinh khác</span>
+              <input type="number" min="0" step="1" value={extraFee} onChange={(event) => setExtraFee(event.target.value)} />
+            </label>
+            {checkout ? <p>Còn cần thu: <strong>{money(checkout.dueNow)}</strong> (đã thu thêm: {money(checkout.previouslyPaid)})</p>
+              : <p>{checkoutError}</p>}
+            <label className="staff-form-field"><span>Số tiền vừa thu</span>
+              <input type="number" min="0" step="1" value={amountCollected} onChange={(event) => setAmountCollected(event.target.value)} />
+            </label>
+            <button className="staff-button primary" disabled={working || !checkout || Number(amountCollected) < checkout.dueNow}
+              onClick={() => execute(() => onCheckOut?.(booking, { lateRate, extraFee, amountCollected }))}>
+              Xác nhận check-out
+            </button>
+          </div>
         )}
 
-        {!cancelled(booking) && !['da_tra_phong'].includes(booking.status) && (
-          <button
-            className="staff-button danger"
-            onClick={() => update(booking, { status: 'da_huy' }, 'Đã chuyển đơn sang trạng thái hủy.')}
-          >
-            Hủy đơn
-          </button>
+        {['cho_thanh_toan', 'da_dat'].includes(booking.status) && (
+          <div className="staff-id-upload">
+            {cancellation ? <p>Hoàn cọc: <strong>{money(cancellation.tienHoan)}</strong> ({cancellation.tiLeHoan}%), khấu trừ: {money(cancellation.tienKhauTru)}. Việc hoàn tiền thực hiện riêng.</p>
+              : <p>{cancellationError}</p>}
+            <label className="staff-form-field"><span>Lý do hủy</span>
+              <input value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} />
+            </label>
+            <button className="staff-button danger" disabled={working || !cancellation}
+              onClick={() => {
+                if (window.confirm(`Hủy đơn và ghi nhận hoàn cọc ${money(cancellation.tienHoan)}?`)) {
+                  execute(() => onCancel?.(booking, cancelReason))
+                }
+              }}>Hủy đơn</button>
+          </div>
         )}
       </div>
     </aside>

@@ -1,33 +1,309 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import SiteHeader from './components/layout/SiteHeader.jsx'
+import SiteFooter from './components/layout/SiteFooter.jsx'
+import LandingHeader from './components/layout/LandingHeader.jsx'
+import LandingFooter from './components/layout/LandingFooter.jsx'
+import LandingPage from './pages/LandingPage.jsx'
+import SearchPage from './pages/SearchPage.jsx'
+import RoomResultsPage from './pages/RoomResultsPage.jsx'
+import BookingPage from './pages/BookingPage.jsx'
+import PaymentPage from './pages/PaymentPage.jsx'
+import PolicyPage from './pages/PolicyPage.jsx'
+import ContactPage from './pages/ContactPage.jsx'
+import CancellationPage from './pages/CancellationPage/CancellationPage.jsx'
 import StaffLoginPage from './pages/StaffLoginPage.jsx'
 import StaffPortal from './pages/StaffPortal.jsx'
+import { getGuestSurcharge } from './guest-pricing.js'
+import decorativeCode from './assets/decorative-code.svg'
+import './App.css'
+
+const steps = ['Tìm phòng', 'Thông tin', 'Thanh toán', 'Hoàn tất']
+
+function Progress({ step }) {
+  return (
+    <nav className="flow-progress" aria-label="Tiến trình đặt phòng">
+      {steps.map((label, index) => (
+        <span className={index + 1 === step ? 'flow-step active' : 'flow-step'} key={label}>
+          <span className="flow-step-number" aria-hidden="true">{index + 1}</span>
+          <span className="flow-step-label">{label}</span>
+          {index < steps.length - 1 && <span className="progress-arrow">→</span>}
+        </span>
+      ))}
+    </nav>
+  )
+}
+
+function BookingSummary({ rooms, search, guest }) {
+  const nights = Math.max(search?.nights ?? 1, 1)
+  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
+  const adults = Number(guest?.adultsCount ?? search?.adults) || 1
+  const children = Number(guest?.childrenCount ?? search?.children) || 0
+  const surcharge = getGuestSurcharge(rooms, adults, [])
+  const surchargeTotal = surcharge.total * nights
+  const total = roomTotal + surchargeTotal
+  const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
+  return (
+    <aside className="summary-card" aria-label="Tóm tắt khoảng nghỉ">
+      <h2>Khoảng nghỉ của bạn</h2>
+      <div className="summary-photos">
+        {rooms.slice(0, 2).map((room) => <img src={room.image} alt={room.name} key={room.id} />)}
+      </div>
+      <div className="summary-details">
+        {rooms.map((room) => <p key={room.id}>{room.name} · từ {money(room.price_min ?? room.price)} / đêm</p>)}
+        <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p>
+        <p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
+        <p>{nights} đêm · {adults} người lớn · {children} trẻ em</p>
+      </div>
+      <div className="summary-costs">
+        <p>Tiền phòng: {money(roomTotal)}</p>
+        <p>Phụ thu theo số khách: {money(surchargeTotal)}</p>
+        <p>Người lớn vượt chuẩn: {money(surcharge.adultFee * nights)}</p>
+        <strong>Tổng cộng: {money(total)}</strong>
+      </div>
+      <p className="summary-footnote">{adults} người lớn · {children} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
+    </aside>
+  )
+}
+
+function parseCancellationRoute() {
+  const hash = window.location.hash || ''
+  const search = window.location.search || ''
+
+  const match = hash.match(/#\/(?:dat-phong|booking)\/([^/?#]+)\/(?:huy|cancel)/i)
+  if (match) {
+    const code = match[1]
+    const params = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '')
+    return {
+      isCancellation: true,
+      bookingCode: code,
+      status: params.get('status') || undefined,
+    }
+  }
+
+  if (hash.startsWith('#cancellation') || search.includes('cancellation')) {
+    const queryStr = hash.includes('?') ? hash.split('?')[1] : (search.startsWith('?') ? search.slice(1) : '')
+    const params = new URLSearchParams(queryStr)
+    return {
+      isCancellation: true,
+      bookingCode: params.get('booking') || params.get('code') || 'KN-261024-084',
+      status: params.get('status') || undefined,
+    }
+  }
+
+  return { isCancellation: false, bookingCode: 'KN-261024-084', status: undefined }
+}
+
+function storedStaffUser() {
+  try {
+    const raw = localStorage.getItem('knock_staff_session') || sessionStorage.getItem('knock_staff_session')
+    const user = raw ? JSON.parse(raw).user : null
+    return ['staff', 'manager'].includes(user?.app_metadata?.role) ? user : null
+  } catch { return null }
+}
 
 export default function App() {
-  const hash = typeof window !== 'undefined' ? window.location.hash : ''
-  const isPreview = hash === '#staff-preview'
-  const [user, setUser] = useState(() => {
-    if (isPreview) return { email: 'letan-demo@knockhomestay.vn' }
-    try {
-      const raw = localStorage.getItem('knock_staff_session') || sessionStorage.getItem('knock_staff_session')
-      return raw ? JSON.parse(raw).user : null
-    } catch { return null }
+  const [staffRoute, setStaffRoute] = useState(() => window.location.hash)
+  const [staffUser, setStaffUser] = useState(storedStaffUser)
+  const [screen, setScreen] = useState('home')
+  const currentScreen = useRef('home')
+  const redirectTimer = useRef(null)
+  const [search, setSearch] = useState(null)
+  const [selectedRooms, setSelectedRooms] = useState([])
+  const [guest, setGuest] = useState({ name: '', phone: '', email: '', note: '' })
+  const [bookingCode, setBookingCode] = useState('DEMO-KNOCK-2410')
+  const [paymentMethod, setPaymentMethod] = useState('vnpay')
+  const [depositPercent, setDepositPercent] = useState(30)
+  const [receipt, setReceipt] = useState(null)
+  const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
+  const [cancellationInfo, setCancellationInfo] = useState(() => {
+    const route = parseCancellationRoute()
+    return { bookingCode: route.bookingCode, status: route.status }
   })
+  const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
 
   useEffect(() => {
-    function handleHashChange() {
-      if (window.location.hash === '#staff-preview') {
-        setUser({ email: 'letan-demo@knockhomestay.vn' })
-      }
+    const syncHash = () => setStaffRoute(window.location.hash)
+    const expireSession = () => {
+      setStaffUser(null)
+      window.location.hash = '#staff-login'
     }
-    window.addEventListener('hashchange', handleHashChange)
-    return () => window.removeEventListener('hashchange', handleHashChange)
+    window.addEventListener('hashchange', syncHash)
+    window.addEventListener('popstate', syncHash)
+    window.addEventListener('staff-auth-expired', expireSession)
+    return () => {
+      window.removeEventListener('hashchange', syncHash)
+      window.removeEventListener('popstate', syncHash)
+      window.removeEventListener('staff-auth-expired', expireSession)
+    }
   }, [])
 
-  if (!user && !isPreview) {
+  useEffect(() => {
+    const route = parseCancellationRoute()
+    const initialScreen = route.isCancellation ? 'cancellation' : 'home'
+    if (route.isCancellation) {
+      setCancellationInfo({ bookingCode: route.bookingCode, status: route.status })
+    }
+    currentScreen.current = initialScreen
+    setScreen(initialScreen)
+    window.history.replaceState({ ...window.history.state, knockScreen: initialScreen, knockPath: [initialScreen] }, '', window.location.href)
+
+    function restoreScreen(event) {
+      const nextScreen = event.state?.knockScreen ?? 'home'
+      currentScreen.current = nextScreen
+      setScreen(nextScreen)
+    }
+
+    function handleHashChange() {
+      const nextRoute = parseCancellationRoute()
+      if (nextRoute.isCancellation) {
+        setCancellationInfo({ bookingCode: nextRoute.bookingCode, status: nextRoute.status })
+        navigate('cancellation')
+      }
+    }
+
+    window.addEventListener('popstate', restoreScreen)
+    window.addEventListener('hashchange', handleHashChange)
+    return () => {
+      window.removeEventListener('popstate', restoreScreen)
+      window.removeEventListener('hashchange', handleHashChange)
+    }
+  }, [])
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [screen])
+
+  useEffect(() => {
+    if (screen !== 'redirect' && redirectTimer.current !== null) {
+      window.clearTimeout(redirectTimer.current)
+      redirectTimer.current = null
+    }
+  }, [screen])
+
+  function navigate(nextScreen, { replace = false } = {}) {
+    if (nextScreen === currentScreen.current) return
+
+    const currentPath = window.history.state?.knockPath ?? [currentScreen.current]
+    const nextPath = replace ? [...currentPath.slice(0, -1), nextScreen] : [...currentPath, nextScreen]
+    const method = replace ? 'replaceState' : 'pushState'
+    window.history[method]({ ...window.history.state, knockScreen: nextScreen, knockPath: nextPath }, '', window.location.href)
+    currentScreen.current = nextScreen
+    setScreen(nextScreen)
+  }
+
+  function backTo(targetScreen) {
+    const currentPath = window.history.state?.knockPath ?? [currentScreen.current]
+    const targetIndex = currentPath.lastIndexOf(targetScreen, currentPath.length - 2)
+    if (targetIndex >= 0) {
+      window.history.go(targetIndex - currentPath.length + 1)
+      return
+    }
+    navigate(targetScreen, { replace: true })
+  }
+
+  function openPolicy() {
+    navigate('policy')
+  }
+
+  function startBooking(rooms) {
+    setSelectedRooms(rooms)
+    navigate('booking')
+  }
+
+  function confirmBooking(details) {
+    setGuest(details)
+    setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
+    const code = `KNOCK-${Date.now().toString().slice(-4)}`
+    setBookingCode(code)
+    navigate('payment')
+  }
+
+  async function saveBookingToDatabase(status = 'da_dat') {
+    try {
+      const nights = Math.max(search?.nights ?? 1, 1)
+      const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
+      const primaryRoom = selectedRooms[0]
+
+      const totalPrice = total + (Number(guest?.surchargePerNight) || 0) * nights
+      const depositPaid = depositPercent === 100 ? totalPrice : Math.round(totalPrice * depositPercent / 100)
+
+      const record = {
+        booking_code: bookingCode || `KNOCK-${Date.now().toString().slice(-4)}`,
+        room_id: primaryRoom?.id || null,
+        room_ids: selectedRooms.map((r) => r.id),
+        guest_name: guest?.name || 'Khách',
+        guest_phone: guest?.phone || '',
+        guest_email: guest?.email || '',
+        guest_note: guest?.note || '',
+        check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
+        check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+        guests_count: (Number(search?.adults) || 1) + (Number(search?.children) || 0),
+        room_price: Number(primaryRoom?.price) || 0,
+        nights,
+        total_price: totalPrice,
+        // Biên nhận chuyển khoản còn chờ nhân viên đối chiếu nên chưa tính là đã trả.
+        deposit_paid: status === 'cho_thanh_toan' ? 0 : depositPaid,
+        payment_method: paymentMethod || 'vnpay',
+        receipt_url: receipt?.name || null,
+        status
+      }
+
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+      const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+      if (!supabaseUrl || !publishableKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
+      await fetch(`${supabaseUrl}/rest/v1/bookings`, {
+        method: 'POST',
+        headers: {
+          apikey: publishableKey,
+          Authorization: `Bearer ${publishableKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify(record)
+      })
+    } catch (err) {
+      console.error('Lỗi khi lưu đơn vào CSDL Supabase:', err)
+    }
+  }
+
+  function finishPayment() {
+    saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_thanh_toan' : 'da_dat')
+    if (paymentMethod === 'bank') {
+      navigate('pending')
+      return
+    }
+    navigate('redirect')
+    redirectTimer.current = window.setTimeout(() => {
+      redirectTimer.current = null
+      navigate('success', { replace: true })
+    }, 1400)
+  }
+
+  if (['#staff-login', '#staff-portal', '#staff-preview'].includes(staffRoute)) {
+    if (staffRoute === '#staff-preview') {
+      return <StaffPortal preview user={{ email: 'Xem thử' }} onLogout={() => { window.location.hash = '#staff-login' }} />
+    }
+    if (staffRoute === '#staff-login' || !staffUser) {
+      return <StaffLoginPage
+        onAuthenticated={({ user }) => { setStaffUser(user); window.location.hash = '#staff-portal' }}
+        onPreviewStaff={() => { window.location.hash = '#staff-preview' }}
+      />
+    }
+    return <StaffPortal user={staffUser} onLogout={() => {
+      localStorage.removeItem('knock_staff_session')
+      sessionStorage.removeItem('knock_staff_session')
+      setStaffUser(null)
+      window.location.hash = '#staff-login'
+    }} />
+  }
+
+  if (screen === 'cancellation') {
     return (
-      <StaffLoginPage
-        onAuthenticated={(auth) => setUser(auth.user)}
-        onPreviewStaff={() => setUser({ email: 'letan-demo@knockhomestay.vn' })}
+      <CancellationPage
+        bookingCode={cancellationInfo.bookingCode}
+        initialStatus={cancellationInfo.status}
+        onBackToHome={() => navigate('home')}
+        onContactClick={() => navigate('contact')}
       />
     )
   }

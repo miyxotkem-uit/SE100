@@ -3,17 +3,9 @@ import heroVisible from '../assets/landing-hero-visible.png'
 import heroHidden from '../assets/landing-hero-hidden.png'
 import roomPhotograph from '../assets/landing-room-photograph.png'
 import './StaffLoginPage.css'
+import { SUPABASE_URL, SUPABASE_KEY, staffRole } from '../staff-client.js'
 
-const SUPABASE_URL = 'https://canlufoxuqllcbjquyjo.supabase.co'
-const SUPABASE_KEY = 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
 const photos = [heroVisible, heroHidden, roomPhotograph]
-
-function getRole(user) {
-  const role = String(user?.app_metadata?.role || '').toLowerCase()
-  if (['staff', 'employee', 'nhan_vien', 'nhân viên', 'receptionist', 'le_tan'].includes(role)) return 'staff'
-  if (['manager', 'owner', 'quan_ly', 'quản lý'].includes(role)) return 'staff' // Cho phép cả quản lý xem phân hệ nhân viên nếu cần
-  return 'staff'
-}
 
 export default function StaffLoginPage({ onAuthenticated, onPreviewStaff }) {
   const [email, setEmail] = useState('')
@@ -74,7 +66,8 @@ export default function StaffLoginPage({ onAuthenticated, onPreviewStaff }) {
         if (response.status === 429) throw new Error('Bạn thử đăng nhập quá nhiều lần. Vui lòng đợi một chút rồi thử lại.')
         throw new Error(result.msg || result.message || result.error_description || 'Không kết nối được dịch vụ đăng nhập.')
       }
-      const role = getRole(result.user)
+      const role = staffRole(result.user)
+      if (!role) throw new Error('Tài khoản chưa có App Metadata role staff hoặc manager.')
       const session = { access_token: result.access_token, refresh_token: result.refresh_token, expires_at: Date.now() + (Number(result.expires_in) || 3600) * 1000, user: result.user, role }
       localStorage.removeItem('knock_staff_session'); sessionStorage.removeItem('knock_staff_session')
       ;(remember ? localStorage : sessionStorage).setItem('knock_staff_session', JSON.stringify(session))

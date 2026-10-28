@@ -333,6 +333,8 @@
 .staff-id-upload .staff-form-field { font-size: 12px; }
 .staff-privacy-note { color: #69756d; font-size: 11px; }
 .staff-id-upload input[type="file"] { min-height: auto; padding: 9px; background: #fff; font-size: 12px !important; }
+.staff-id-upload select { min-height: 40px; padding: 9px 11px; border: 1px solid #e0ded5; border-radius: 4px; background: #fff; color: #353a32; font: inherit; }
+.staff-id-upload input[type="checkbox"] { width: auto; min-height: auto; margin-right: 5px; vertical-align: middle; }
 .staff-id-upload img { width: min(100%, 260px); max-height: 190px; border: 1px solid #e0ded5; object-fit: contain; background: #fff; }
 .staff-id-saved-link { color: #354c3e; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .staff-type-card p { margin: 0; color: #526057; font-size: 13px; }
@@ -400,6 +402,7 @@
 .staff-app .staff-search, .staff-app .staff-toolbar select { min-height: 44px; font-size: 13px !important; }
 .staff-app .staff-form-field { font-size: 12px; }
 .staff-app .staff-form-field input, .staff-app .staff-form-field textarea { font-size: 13px !important; }
+.staff-app .staff-id-upload .staff-form-field input[type="checkbox"] { width: auto; min-height: auto; padding: 0; vertical-align: middle; }
 
 @media (max-width: 720px) {
   .staff-booking-tabs { gap: 14px; overflow-x: auto; }
