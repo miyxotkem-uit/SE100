@@ -1,0 +1,30 @@
+flowchart LR
+    %% Phụ trách: N02-C
+
+    KH([Khách hàng])
+    QL([Chủ / Quản lý])
+    LT([Nhân viên lễ tân])
+    HTTT([Cổng thanh toán / Ngân hàng])
+
+    subgraph HT_Homestay[Hệ thống Quản lý Homestay]
+        UC1(Tìm kiếm và lọc phòng trống)
+        UC2(Đặt phòng và thanh toán cọc)
+        UC3(Hủy phòng và nhận hoàn cọc)
+        UC4(Đánh giá trải nghiệm lưu trú)
+        UC5(Quản lý danh mục phòng và giá)
+        UC6(Xác nhận check-in và check-out)
+        UC7(Khóa phòng bảo trì thủ công)
+    end
+
+    KH --> UC1
+    KH --> UC2
+    KH --> UC3
+    KH --> UC4
+
+    QL --> UC5
+    QL --> UC7
+
+    LT --> UC6
+
+    UC2 -. include .-> HTTT
+    UC3 -. include .-> HTTT
