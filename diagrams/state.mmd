@@ -1,0 +1,54 @@
+stateDiagram-v2
+%% Phụ trách: N02-C
+%% Đối tượng trung tâm: một đơn đặt phòng (bookings).
+    state "Chờ thanh toán (cho_thanh_toan)" as ChoThanhToan
+    state "Đã đặt, chờ duyệt cọc (cho_duyet_coc)" as ChoDuyetCoc
+    state "Đã xác nhận (da_dat)" as DaXacNhan
+    state "Đã nhận phòng (da_nhan_phong)" as DangO
+    state "Hoàn thành (da_tra_phong)" as HoanThanh
+    state "Đã hủy (da_huy)" as DaHuy
+    state "Vắng mặt (no_show)" as VangMat
+
+    [*] --> ChoThanhToan: Điền đủ thông tin, bấm đặt và tạo đơn thành công / Giữ lịch 15 phút (FR-02)
+    ChoThanhToan --> DaHuy: Đủ 15 phút chưa thanh toán hoặc gửi biên nhận / Nhả lịch (BR-02, FR-15)
+    ChoThanhToan --> DaHuy: Khách hủy trước 14h ngày nhận / Nhả lịch, không phát sinh hoàn
+    ChoThanhToan --> DaXacNhan: VNPAY xác nhận thành công trong hạn giữ (FR-03)
+    ChoThanhToan --> ChoDuyetCoc: Tiếp nhận biên nhận chuyển khoản trong hạn giữ (FR-03)
+    note right of ChoDuyetCoc
+        Tiếp tục chiếm lịch; không áp dụng hạn 15 phút.
+        Đã đặt thành công nhưng chưa được chủ duyệt.
+    end note
+    ChoDuyetCoc --> DaXacNhan: Chủ nhà duyệt cọc hợp lệ (FR-08)
+    ChoDuyetCoc --> DaHuy: Biên nhận sai / Hủy ngay, ghi lý do, nhả lịch
+    ChoDuyetCoc --> DaHuy: Khách hủy trước 14h ngày nhận / Nhả lịch, tính hoàn BR-01
+    ChoDuyetCoc --> VangMat: Sau 18h ngày nhận, cọc 30% chưa check-in / Nhả lịch, không hoàn cọc
+    ChoDuyetCoc --> HoanThanh: Trả đủ 100%, không check-in và đến checkout / Kết thúc giữ lịch
+    DaXacNhan --> DaHuy: Khách hủy trước 14h ngày nhận / Nhả lịch, tính hoàn BR-01 (FR-05)
+    DaXacNhan --> DangO: Lễ tân xác nhận check-in, lưu CCCD hoặc hộ chiếu (FR-12)
+    DaXacNhan --> VangMat: Sau 18h ngày nhận, chưa check-in và cọc 30% / Nhả lịch, không hoàn cọc
+    DaXacNhan --> HoanThanh: Trả đủ 100%, không check-in và đến giờ checkout / Kết thúc giữ lịch
+    DangO --> HoanThanh: Lễ tân xác nhận checkout (FR-12)
+
+    note left of DaXacNhan
+        BR-01 tính theo 14h ngày nhận, giờ Việt Nam.
+        Trên 72h hoàn 100%; từ 24h đến 72h hoàn 50%.
+        Dưới 24h và trước 14h hoàn 30% số tiền đã trả.
+        Từ 14h hoặc đã check-in: không hủy, hoàn 0%.
+        Trả đủ 100% không bị no-show, giữ đến checkout.
+    end note
+    note right of DangO
+        Chuẩn: nhận 14h, trả 12h.
+        Trả đủ 100% chọn một quyền lợi lúc thanh toán:
+        nhận 13h HOẶC trả 13h; cọc 30% không có quyền lợi.
+        Quyền lợi không đổi mốc chính sách 14h.
+    end note
+    note right of HoanThanh
+        FR-06: cho phép đánh giá sau khi hoàn thành.
+    end note
+    note right of DaHuy
+        Theo dõi hoàn tiền riêng qua refund_status.
+        Kết thúc đơn không đồng nghĩa đã chuyển tiền hoàn.
+    end note
+    HoanThanh --> [*]
+    DaHuy --> [*]
+    VangMat --> [*]
