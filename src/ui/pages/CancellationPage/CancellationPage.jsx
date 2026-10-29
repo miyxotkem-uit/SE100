@@ -22,24 +22,8 @@ import RefundAccountForm from '../../components/cancellation/RefundAccountForm'
 import ReceivedAccountInfo from '../../components/cancellation/ReceivedAccountInfo'
 import RefundTimeline from '../../components/cancellation/RefundTimeline'
 import { getCancellationData } from '../../mock/cancellations'
+import { readLegacyRefundMeta, submitRefundAccount } from '../../refund-account'
 import './CancellationPage.css'
-
-function readSavedAccountUpdate(bookingCode) {
-  try {
-    const saved = window.localStorage.getItem(`knock-refund-account:${bookingCode}`)
-    return saved ? JSON.parse(saved) : null
-  } catch {
-    return null
-  }
-}
-
-function saveAccountUpdate(bookingCode, accountInfo) {
-  try {
-    window.localStorage.setItem(`knock-refund-account:${bookingCode}`, JSON.stringify(accountInfo))
-  } catch {
-    // Keep the current page flow usable when browser storage is unavailable.
-  }
-}
 
 const TITLES = {
   'confirm-cancel': {
@@ -71,19 +55,18 @@ export default function CancellationPage({
   onContactClick,
 }) {
   const [data, setData] = useState(() => getCancellationData(bookingCode))
-  const savedAccountUpdate = readSavedAccountUpdate(data.bookingCode)
   const isConfirm = initialStatus === 'confirm-cancellation' || initialStatus === 'confirm-cancel'
   const startStatus = initialStatus === 'refunded'
     ? 'refunded'
-    : savedAccountUpdate
-      ? 'account-received'
-      : initialStatus
-        ? (isConfirm ? 'confirm-cancel' : initialStatus)
-        : (data.initialStatus || 'confirm-cancel')
+    : initialStatus
+      ? (isConfirm ? 'confirm-cancel' : initialStatus)
+      : (data.initialStatus || 'confirm-cancel')
 
   const [status, setStatus] = useState(startStatus)
-  const [accountInfo, setAccountInfo] = useState(savedAccountUpdate || data.accountInfo)
+  const [accountInfo, setAccountInfo] = useState(data.accountInfo)
   const [cancellationReason, setCancellationReason] = useState('')
+  const [bookingLoaded, setBookingLoaded] = useState(false)
+  const [bookingError, setBookingError] = useState('')
   const cancellationPending = status === 'confirm-cancel' || status === 'confirm-cancellation'
 
   useEffect(() => {
@@ -95,10 +78,16 @@ export default function CancellationPage({
         Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
       }
     })
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error('Không đọc được đơn từ hệ thống.')
+        return res.json()
+      })
       .then((records) => {
-        if (!Array.isArray(records) || records.length === 0) return
+        if (!Array.isArray(records) || records.length !== 1) throw new Error('Không tìm thấy đúng một đơn đặt phòng.')
         const b = records[0]
+        const legacy = readLegacyRefundMeta(b.guest_note)
+        const receivedAccount = b.refund_bank || b.refund_account_number || b.refund_account_holder || b.refund_received_at
+          || legacy.bank || legacy.accountNumber || legacy.accountHolder || legacy.receivedAt
         const fallback = getCancellationData(bookingCode)
         const depositPaid = Number(b.deposit_paid || b.total_price || fallback.depositPaid)
 
@@ -110,7 +99,7 @@ export default function CancellationPage({
           else if (hoursLeft >= 24) tiLe = 50
           else tiLe = 0
         }
-        const refundAmount = b.refund_amount ? Number(b.refund_amount) : Math.round(depositPaid * tiLe / 100)
+        const refundAmount = b.refund_amount != null ? Number(b.refund_amount) : Math.round(depositPaid * tiLe / 100)
         const deduction = b.refund_deduction ? Number(b.refund_deduction) : (depositPaid - refundAmount)
 
         const rawIds = Array.isArray(b.room_ids) && b.room_ids.length > 0 ? b.room_ids : [b.room_id].filter(Boolean)
@@ -134,75 +123,67 @@ export default function CancellationPage({
           depositPaid,
           deduction,
           refundAmount,
-          accountInfo: b.refund_bank ? {
-            bank: b.refund_bank,
-            maskedAccountNumber: `•••• ${String(b.refund_account_number || '').slice(-4)}`,
-            accountHolder: b.refund_account_holder,
-            receivedAt: b.refund_received_at || 'Đã tiếp nhận',
+          accountInfo: receivedAccount ? {
+            bank: b.refund_bank || legacy.bank || '',
+            maskedAccountNumber: `•••• ${String(b.refund_account_number || legacy.accountNumber || '').slice(-4)}`,
+            accountHolder: b.refund_account_holder || legacy.accountHolder || '',
+            receivedAt: b.refund_received_at || legacy.receivedAt || 'Đã tiếp nhận',
             previousAccountNote: 'Tài khoản đã ghi nhận trên hệ thống'
           } : prev.accountInfo
         }))
+        if (receivedAccount) {
+          setAccountInfo({
+            bank: b.refund_bank || legacy.bank || '',
+            maskedAccountNumber: `•••• ${String(b.refund_account_number || legacy.accountNumber || '').slice(-4)}`,
+            accountHolder: b.refund_account_holder || legacy.accountHolder || '',
+            receivedAt: b.refund_received_at || legacy.receivedAt || 'Đã tiếp nhận',
+            previousAccountNote: 'Tài khoản đã ghi nhận trên hệ thống'
+          })
+        }
 
         if (b.refund_status === 'da_hoan_tien' || b.refund_status === 'refunded') {
           setStatus('refunded')
-        } else if (b.refund_bank && b.refund_account_number) {
+        } else if (receivedAccount || ['da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan'].includes(b.refund_status) || ['da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan'].includes(legacy.refundStatus)) {
           setStatus('account-received')
         } else if (b.status === 'da_huy') {
           setStatus('update-account')
+        } else {
+          setStatus('confirm-cancel')
         }
+        setBookingLoaded(true)
       })
-      .catch((err) => console.warn('Không tải được đơn hủy từ Supabase:', err))
+      .catch((err) => setBookingError(err.message || 'Không tải được đơn hủy từ hệ thống.'))
   }, [bookingCode])
 
   const currentTitle = TITLES[status] || TITLES['confirm-cancel']
 
-  function handleAccountSubmit(formData) {
-    const rawNumber = formData.accountNumber.replace(/\s+/g, '')
-    const last4 = rawNumber.slice(-4) || '7890'
-    const now = new Date()
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} · ${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()} (UTC+7)`
-
+  async function handleAccountSubmit(formData) {
+    const saved = await submitRefundAccount({
+      ...formData,
+      bookingCode: data.bookingCode,
+      baseUrl: 'https://canlufoxuqllcbjquyjo.supabase.co',
+      key: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+    })
     const updatedAccountInfo = {
-      bank: formData.bank,
-      maskedAccountNumber: `•••• ${last4}`,
-      accountHolder: formData.accountHolder,
-      receivedAt: timeStr,
-      previousAccountNote: `Thông tin minh họa · Tài khoản mới thay thế tài khoản cũ.`,
+      bank: saved.refund_bank,
+      maskedAccountNumber: `•••• ${String(saved.refund_account_number).slice(-4)}`,
+      accountHolder: saved.refund_account_holder,
+      receivedAt: saved.refund_received_at,
+      previousAccountNote: 'Tài khoản đã ghi nhận trên hệ thống',
     }
     setAccountInfo(updatedAccountInfo)
-    saveAccountUpdate(data.bookingCode, updatedAccountInfo)
-
-    fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${data.bookingCode}`, {
-      method: 'PATCH',
-      headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        refund_bank: formData.bank,
-        refund_account_number: rawNumber,
-        refund_account_holder: formData.accountHolder.toUpperCase(),
-        refund_status: 'da_tiep_nhan_tai_khoan',
-        refund_received_at: new Date().toISOString()
-      })
-    }).catch((err) => console.warn('Lỗi lưu tài khoản nhận cọc:', err))
-
-    // Sau khi gửi form thành công -> chuyển sang Màn 2 (Knock đã nhận tài khoản mới)
     setStatus('account-received')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function handleCancellationConfirm(reason) {
-    setCancellationReason(reason)
-    setStatus('update-account')
-
-    fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${data.bookingCode}`, {
+  async function handleCancellationConfirm(reason) {
+    const response = await fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${data.bookingCode}&status=eq.da_dat&select=id`, {
       method: 'PATCH',
       headers: {
         apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
         Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation'
       },
       body: JSON.stringify({
         status: 'da_huy',
@@ -212,7 +193,12 @@ export default function CancellationPage({
         refund_deduction: data.deduction,
         refund_status: 'cho_cap_nhat_tai_khoan'
       })
-    }).catch((err) => console.warn('Lỗi cập nhật CSDL hủy phòng:', err))
+    })
+    if (!response.ok) throw new Error('Không lưu được trạng thái hủy phòng.')
+    const updated = await response.json()
+    if (!Array.isArray(updated) || updated.length !== 1) throw new Error('Đơn đã thay đổi trạng thái. Vui lòng tải lại trang.')
+    setCancellationReason(reason)
+    setStatus('update-account')
 
     window.scrollTo({ top: 0, behavior: 'smooth' })
     setTimeout(() => {
@@ -233,6 +219,10 @@ export default function CancellationPage({
         inputEl.focus()
       }
     }, 60)
+  }
+
+  if (!bookingLoaded) {
+    return <div className="cancellation-page-shell"><CancellationHeader onHomeClick={onBackToHome} onContactClick={onContactClick} /><main className="cancellation-main-wrap"><p role={bookingError ? 'alert' : 'status'}>{bookingError || 'Đang tải thông tin đơn đặt phòng...'}</p></main></div>
   }
 
   return (

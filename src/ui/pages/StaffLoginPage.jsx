@@ -3,11 +3,11 @@ import heroVisible from '../assets/landing-hero-visible.png'
 import heroHidden from '../assets/landing-hero-hidden.png'
 import roomPhotograph from '../assets/landing-room-photograph.png'
 import './StaffLoginPage.css'
-import { signInManager, recoverManagerPassword } from '../manager-repository.js'
+import { SUPABASE_URL, SUPABASE_KEY, staffRole } from '../staff-client.js'
 
 const photos = [heroVisible, heroHidden, roomPhotograph]
 
-export default function StaffLoginPage({ onAuthenticated, onPreviewManager }) {
+export default function StaffLoginPage({ onAuthenticated, onPreviewStaff }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(true)
@@ -48,23 +48,43 @@ export default function StaffLoginPage({ onAuthenticated, onPreviewManager }) {
   async function signIn(event) {
     event.preventDefault(); setError(''); setMessage(''); setFieldErrors({})
     const normalizedEmail = email.trim()
-    if (!normalizedEmail) { setFieldErrors({ email: 'Vui lòng nhập email quản lý.' }); return }
+    if (!normalizedEmail) { setFieldErrors({ email: 'Vui lòng nhập email công việc.' }); return }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) { setFieldErrors({ email: 'Email chưa đúng định dạng.' }); return }
     if (!password) { setFieldErrors({ password: 'Vui lòng nhập mật khẩu.' }); return }
     setBusy(true)
     try {
-      const session = await signInManager(normalizedEmail, password, remember)
-      onAuthenticated({ user: session.user, role: 'manager' })
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: normalizedEmail, password })
+      })
+      const result = await response.json()
+      if (!response.ok) {
+        const code = String(result.code || result.error || '').toLowerCase()
+        if (response.status === 400 && ['invalid_credentials', 'invalid_grant'].includes(code)) {
+          setFieldErrors({ password: 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.' })
+          return
+        }
+        if (response.status === 429) throw new Error('Bạn thử đăng nhập quá nhiều lần. Vui lòng đợi một chút rồi thử lại.')
+        throw new Error(result.msg || result.message || result.error_description || 'Không kết nối được dịch vụ đăng nhập.')
+      }
+      const role = staffRole(result.user)
+      if (!role) throw new Error('Tài khoản chưa có App Metadata role staff hoặc manager.')
+      const session = { access_token: result.access_token, refresh_token: result.refresh_token, expires_at: Date.now() + (Number(result.expires_in) || 3600) * 1000, user: result.user, role }
+      localStorage.removeItem('knock_staff_session'); sessionStorage.removeItem('knock_staff_session')
+      ;(remember ? localStorage : sessionStorage).setItem('knock_staff_session', JSON.stringify(session))
+      onAuthenticated({ user: result.user, role })
     } catch (err) { setError(err.message || 'Đăng nhập chưa thành công. Vui lòng thử lại.') }
     finally { setBusy(false) }
   }
 
   async function resetPassword() {
     setError(''); setMessage('')
-    if (!email.trim()) { setError('Nhập email quản trị để nhận liên kết đặt lại mật khẩu.'); return }
+    if (!email.trim()) { setError('Nhập email công việc để nhận liên kết đặt lại mật khẩu.'); return }
     try {
-      await recoverManagerPassword(email.trim())
-      setMessage('Nếu email thuộc một tài khoản quản lý, liên kết đặt lại mật khẩu sẽ được gửi đến hộp thư đó.')
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(window.location.origin + '/#staff-login')}`, {
+        method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim() })
+      })
+      if (!response.ok) { const result = await response.json(); throw new Error(result.msg || result.message || 'Không gửi được email khôi phục.') }
+      setMessage('Nếu email thuộc một tài khoản nhân viên, liên kết đặt lại mật khẩu sẽ được gửi đến hộp thư đó.')
     } catch (err) { setError(err.message) }
   }
 
@@ -73,9 +93,9 @@ export default function StaffLoginPage({ onAuthenticated, onPreviewManager }) {
       <section className="staff-login-brand-panel">
         <a className="staff-login-brand" href="#home"><strong>knock.</strong><small>HOMESTAY</small></a>
         <div className="staff-login-pitch">
-          <span>HỆ THỐNG QUẢN TRỊ &amp; ĐIỀU HÀNH</span>
-          <h1>Quản lý doanh thu.<br/>Tối ưu vận hành.</h1>
-          <p>Thiết lập danh mục phòng, duyệt tiền cọc chuyển khoản, cấu hình khóa phòng và theo dõi báo cáo doanh thu kinh doanh.</p>
+          <span>HỆ THỐNG VẬN HÀNH NHÂN VIÊN</span>
+          <h1>Tiếp đón chu đáo.<br/>Vận hành nhịp nhàng.</h1>
+          <p>Xử lý nhận phòng, trả phòng, lưu trữ thông tin CCCD và điều phối dọn dẹp phòng homestay.</p>
         </div>
         <div className="staff-login-carousel">
           <button type="button" aria-label="Ảnh trước" onClick={() => changePhoto((photoIndex + photos.length - 1) % photos.length)}>‹</button>
@@ -90,35 +110,35 @@ export default function StaffLoginPage({ onAuthenticated, onPreviewManager }) {
           <img key={photos[photoIndex]} className={`staff-login-photo${previousPhoto === null || photoTransitioning ? ' is-visible' : ''}`} src={photos[photoIndex]} alt="Không gian phòng Knock Homestay"/>
           {previousPhoto !== null && <img className={`staff-login-photo staff-login-photo-outgoing${photoTransitioning ? ' is-transitioning' : ''}`} src={photos[previousPhoto]} alt="" aria-hidden="true"/>}
         </div>
-        <small className="staff-login-copyright">© 2026 Knock Homestay · Phân hệ Quản lý / Chủ homestay (FR-07 → FR-11)</small>
+        <small className="staff-login-copyright">© 2026 Knock Homestay · Phân hệ nhân viên (FR-12 & FR-13)</small>
       </section>
 
       <section className="staff-login-form-panel">
         <form className="staff-login-form" onSubmit={signIn} noValidate>
           <div className="staff-login-heading">
-            <h2>CỔNG QUẢN LÝ</h2>
-            <p>Dành cho Chủ homestay và Quản trị viên.</p>
+            <h2>CỔNG NHÂN VIÊN</h2>
+            <p>Dành cho nhân viên lễ tân và nhân viên dọn dẹp.</p>
           </div>
           {error && <div className="staff-login-alert" role="alert"><strong>ⓘ &nbsp;Đăng nhập chưa thành công</strong><span>{error}</span></div>}
           {message && <div className="staff-login-message" role="status">{message}</div>}
 
           <label className={`staff-login-field ${fieldErrors.email ? 'has-error' : ''}`}>
-            <span>Email quản lý</span>
+            <span>Email nhân viên</span>
             <div>
               <span aria-hidden="true">✉</span>
-              <input autoComplete="username" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setFieldErrors((current) => ({ ...current, email: '' })) }} placeholder="quanly@knockhomestay.vn" aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'manager-email-error' : undefined} required/>
+              <input autoComplete="username" type="email" value={email} onChange={(event) => { setEmail(event.target.value); setFieldErrors((current) => ({ ...current, email: '' })) }} placeholder="letan@knockhomestay.vn" aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'staff-email-error' : undefined} required/>
             </div>
-            {fieldErrors.email && <small className="staff-login-field-error" id="manager-email-error">{fieldErrors.email}</small>}
+            {fieldErrors.email && <small className="staff-login-field-error" id="staff-email-error">{fieldErrors.email}</small>}
           </label>
 
           <label className={`staff-login-field ${fieldErrors.password ? 'has-error' : ''}`}>
             <span>Mật khẩu</span>
             <div className="staff-login-password">
               <span aria-hidden="true">♙</span>
-              <input id="manager-password" name="password" autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => { setPassword(event.target.value); setFieldErrors((current) => ({ ...current, password: '' })) }} placeholder="Nhập mật khẩu quản trị" aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? 'manager-password-error' : undefined} required/>
+              <input id="staff-password" name="password" autoComplete="current-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => { setPassword(event.target.value); setFieldErrors((current) => ({ ...current, password: '' })) }} placeholder="Nhập mật khẩu" aria-invalid={Boolean(fieldErrors.password)} aria-describedby={fieldErrors.password ? 'staff-password-error' : undefined} required/>
               <button type="button" aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>{showPassword ? 'Ẩn' : 'Hiện'}</button>
             </div>
-            {fieldErrors.password && <small className="staff-login-field-error" id="manager-password-error">{fieldErrors.password}</small>}
+            {fieldErrors.password && <small className="staff-login-field-error" id="staff-password-error">{fieldErrors.password}</small>}
           </label>
 
           <div className="staff-login-options">
@@ -126,16 +146,15 @@ export default function StaffLoginPage({ onAuthenticated, onPreviewManager }) {
             <button type="button" onClick={resetPassword}>Quên mật khẩu?</button>
           </div>
 
-          <button className="staff-login-submit" disabled={busy}>{busy ? 'ĐANG XÁC THỰC…' : 'ĐĂNG NHẬP QUẢN LÝ'}</button>
+          <button className="staff-login-submit" disabled={busy}>{busy ? 'ĐANG XÁC THỰC…' : 'ĐĂNG NHẬP NHÂN VIÊN'}</button>
 
           <div className="staff-login-role-info">
-            <strong>Chức năng phân hệ Quản lý</strong>
-            <div><span>FR-07 &amp; FR-11</span><span>Quản lý danh mục phòng &amp; khóa phòng</span></div>
-            <div><span>FR-08 &amp; FR-09</span><span>Duyệt tiền cọc &amp; cấp mã Smart Lock</span></div>
-            <div><span>FR-10</span><span>Báo cáo doanh thu &amp; tỷ lệ lấp đầy</span></div>
+            <strong>Nghiệp vụ phân hệ nhân viên</strong>
+            <div><span>FR-12 · Lễ tân</span><span>Check-in / Check-out, lưu CCCD/Hộ chiếu</span></div>
+            <div><span>FR-13 · Dọn dẹp</span><span>Danh sách phòng dọn, cập nhật phòng sạch</span></div>
           </div>
 
-          <a className="staff-login-preview-link" href="#manager-preview" onClick={(e) => { e.preventDefault(); if (onPreviewManager) onPreviewManager(); else window.location.hash = '#manager-preview' }}>Xem thử giao diện quản trị (Demo) →</a>
+          <a className="staff-login-preview-link" href="#staff-preview" onClick={(e) => { e.preventDefault(); if (onPreviewStaff) onPreviewStaff(); else window.location.hash = '#staff-preview' }}>Xem thử giao diện nhân viên (Demo) →</a>
         </form>
       </section>
     </main>

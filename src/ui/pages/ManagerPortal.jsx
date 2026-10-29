@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from 'react'
-import './StaffPortal.css'
+import './ManagerPortal.css'
 
 import { managerOperations } from '../manager-operations.js'
 
@@ -181,7 +181,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   }
 
   return (
-    <div className={`staff-app ${preview ? 'staff-preview-mode' : ''}`}>
+    <div className={`staff-app manager-app ${preview ? 'staff-preview-mode' : ''}`}>
       {preview && (
         <div className="staff-preview-banner">
           <strong>ĐANG XEM THỬ</strong>

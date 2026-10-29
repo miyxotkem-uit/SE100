@@ -7,6 +7,7 @@ participant HuyPhongUseCase
 participant LuatHuyPhongService
 participant HuyPhongRepository
 participant Supabase
+participant CancellationPage
 
 Note over KhachHang, Supabase: GIAI ĐOẠN 1: TRA CỨU ĐƠN VÀ TÍNH TOÁN MỨC HOÀN CỌC (BR-01, FR-05)
 
@@ -37,16 +38,20 @@ Supabase-->>HuyPhongRepository: Cập nhật thành công
 HuyPhongRepository-->>HuyPhongUseCase: Trạng thái đơn đã hủy (da_huy)
 HuyPhongUseCase-->>KhachHang: Thông báo hủy thành công, chuyển sang form nhập số tài khoản
 
-KhachHang->>HuyPhongUseCase: capNhatTaiKhoanHoan(bookingCode, bank, accountNumber, accountHolder)
-HuyPhongUseCase->>LuatHuyPhongService: kiemTraTaiKhoanHoan(thongTinTK)
-alt Thông tin tài khoản ngân hàng không hợp lệ
-    LuatHuyPhongService-->>HuyPhongUseCase: Báo lỗi định dạng tài khoản
-    HuyPhongUseCase-->>KhachHang: Yêu cầu nhập đúng thông tin ngân hàng
-else Thông tin tài khoản hợp lệ
-    LuatHuyPhongService-->>HuyPhongUseCase: Hợp lệ
-    HuyPhongUseCase->>HuyPhongRepository: capNhatTaiKhoanHoanTien(bookingCode, thongTinTK)
-    HuyPhongRepository->>Supabase: UPDATE bookings SET bank_info = thongTinTK, refund_status = 'processing'
-    Supabase-->>HuyPhongRepository: Cập nhật hoàn tất
-    HuyPhongRepository-->>HuyPhongUseCase: Đã ghi nhận tài khoản hoàn tiền
-    HuyPhongUseCase-->>KhachHang: Hiển thị màn hình tiếp nhận và tiến trình hoàn tiền
+Note over KhachHang,Supabase: Giao diện hiện gọi Supabase trực tiếp; Use Case và Repository phục vụ đường App riêng
+KhachHang->>CancellationPage: Gửi ngân hàng, số tài khoản, chủ tài khoản
+CancellationPage->>Supabase: SELECT booking theo booking_code để đọc trạng thái mới nhất
+Supabase-->>CancellationPage: id, status, refund_amount, refund_status, tài khoản đã lưu
+alt Tài khoản đã nhận, đơn chưa hủy hoặc tiền hoàn không dương
+    CancellationPage-->>KhachHang: Hiển thị lỗi, không cho gửi lại
+else Đủ điều kiện
+    CancellationPage->>Supabase: PATCH theo id, status=da_huy, refund_amount>0, tài khoản/thời điểm IS NULL
+    Note over Supabase: Trigger BEFORE UPDATE từ chối lần ghi thứ hai, kể cả cùng giá trị
+    alt Lỗi CSDL hoặc không trả đúng một bản ghi
+        Supabase-->>CancellationPage: Lỗi hoặc 0 bản ghi
+        CancellationPage-->>KhachHang: Hiển thị lỗi tại form, không báo thành công
+    else CSDL xác nhận đúng một bản ghi
+        Supabase-->>CancellationPage: Tài khoản và refund_status=da_tiep_nhan_tai_khoan
+        CancellationPage-->>KhachHang: Hiển thị đã tiếp nhận và tiến trình hoàn tiền
+    end
 end

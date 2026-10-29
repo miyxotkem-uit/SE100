@@ -12,6 +12,8 @@ import PolicyPage from './pages/PolicyPage.jsx'
 import ContactPage from './pages/ContactPage.jsx'
 import CancellationPage from './pages/CancellationPage/CancellationPage.jsx'
 import StaffLoginPage from './pages/StaffLoginPage.jsx'
+import StaffPortal from './pages/StaffPortal.jsx'
+import ManagerLoginPage from './pages/ManagerLoginPage.jsx'
 import ManagerPortal from './pages/ManagerPortal.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
@@ -94,6 +96,14 @@ function parseCancellationRoute() {
   return { isCancellation: false, bookingCode: 'KN-261024-084', status: undefined }
 }
 
+function storedStaffUser() {
+  try {
+    const raw = localStorage.getItem('knock_staff_session') || sessionStorage.getItem('knock_staff_session')
+    const user = raw ? JSON.parse(raw).user : null
+    return ['staff', 'manager'].includes(user?.app_metadata?.role) ? user : null
+  } catch { return null }
+}
+
 function storedManagerUser() {
   try {
     const raw = localStorage.getItem('knock_manager_session') || sessionStorage.getItem('knock_manager_session')
@@ -103,6 +113,8 @@ function storedManagerUser() {
 }
 
 export default function App() {
+  const [staffRoute, setStaffRoute] = useState(() => window.location.hash)
+  const [staffUser, setStaffUser] = useState(storedStaffUser)
   const [managerRoute, setManagerRoute] = useState(() => window.location.hash)
   const [managerUser, setManagerUser] = useState(storedManagerUser)
   const [screen, setScreen] = useState('home')
@@ -123,18 +135,21 @@ export default function App() {
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
 
   useEffect(() => {
-    const syncHash = () => setManagerRoute(window.location.hash)
+    const syncHash = () => { setStaffRoute(window.location.hash); setManagerRoute(window.location.hash) }
     const expireSession = () => {
-      setManagerUser(null)
-      window.location.hash = '#manager-login'
+      setStaffUser(null)
+      window.location.hash = '#staff-login'
     }
+    const expireManagerSession = () => { setManagerUser(null); window.location.hash = '#manager-login' }
     window.addEventListener('hashchange', syncHash)
     window.addEventListener('popstate', syncHash)
-    window.addEventListener('manager-auth-expired', expireSession)
+    window.addEventListener('staff-auth-expired', expireSession)
+    window.addEventListener('manager-auth-expired', expireManagerSession)
     return () => {
       window.removeEventListener('hashchange', syncHash)
       window.removeEventListener('popstate', syncHash)
-      window.removeEventListener('manager-auth-expired', expireSession)
+      window.removeEventListener('staff-auth-expired', expireSession)
+      window.removeEventListener('manager-auth-expired', expireManagerSession)
     }
   }, [])
 
@@ -285,7 +300,7 @@ export default function App() {
       return <ManagerPortal preview user={{ email: 'Xem thử' }} onLogout={() => { window.location.hash = '#manager-login' }} />
     }
     if (managerRoute === '#manager-login' || !managerUser) {
-      return <StaffLoginPage
+      return <ManagerLoginPage
         onAuthenticated={({ user }) => { setManagerUser(user); window.location.hash = '#manager-portal' }}
         onPreviewManager={() => { window.location.hash = '#manager-preview' }}
       />
@@ -294,6 +309,24 @@ export default function App() {
       clearManagerSession()
       setManagerUser(null)
       window.location.hash = '#manager-login'
+    }} />
+  }
+
+  if (['#staff-login', '#staff-portal', '#staff-preview'].includes(staffRoute)) {
+    if (staffRoute === '#staff-preview') {
+      return <StaffPortal preview user={{ email: 'Xem thử' }} onLogout={() => { window.location.hash = '#staff-login' }} />
+    }
+    if (staffRoute === '#staff-login' || !staffUser) {
+      return <StaffLoginPage
+        onAuthenticated={({ user }) => { setStaffUser(user); window.location.hash = '#staff-portal' }}
+        onPreviewStaff={() => { window.location.hash = '#staff-preview' }}
+      />
+    }
+    return <StaffPortal user={staffUser} onLogout={() => {
+      localStorage.removeItem('knock_staff_session')
+      sessionStorage.removeItem('knock_staff_session')
+      setStaffUser(null)
+      window.location.hash = '#staff-login'
     }} />
   }
 
