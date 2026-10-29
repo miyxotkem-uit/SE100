@@ -16,7 +16,7 @@ Phụ trách: N02-B
 |---|---|---|
 | 1 | Khách hàng mở trang tra cứu đơn đặt phòng bằng mã đơn, chọn mục "Hủy phòng". | Kiểm tra trạng thái đơn. Áp dụng quy tắc BR-01 tính toán tỷ lệ hoàn cọc (100%, 50% hoặc 0%) dựa trên khoảng thời gian còn lại đến giờ check-in. Hiển thị bảng tóm tắt chi phí và số tiền cọc được hoàn dự kiến. |
 | 2 | Khách hàng đọc chính sách hoàn tiền, chọn lý do hủy và bấm "Xác nhận hủy phòng". | Cập nhật trạng thái đơn thành "da_huy", giải phóng lịch phòng. Chuyển sang màn hình cung cấp tài khoản ngân hàng để nhận tiền hoàn. |
-| 3 | Khách hàng nhập tên ngân hàng, số tài khoản và họ tên chủ tài khoản thụ hưởng, nhấn "Gửi thông tin nhận tiền". | Kiểm tra tính hợp lệ của tài khoản ngân hàng, lưu thông tin vào cơ sở dữ liệu với trạng thái hoàn tiền đang xử lý ("processing"). Hiển thị màn hình tiếp nhận thành công kèm tiến trình xử lý hoàn cọc. |
+| 3 | Khách hàng nhập tên ngân hàng, số tài khoản và họ tên chủ tài khoản thụ hưởng, nhấn "Gửi thông tin nhận tiền". | Kiểm tra tài khoản hợp lệ và tiền hoàn dương. Chỉ cập nhật đơn đã hủy, chưa nhận tài khoản; CSDL ghi `refund_status = 'da_tiep_nhan_tai_khoan'` và thời điểm tiếp nhận. Chỉ sau khi CSDL xác nhận đúng một đơn được cập nhật mới hiển thị màn hình tiếp nhận. |
 
 ## Luồng thay thế
 
@@ -37,6 +37,10 @@ Phụ trách: N02-B
 **3e. Thông tin tài khoản ngân hàng không hợp lệ hoặc thiếu thông tin:**
 - 3e.1. Hệ thống báo lỗi: "Vui lòng nhập đầy đủ tên ngân hàng, số tài khoản và họ tên chủ tài khoản hợp lệ."
 - 3e.2. Khách hàng nhập lại thông tin tại bước 3.
+
+**3f. Gửi lại tài khoản hoặc lưu thất bại:**
+- 3f.1. Nếu đơn đã có bất kỳ thông tin tài khoản hoặc thời điểm tiếp nhận nào, lần gửi tiếp theo, dù cùng hay khác tài khoản, bị từ chối; tài khoản đã lưu không đổi.
+- 3f.2. Nếu CSDL báo lỗi hoặc không cập nhật đúng một đơn, hiển thị lỗi tại form, không chuyển sang màn hình đã tiếp nhận. Khách hàng tải lại để xem trạng thái thực tế trước khi thử tiếp.
 
 ## Ràng buộc liên quan
 

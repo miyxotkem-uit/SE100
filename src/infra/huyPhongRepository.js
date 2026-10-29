@@ -74,7 +74,19 @@ class HuyPhongRepository {
     const accountHolder = cached.accountHolder || booking.refund_account_holder || meta.accountHolder || ''
     const receivedAt = cached.receivedAt || booking.refund_received_at || meta.receivedAt || ''
 
-    const refundStatus = cached.refundStatus || booking.refund_status || meta.refundStatus || (isCancelled ? (accNum ? 'da_tiep_nhan_tai_khoan' : 'cho_cap_nhat_tai_khoan') : 'chua_yeu_cau')
+    const storedRefundStatus = [booking.refund_status, meta.refundStatus, cached.refundStatus].includes('da_hoan_tien')
+      ? 'da_hoan_tien'
+      : [booking.refund_status, meta.refundStatus, cached.refundStatus].find((status) =>
+          status === 'da_tiep_nhan_tai_khoan' || status === 'da_nhan_tai_khoan')
+        || booking.refund_status || meta.refundStatus || cached.refundStatus
+    const hasReceivedAccount = Boolean(bank || accNum || accountHolder || receivedAt)
+    const refundStatus = storedRefundStatus === 'da_hoan_tien'
+      ? 'da_hoan_tien'
+      : hasReceivedAccount || storedRefundStatus === 'da_tiep_nhan_tai_khoan' || storedRefundStatus === 'da_nhan_tai_khoan'
+        ? 'da_tiep_nhan_tai_khoan'
+        : isCancelled && storedRefundStatus === 'chua_yeu_cau'
+          ? 'cho_cap_nhat_tai_khoan'
+          : storedRefundStatus || null
     const completedAt = cached.completedAt || booking.refund_completed_at || meta.completedAt || ''
     const transactionCode = cached.transactionCode || booking.refund_transaction_code || meta.transactionCode || ''
 
@@ -123,6 +135,7 @@ class HuyPhongRepository {
       depositPaid,
       deduction,
       refundAmount,
+      refundStatus,
       refundPercent: depositPaid > 0 && refundAmount === depositPaid ? '100%' : `${Math.round((refundAmount / (depositPaid || 1)) * 100)}%`,
       policyDeadline,
       cancelTime: cached.cancelTime || (booking.cancelled_at ? this._dinhDangThoiGian(booking.cancelled_at) : (meta.cancelTime || '')),
@@ -130,7 +143,7 @@ class HuyPhongRepository {
       cancellationReason: cached.reason || booking.cancellation_reason || meta.reason || '',
       maskedEmail: this._anEmail(booking.guest_email || ''),
       initialStatus: currentUIStatus,
-      status: currentUIStatus,
+      status: isCancelled ? 'da_huy' : booking.status,
       policyRule: `Áp dụng ví dụ: hủy trước ${policyDeadline}, hoàn 100% cọc.`,
       accountInfo: {
         bank,
@@ -235,7 +248,7 @@ class HuyPhongRepository {
       throw new Error('Chưa kết nối CSDL Supabase')
     }
 
-    if (!bank || !accountNumber || !accountHolder) {
+    if (!bank?.trim() || !/^[0-9]{6,20}$/.test(accountNumber || '') || !accountHolder?.trim()) {
       throw new Error('Vui lòng cung cấp đầy đủ thông tin: ngân hàng, số tài khoản, tên chủ tài khoản')
     }
 
@@ -249,59 +262,40 @@ class HuyPhongRepository {
       throw new Error(`Không tìm thấy đơn đặt phòng có mã ${bookingCode}`)
     }
 
-    const nowIso = new Date().toISOString()
-    const receivedAtStr = this._dinhDangThoiGian(nowIso)
-
-    // Cập nhật runtime cache
-    const currentCached = this._cache.get(bookingCode) || {}
-    this._cache.set(bookingCode, {
-      ...currentCached,
-      bank,
-      accountNumber: accountNumber.trim(),
-      accountHolder: accountHolder.trim().toUpperCase(),
-      refundStatus: 'da_tiep_nhan_tai_khoan',
-      receivedAt: receivedAtStr
-    })
-
     const updatePayload = {
-      refund_bank: bank,
+      refund_bank: bank.trim(),
       refund_account_number: accountNumber.trim(),
       refund_account_holder: accountHolder.trim().toUpperCase(),
       refund_status: 'da_tiep_nhan_tai_khoan',
-      refund_received_at: nowIso
+      refund_received_at: new Date().toISOString()
+    }
+    const { data, error } = await supabase
+      .from('bookings')
+      .update(updatePayload)
+      .eq('id', booking.id)
+      .eq('status', 'da_huy')
+      .gt('refund_amount', 0)
+      .in('refund_status', ['chua_yeu_cau', 'cho_cap_nhat_tai_khoan'])
+      .is('refund_bank', null)
+      .is('refund_account_number', null)
+      .is('refund_account_holder', null)
+      .is('refund_received_at', null)
+      .select('id, booking_code, refund_bank, refund_account_number, refund_account_holder, refund_status, refund_received_at')
+
+    if (error) throw new Error(`Không lưu được tài khoản nhận hoàn: ${error.message}`)
+    if (!Array.isArray(data) || data.length !== 1) {
+      throw new Error('Tài khoản nhận hoàn đã được tiếp nhận hoặc đơn không còn đủ điều kiện')
     }
 
-    try {
-      const { error } = await supabase
-        .from('bookings')
-        .update(updatePayload)
-        .eq('booking_code', bookingCode)
-
-      if (error && (error.message.includes('column') || error.message.includes('schema cache'))) {
-        let existingMeta = {}
-        if (booking.guest_note && booking.guest_note.includes('[CANCEL_META]:')) {
-          try { existingMeta = JSON.parse(booking.guest_note.split('[CANCEL_META]:')[1]) } catch { existingMeta = {} }
-        }
-        const newMeta = {
-          ...existingMeta,
-          bank,
-          accountNumber: accountNumber.trim(),
-          accountHolder: accountHolder.trim().toUpperCase(),
-          refundStatus: 'da_tiep_nhan_tai_khoan',
-          receivedAt: receivedAtStr
-        }
-        const rawBaseNote = booking.guest_note ? booking.guest_note.split('[CANCEL_META]:')[0].trim() : ''
-        const noteWithMeta = `${rawBaseNote}\n[CANCEL_META]:${JSON.stringify(newMeta)}`.trim()
-        await supabase
-          .from('bookings')
-          .update({ guest_note: noteWithMeta })
-          .eq('booking_code', bookingCode)
-      }
-    } catch {
-      // Runtime cache đã giữ trạng thái
-    }
-
-    return { booking_code: bookingCode, refund_status: 'da_tiep_nhan_tai_khoan' }
+    this._cache.set(bookingCode, {
+      ...(this._cache.get(bookingCode) || {}),
+      bank: data[0].refund_bank,
+      accountNumber: data[0].refund_account_number,
+      accountHolder: data[0].refund_account_holder,
+      refundStatus: data[0].refund_status,
+      receivedAt: data[0].refund_received_at
+    })
+    return data[0]
   }
 
   /**

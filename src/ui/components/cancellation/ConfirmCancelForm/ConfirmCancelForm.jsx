@@ -13,6 +13,7 @@ export default function ConfirmCancelForm({
   const [confirmationOpen, setConfirmationOpen] = useState(false)
   const [cancellationReason, setCancellationReason] = useState('')
   const [reasonError, setReasonError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   const money = (val) => new Intl.NumberFormat('vi-VN').format(val) + ' đ'
 
@@ -26,8 +27,9 @@ export default function ConfirmCancelForm({
     setConfirmationOpen(true)
   }
 
-  function handleFinalConfirmation(e) {
+  async function handleFinalConfirmation(e) {
     e.preventDefault()
+    if (submitting) return
     const reason = cancellationReason.trim()
     if (!reason) {
       setReasonError('Vui lòng nhập lý do hủy phòng.')
@@ -35,8 +37,15 @@ export default function ConfirmCancelForm({
     }
 
     setReasonError('')
-    setConfirmationOpen(false)
-    if (onConfirmCancel) onConfirmCancel(reason)
+    setSubmitting(true)
+    try {
+      if (onConfirmCancel) await onConfirmCancel(reason)
+      setConfirmationOpen(false)
+    } catch (error) {
+      setReasonError(error.message || 'Không hủy được đơn. Vui lòng thử lại.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -158,11 +167,11 @@ export default function ConfirmCancelForm({
                 </span>
               )}
               <div className="cancel-dialog-actions">
-                <button type="button" className="cancel-dialog-back-btn" onClick={() => setConfirmationOpen(false)}>
+                <button type="button" className="cancel-dialog-back-btn" disabled={submitting} onClick={() => setConfirmationOpen(false)}>
                   Quay lại
                 </button>
-                <button type="submit" className="cancel-dialog-submit-btn">
-                  Xác nhận hủy phòng
+                <button type="submit" className="cancel-dialog-submit-btn" disabled={submitting}>
+                  {submitting ? 'Đang hủy...' : 'Xác nhận hủy phòng'}
                 </button>
               </div>
             </form>
