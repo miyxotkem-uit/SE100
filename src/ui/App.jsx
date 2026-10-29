@@ -11,6 +11,8 @@ import PaymentPage from './pages/PaymentPage.jsx'
 import PolicyPage from './pages/PolicyPage.jsx'
 import ContactPage from './pages/ContactPage.jsx'
 import CancellationPage from './pages/CancellationPage/CancellationPage.jsx'
+import StaffLoginPage from './pages/StaffLoginPage.jsx'
+import StaffPortal from './pages/StaffPortal.jsx'
 import { getGuestSurcharge } from './guest-pricing.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
@@ -91,7 +93,17 @@ function parseCancellationRoute() {
   return { isCancellation: false, bookingCode: 'KN-261024-084', status: undefined }
 }
 
+function storedStaffUser() {
+  try {
+    const raw = localStorage.getItem('knock_staff_session') || sessionStorage.getItem('knock_staff_session')
+    const user = raw ? JSON.parse(raw).user : null
+    return ['staff', 'manager'].includes(user?.app_metadata?.role) ? user : null
+  } catch { return null }
+}
+
 export default function App() {
+  const [staffRoute, setStaffRoute] = useState(() => window.location.hash)
+  const [staffUser, setStaffUser] = useState(storedStaffUser)
   const [screen, setScreen] = useState('home')
   const currentScreen = useRef('home')
   const redirectTimer = useRef(null)
@@ -108,6 +120,22 @@ export default function App() {
     return { bookingCode: route.bookingCode, status: route.status }
   })
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
+
+  useEffect(() => {
+    const syncHash = () => setStaffRoute(window.location.hash)
+    const expireSession = () => {
+      setStaffUser(null)
+      window.location.hash = '#staff-login'
+    }
+    window.addEventListener('hashchange', syncHash)
+    window.addEventListener('popstate', syncHash)
+    window.addEventListener('staff-auth-expired', expireSession)
+    return () => {
+      window.removeEventListener('hashchange', syncHash)
+      window.removeEventListener('popstate', syncHash)
+      window.removeEventListener('staff-auth-expired', expireSession)
+    }
+  }, [])
 
   useEffect(() => {
     const route = parseCancellationRoute()
@@ -213,17 +241,21 @@ export default function App() {
         room_price: Number(primaryRoom?.price) || 0,
         nights,
         total_price: totalPrice,
-        deposit_paid: depositPaid,
+        // Biên nhận chuyển khoản còn chờ nhân viên đối chiếu nên chưa tính là đã trả.
+        deposit_paid: status === 'cho_thanh_toan' ? 0 : depositPaid,
         payment_method: paymentMethod || 'vnpay',
         receipt_url: receipt?.name || null,
         status
       }
 
-      await fetch('https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings', {
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
+      const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+      if (!supabaseUrl || !publishableKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
+      await fetch(`${supabaseUrl}/rest/v1/bookings`, {
         method: 'POST',
         headers: {
-          apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-          Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+          apikey: publishableKey,
+          Authorization: `Bearer ${publishableKey}`,
           'Content-Type': 'application/json',
           Prefer: 'return=representation'
         },
@@ -245,6 +277,24 @@ export default function App() {
       redirectTimer.current = null
       navigate('success', { replace: true })
     }, 1400)
+  }
+
+  if (['#staff-login', '#staff-portal', '#staff-preview'].includes(staffRoute)) {
+    if (staffRoute === '#staff-preview') {
+      return <StaffPortal preview user={{ email: 'Xem thử' }} onLogout={() => { window.location.hash = '#staff-login' }} />
+    }
+    if (staffRoute === '#staff-login' || !staffUser) {
+      return <StaffLoginPage
+        onAuthenticated={({ user }) => { setStaffUser(user); window.location.hash = '#staff-portal' }}
+        onPreviewStaff={() => { window.location.hash = '#staff-preview' }}
+      />
+    }
+    return <StaffPortal user={staffUser} onLogout={() => {
+      localStorage.removeItem('knock_staff_session')
+      sessionStorage.removeItem('knock_staff_session')
+      setStaffUser(null)
+      window.location.hash = '#staff-login'
+    }} />
   }
 
   if (screen === 'cancellation') {

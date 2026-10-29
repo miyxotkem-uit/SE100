@@ -1,4 +1,3 @@
-import { Injectable } from '@nestjs/common';
 import type { HieuLucDon } from './luat-dat-phong.service';
 
 export type TrangThaiDonHuy =
@@ -56,7 +55,6 @@ function gioVietNam(ngay: string, gio: string): number {
   return Date.parse(`${ngay}T${gio}:00+07:00`);
 }
 
-@Injectable()
 export class LuatHuyPhongService {
   // Khách chỉ được hủy khi đơn còn ở trước giờ trả phòng tiêu chuẩn 12:00.
   kiemTraDuocPhepHuy(
