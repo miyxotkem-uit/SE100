@@ -18,10 +18,11 @@ export default function RefundAccountForm({
   onSubmit,
 }) {
   const [bank, setBank] = useState('ACB - Ngân hàng Á Châu')
-  const [accountNumber, setAccountNumber] = useState('1234567890')
-  const [accountHolder, setAccountHolder] = useState('NGUYEN MINH AN')
-  const [confirmed, setConfirmed] = useState(true)
+  const [accountNumber, setAccountNumber] = useState('')
+  const [accountHolder, setAccountHolder] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
   const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
   const accountInputRef = useRef(null)
 
   useEffect(() => {
@@ -29,12 +30,13 @@ export default function RefundAccountForm({
     accountInputRef.current?.focus()
   }, [])
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (submitting) return
     const newErrors = {}
 
     if (!bank.trim()) newErrors.bank = 'Vui lòng chọn hoặc nhập ngân hàng.'
-    if (!accountNumber.trim()) newErrors.accountNumber = 'Vui lòng nhập số tài khoản.'
+    if (!/^[0-9]{6,20}$/.test(accountNumber.replace(/\s+/g, ''))) newErrors.accountNumber = 'Số tài khoản cần có 6–20 chữ số.'
     if (!accountHolder.trim()) newErrors.accountHolder = 'Vui lòng nhập tên chủ tài khoản.'
     if (!confirmed) newErrors.confirmed = 'Vui lòng xác nhận thông tin tài khoản.'
 
@@ -45,11 +47,18 @@ export default function RefundAccountForm({
 
     setErrors({})
     if (onSubmit) {
-      onSubmit({
+      setSubmitting(true)
+      try {
+        await onSubmit({
         bank,
         accountNumber,
         accountHolder: accountHolder.toUpperCase(),
-      })
+        })
+      } catch (error) {
+        setErrors({ submit: error.message || 'Không lưu được tài khoản. Vui lòng thử lại.' })
+      } finally {
+        setSubmitting(false)
+      }
     }
   }
 
@@ -143,10 +152,11 @@ export default function RefundAccountForm({
         {errors.confirmed && <span className="form-error-msg">{errors.confirmed}</span>}
 
         <div className="form-actions-row">
-          <button type="submit" className="submit-account-btn">
-            Gửi thông tin tài khoản <span className="btn-arrow" aria-hidden="true">↗</span>
+          <button type="submit" className="submit-account-btn" disabled={submitting}>
+            {submitting ? 'Đang gửi...' : 'Gửi thông tin tài khoản'} <span className="btn-arrow" aria-hidden="true">↗</span>
           </button>
         </div>
+        {errors.submit && <p className="form-error-msg" role="alert">{errors.submit}</p>}
 
         <p className="security-footnote">
           <strong>An toàn cùng Knock:</strong> không cung cấp mật khẩu, mã OTP hoặc thông tin đăng nhập ngân hàng. Knock không yêu cầu các thông tin này để hoàn cọc.
