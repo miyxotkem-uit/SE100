@@ -17,6 +17,7 @@ export interface DonHienCo {
 export interface PhongDat {
   readonly maPhong: string;
   readonly sucChuaToiDa: number;
+  readonly is_active?: boolean;
 }
 
 export interface PhongTinhGia extends PhongDat {
@@ -91,7 +92,8 @@ export class LuatDatPhongService {
       && soKhach >= soPhong
       && cacPhong.length === soPhong
       && maPhongKhongLap(cacPhong)
-      && cacPhong.every((phong) => Number.isSafeInteger(phong.sucChuaToiDa) && phong.sucChuaToiDa > 0)
+      && cacPhong.every((phong) => phong.is_active !== false
+        && Number.isSafeInteger(phong.sucChuaToiDa) && phong.sucChuaToiDa > 0)
       && cacPhong.reduce((tong, phong) => tong + phong.sucChuaToiDa, 0) >= soKhach;
   }
 
@@ -152,7 +154,8 @@ export class LuatDatPhongService {
       throw new RangeError('Danh sách phòng có mã trùng hoặc rỗng');
     }
 
-    return cacPhong.filter((phong) => Number.isSafeInteger(phong.sucChuaToiDa)
+    return cacPhong.filter((phong) => phong.is_active !== false
+      && Number.isSafeInteger(phong.sucChuaToiDa)
       && phong.sucChuaToiDa > 0
       && !this.coTrungLich(phong.maPhong, ngayNhan, ngayTra, cacDon, hienTai));
   }
