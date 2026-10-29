@@ -1,20 +1,7 @@
 ﻿import { useEffect, useMemo, useState } from 'react'
 import './StaffPortal.css'
 
-const API = 'https://canlufoxuqllcbjquyjo.supabase.co/rest/v1'
-const SUPABASE_URL = 'https://canlufoxuqllcbjquyjo.supabase.co'
-const GUEST_ID_BUCKET = 'guest-identification'
-const KEY = 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
-const headers = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }
-
-function authenticatedHeaders(extra = {}) {
-  let accessToken = ''
-  try {
-    const session = JSON.parse(localStorage.getItem('knock_manager_session') || sessionStorage.getItem('knock_manager_session') || '{}')
-    accessToken = session.access_token || ''
-  } catch { /* Dùng public key fallback nếu không có phiên */ }
-  return { ...headers, ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}), ...extra }
-}
+import { managerOperations } from '../manager-operations.js'
 
 const MANAGER_NAV = [
   ['overview', 'Tổng quan', '⌂'],
@@ -23,7 +10,7 @@ const MANAGER_NAV = [
   ['revenue', 'Báo cáo doanh thu', '▥'],
 ]
 
-const today = () => new Date().toLocaleDateString('sv-SE')
+const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
 const money = (value) => `${new Intl.NumberFormat('vi-VN').format(Number(value) || 0)}đ`
 const dateText = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString('vi-VN') : '—'
 const roomsIn = (booking) => [...new Set([...(booking.room_ids || []), booking.room_id].filter(Boolean).map(String))]
@@ -38,12 +25,6 @@ const statusName = (status) => ({
 }[status] || status || 'Chưa rõ')
 
 const activeOn = (booking, day) => !cancelled(booking) && booking.check_in <= day && booking.check_out > day
-async function readTable(table, query) {
-  const response = await fetch(`${API}/${table}?${query}`, { headers: authenticatedHeaders() })
-  if (!response.ok) throw new Error(`Không đọc được ${table}: ${response.status} ${await response.text()}`)
-  return response.json()
-}
-
 function exportToCsvFile(filename, headers, rows) {
   const bom = '\uFEFF'
   const csvContent = bom + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n')
@@ -112,21 +93,22 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [report, setReport] = useState(null)
+  const [working, setWorking] = useState(false)
 
   async function refresh() {
     setLoading(true)
     setError('')
     try {
-      const [roomRows, bookingRows] = await Promise.all([
-        readTable('rooms', 'select=*&order=id'),
-        readTable('bookings', 'select=*&order=created_at.desc'),
-      ])
-      setRooms(roomRows || [])
-      setBookings(bookingRows || [])
+      const data = preview ? { rooms: [], bookings: [], report: managerOperations.summarize([], []) } : await managerOperations.load()
+      setRooms(data.rooms)
+      setBookings(data.bookings)
+      setReport(data.report)
     } catch (err) {
       setError(err.message || 'Không thể kết nối Supabase.')
       setRooms([])
       setBookings([])
+      setReport(null)
     } finally {
       setLoading(false)
     }
@@ -141,7 +123,8 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   const liveBookings = bookings.filter((booking) => !cancelled(booking))
   const arrivals = liveBookings.filter((booking) => booking.status === 'da_dat' && booking.check_in <= today())
   const departures = liveBookings.filter((booking) => booking.status === 'da_nhan_phong' && booking.check_out <= today())
-  const roomsFreeToday = rooms.filter((room) => !liveBookings.some((booking) => roomsIn(booking).includes(String(room.id)) && activeOn(booking, today()))).length
+  const activeRooms = rooms.filter((room) => room.is_active !== false)
+  const roomsFreeToday = activeRooms.filter((room) => !liveBookings.some((booking) => roomsIn(booking).includes(String(room.id)) && activeOn(booking, today()))).length
   const pendingPayments = bookings.filter((booking) => booking.status === 'cho_thanh_toan')
 
   const filtered = useMemo(() => bookings.filter((booking) => {
@@ -150,63 +133,39 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   }), [bookings, search])
 
   const roomName = (id) => rooms.find((room) => String(room.id) === String(id))?.name || id
-  const roomGroups = Object.entries(rooms.reduce((groups, room) => {
-    const key = room.type || 'Chưa phân hạng'
-    groups[key] ||= []
-    groups[key].push(room)
-    return groups
-  }, {}))
+  const roomGroups = (report?.roomTypes || []).map((group) => [group.type, group])
 
-  async function patchBooking(booking, patch, message) {
-    if (preview) {
-      setBookings((all) => all.map((item) => item.id === booking.id ? { ...item, ...patch } : item))
-      setSelected((prev) => prev ? { ...prev, ...patch } : null)
-      setNotice(message)
-      return
-    }
+  async function patchBooking(booking, action, amount) {
+    if (working) return
+    setWorking(true)
     setError('')
     setNotice('')
     try {
-      const response = await fetch(`${API}/bookings?id=eq.${encodeURIComponent(booking.id)}`, {
-        method: 'PATCH',
-        headers: authenticatedHeaders({ Prefer: 'return=representation' }),
-        body: JSON.stringify(patch),
-      })
-      if (!response.ok) throw new Error(await response.text())
-      const rows = await response.json()
-      const updated = rows[0] || { ...booking, ...patch }
-      setBookings((all) => all.map((item) => item.id === booking.id ? updated : item))
+      if (preview) throw new Error('Chế độ xem thử không ghi dữ liệu.')
+      const updated = action === 'approve'
+        ? await managerOperations.approve(booking.id, amount)
+        : await managerOperations.reject(booking.id)
       setSelected(updated)
-      setNotice(message)
+      await refresh()
+      setNotice(action === 'approve' ? 'Đã duyệt chuyển khoản và lưu đơn.' : 'Đã từ chối đơn chờ chuyển khoản.')
     } catch (err) {
       setError(`Không cập nhật được đơn: ${err.message}`)
-    }
+    } finally { setWorking(false) }
   }
 
   async function toggleRoomInactive(room) {
-    const currentActive = room.is_active !== false
-    const nextActive = !currentActive
-    const msg = nextActive ? `Đã mở hoạt động phòng ${room.name} (Active).` : `Đã khóa phòng ${room.name} để bảo trì (Inactive).`
-
-    if (preview) {
-      setRooms((all) => all.map((item) => String(item.id) === String(room.id) ? { ...item, is_active: nextActive } : item))
-      setNotice(msg)
-      return
-    }
+    if (working) return
+    setWorking(true)
     setError('')
     setNotice('')
     try {
-      const response = await fetch(`${API}/rooms?id=eq.${encodeURIComponent(room.id)}`, {
-        method: 'PATCH',
-        headers: authenticatedHeaders({ Prefer: 'return=representation' }),
-        body: JSON.stringify({ is_active: nextActive }),
-      })
-      if (!response.ok) throw new Error(await response.text())
-      setRooms((all) => all.map((item) => String(item.id) === String(room.id) ? { ...item, is_active: nextActive } : item))
-      setNotice(msg)
+      if (preview) throw new Error('Chế độ xem thử không ghi dữ liệu.')
+      const updated = await managerOperations.toggleRoom(room.id)
+      await refresh()
+      setNotice(updated.is_active ? `Đã mở phòng ${updated.name}.` : `Đã khóa phòng ${updated.name}.`)
     } catch (err) {
       setError(`Không đổi được trạng thái phòng: ${err.message}`)
-    }
+    } finally { setWorking(false) }
   }
 
   function navigate(key) {
@@ -226,7 +185,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
       {preview && (
         <div className="staff-preview-banner">
           <strong>ĐANG XEM THỬ</strong>
-          <span>Dữ liệu đọc từ Supabase · Thao tác chỉ lưu trong phiên xem thử</span>
+          <span>Chế độ xem thử · Không đọc hoặc ghi Supabase</span>
           <a href="#manager-login">Đến đăng nhập</a>
         </div>
       )}
@@ -280,6 +239,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
         <div className="staff-content">
           {error && <div className="staff-alert error" role="alert"><strong>Không thể hoàn thành thao tác</strong><span>{error}</span></div>}
           {notice && <div className="staff-alert success" role="status">{notice}</div>}
+          {report?.excludedBookings?.length > 0 && <div className="staff-alert error" role="alert"><strong>Doanh thu tạm tính, chưa đủ dữ liệu</strong><span>Đã loại {report.excludedBookings.length} đơn có số tiền không hợp lệ: {report.excludedBookings.map((item) => item.code).join(', ')}. Hãy đối chiếu tiền thực thu của các đơn này.</span></div>}
 
           {loading ? (
             <div className="staff-loading"><i/>Đang tải dữ liệu quản trị…</div>
@@ -299,7 +259,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                   </div>
 
                   <div className="staff-metrics compact">
-                    <Metric label="Đơn chờ duyệt cọc" value={`${pendingPayments.length} đơn`} detail={`Tổng ${money(pendingPayments.reduce((sum, b) => sum + (Number(b.total_price) || 0), 0))}`} tone="gold" />
+                    <Metric label="Đơn chờ duyệt cọc" value={`${pendingPayments.length} đơn`} detail={`Tổng đơn hợp lệ ${report?.revenue ? money(report.revenue.choThanhToan) : '—'}`} tone="gold" />
                     <Metric label="Cần nhận phòng hôm nay" value={`${arrivals.length} đơn`} detail="Đơn đã đặt đến hạn check-in" />
                     <Metric label="Cần trả phòng hôm nay" value={`${departures.length} đơn`} detail="Khách đang lưu trú đến hạn check-out" />
                     <Metric label="Phòng hoạt động" value={`${rooms.filter((r) => r.is_active !== false).length} / ${rooms.length}`} detail="Phòng đang mở nhận khách" />
@@ -318,9 +278,9 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                     </section>
 
                     <section className="staff-overview-details">
-                      <InfoCard label="Doanh thu tạm tính" value={money(liveBookings.reduce((sum, b) => sum + (Number(b.total_price) || 0), 0))} />
+                      <InfoCard label={report?.excludedBookings?.length ? "Doanh thu tạm tính (chưa đủ)" : "Doanh thu tạm tính"} value={report?.revenue ? money(report.revenue.tongDoanhThuHieuLuc) : '—'} />
                       <InfoCard label="Tổng lượt đặt phòng" value={`${bookings.length} lượt đặt`} />
-                      <InfoCard label="Tỷ lệ lấp đầy hôm nay" value={`${Math.round(((rooms.length - roomsFreeToday) / (rooms.length || 1)) * 100)}%`} />
+                      <InfoCard label="Tỷ lệ lấp đầy hôm nay" value={`${Math.round(report?.occupancy.tyLePhanTram || 0)}%`} />
                       <small>Số liệu quản trị theo thời gian thực.</small>
                     </section>
                   </div>
@@ -407,6 +367,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                         rooms={rooms}
                         close={() => setSelected(null)}
                         update={patchBooking}
+                        working={working}
                       />
                     )}
                   </div>
@@ -439,7 +400,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                       <PanelTitle eyebrow="HẠNG PHÒNG" title="Nhóm phòng hiện có" />
                       <div className="staff-type-grid">
                         {roomGroups.map(([type, group]) => (
-                          <RoomTypeCard key={type} type={type} rooms={group} />
+                          <RoomTypeCard key={type} type={type} group={group} rooms={rooms.filter((room) => group.roomIds.includes(room.id))} />
                         ))}
                       </div>
                     </section>
@@ -451,6 +412,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
               {tab === 'revenue' && (
                 <Revenue
                   bookings={bookings}
+                  report={report}
                   roomName={roomName}
                   onSelect={setSelected}
                 />
@@ -466,6 +428,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
           rooms={rooms}
           close={() => setSelected(null)}
           update={patchBooking}
+          working={working}
         />
       )}
     </div>
@@ -584,13 +547,11 @@ function RoomDirectory({ rooms, liveBookings, onToggleInactive }) {
   )
 }
 
-function RoomTypeCard({ type, rooms }) {
-  const prices = rooms.map((room) => Number(room.price) || 0)
-  const capacities = rooms.map((room) => Number(room.max_guests) || 0)
-  const lowest = Math.min(...prices)
-  const highest = Math.max(...prices)
-  const minCapacity = Math.min(...capacities)
-  const maxCapacity = Math.max(...capacities)
+function RoomTypeCard({ type, rooms, group }) {
+  const lowest = group.minPrice
+  const highest = group.maxPrice
+  const minCapacity = group.minCapacity
+  const maxCapacity = group.maxCapacity
   return (
     <article className="staff-type-card">
       <strong>{type}</strong>
@@ -646,7 +607,10 @@ function BookingTable({ rows, roomName, onSelect }) {
   )
 }
 
-function BookingDetail({ booking, rooms, close, update, inline = false }) {
+function BookingDetail({ booking, rooms, close, update, working = false, inline = false }) {
+  const [paid, setPaid] = useState('')
+  const [confirmed, setConfirmed] = useState(false)
+  useEffect(() => { setPaid(booking.deposit_paid || ''); setConfirmed(false) }, [booking.id])
   const roomNames = roomsIn(booking).map((id) => rooms.find((room) => String(room.id) === id)?.name || id)
 
   const panel = (
@@ -688,18 +652,24 @@ function BookingDetail({ booking, rooms, close, update, inline = false }) {
 
       <div className="staff-detail-actions">
         {booking.status === 'cho_thanh_toan' && (
+          <>
+          <label className="staff-form-field">Tiền cọc đã đối chiếu (30% hoặc 100% tổng đơn)<input type="number" min="0" value={paid} onChange={(event) => setPaid(event.target.value)} /></label>
+          <label className="staff-form-field"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Đã đối chiếu giao dịch ngân hàng</label>
           <button
             className="staff-button primary"
-            onClick={() => update(booking, { status: 'da_dat' }, `Đã duyệt thanh toán thành công cho đơn ${booking.booking_code || booking.id}.`)}
+            disabled={working || !confirmed}
+            onClick={() => update(booking, 'approve', paid)}
           >
             ✓ Duyệt thanh toán cọc
           </button>
+          </>
         )}
 
-        {!cancelled(booking) && (
+        {booking.status === 'cho_thanh_toan' && (
           <button
             className="staff-button danger"
-            onClick={() => update(booking, { status: 'da_huy' }, 'Đã từ chối và hủy đơn đặt phòng.')}
+            disabled={working}
+            onClick={() => update(booking, 'reject')}
           >
             Từ chối / Hủy đơn
           </button>
@@ -715,10 +685,12 @@ function BookingDetail({ booking, rooms, close, update, inline = false }) {
   )
 }
 
-function Revenue({ bookings, roomName, onSelect }) {
-  const confirmed = bookings.filter((booking) => !cancelled(booking) && ['da_dat', 'da_nhan_phong', 'da_tra_phong'].includes(booking.status))
-  const value = confirmed.reduce((sum, booking) => sum + (Number(booking.total_price) || 0), 0)
-  const pending = bookings.filter((booking) => booking.status === 'cho_thanh_toan').reduce((sum, booking) => sum + (Number(booking.total_price) || 0), 0)
+function Revenue({ bookings, report, roomName, onSelect }) {
+  const excludedIds = new Set((report?.excludedBookings || []).map((item) => item.id))
+  const confirmed = bookings.filter((booking) => !excludedIds.has(booking.id) && !cancelled(booking) && ['da_dat', 'da_nhan_phong', 'da_tra_phong'].includes(booking.status))
+  const excluded = bookings.filter((booking) => excludedIds.has(booking.id))
+  const value = report?.revenue ? money(report.revenue.tongDoanhThuHieuLuc) : '—'
+  const pending = report?.revenue ? money(report.revenue.choThanhToan) : '—'
 
   return (
     <>
@@ -733,13 +705,13 @@ function Revenue({ bookings, roomName, onSelect }) {
       </div>
 
       <div className="staff-alert info">
-        <strong>Dữ liệu doanh thu thực tế</strong>
-        <span>Tổng giá trị đơn đã xác nhận hoặc đã thanh toán thành công.</span>
+        <strong>{excluded.length ? 'Báo cáo tạm tính từ đơn hợp lệ' : 'Dữ liệu doanh thu thực tế'}</strong>
+        <span>{excluded.length ? `${excluded.length} đơn cần đối chiếu chưa được cộng vào báo cáo và file xuất.` : 'Tổng giá trị đơn đã xác nhận hoặc đã thanh toán thành công.'}</span>
       </div>
 
       <div className="staff-metrics">
-        <Metric label="Tổng giá trị đơn hiệu lực" value={money(value)} detail={`${confirmed.length} đơn đã xác nhận/hoàn tất`} />
-        <Metric label="Chờ thanh toán cọc" value={money(pending)} detail={`${bookings.filter((b) => b.status === 'cho_thanh_toan').length} đơn`} />
+        <Metric label={excluded.length ? 'Giá trị đơn hợp lệ (tạm tính)' : 'Tổng giá trị đơn hiệu lực'} value={value} detail={`${confirmed.length} đơn đã xác nhận/hoàn tất`} />
+        <Metric label="Chờ thanh toán cọc" value={pending} detail={`${bookings.filter((b) => b.status === 'cho_thanh_toan').length} đơn`} />
         <Metric label="Đã hủy" value={bookings.filter(cancelled).length} detail="Không tính vào tổng doanh thu" />
       </div>
 
@@ -752,6 +724,7 @@ function Revenue({ bookings, roomName, onSelect }) {
         />
         <BookingTable rows={confirmed} roomName={roomName} onSelect={onSelect} />
       </section>
+      {excluded.length > 0 && <section className="staff-panel"><PanelTitle eyebrow="CẦN ĐỐI CHIẾU" title={`${excluded.length} đơn không tính vào doanh thu`} /><BookingTable rows={excluded} roomName={roomName} onSelect={onSelect} /></section>}
     </>
   )
 }

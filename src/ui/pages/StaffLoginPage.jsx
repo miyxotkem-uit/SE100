@@ -3,16 +3,9 @@ import heroVisible from '../assets/landing-hero-visible.png'
 import heroHidden from '../assets/landing-hero-hidden.png'
 import roomPhotograph from '../assets/landing-room-photograph.png'
 import './StaffLoginPage.css'
+import { signInManager, recoverManagerPassword } from '../manager-repository.js'
 
-const SUPABASE_URL = 'https://canlufoxuqllcbjquyjo.supabase.co'
-const SUPABASE_KEY = 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
 const photos = [heroVisible, heroHidden, roomPhotograph]
-
-function getRole(user) {
-  const role = String(user?.app_metadata?.role || '').toLowerCase()
-  if (['manager', 'owner', 'quan_ly', 'quản lý'].includes(role)) return 'manager'
-  return 'manager'
-}
 
 export default function StaffLoginPage({ onAuthenticated, onPreviewManager }) {
   const [email, setEmail] = useState('')
@@ -60,24 +53,8 @@ export default function StaffLoginPage({ onAuthenticated, onPreviewManager }) {
     if (!password) { setFieldErrors({ password: 'Vui lòng nhập mật khẩu.' }); return }
     setBusy(true)
     try {
-      const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-        method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: normalizedEmail, password })
-      })
-      const result = await response.json()
-      if (!response.ok) {
-        const code = String(result.code || result.error || '').toLowerCase()
-        if (response.status === 400 && ['invalid_credentials', 'invalid_grant'].includes(code)) {
-          setFieldErrors({ password: 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.' })
-          return
-        }
-        if (response.status === 429) throw new Error('Bạn thử đăng nhập quá nhiều lần. Vui lòng đợi một chút rồi thử lại.')
-        throw new Error(result.msg || result.message || result.error_description || 'Không kết nối được dịch vụ đăng nhập.')
-      }
-      const role = getRole(result.user)
-      const session = { access_token: result.access_token, refresh_token: result.refresh_token, expires_at: Date.now() + (Number(result.expires_in) || 3600) * 1000, user: result.user, role }
-      localStorage.removeItem('knock_manager_session'); sessionStorage.removeItem('knock_manager_session')
-      ;(remember ? localStorage : sessionStorage).setItem('knock_manager_session', JSON.stringify(session))
-      onAuthenticated({ user: result.user, role })
+      const session = await signInManager(normalizedEmail, password, remember)
+      onAuthenticated({ user: session.user, role: 'manager' })
     } catch (err) { setError(err.message || 'Đăng nhập chưa thành công. Vui lòng thử lại.') }
     finally { setBusy(false) }
   }
@@ -86,10 +63,7 @@ export default function StaffLoginPage({ onAuthenticated, onPreviewManager }) {
     setError(''); setMessage('')
     if (!email.trim()) { setError('Nhập email quản trị để nhận liên kết đặt lại mật khẩu.'); return }
     try {
-      const response = await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(window.location.origin + '/#manager-login')}`, {
-        method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim() })
-      })
-      if (!response.ok) { const result = await response.json(); throw new Error(result.msg || result.message || 'Không gửi được email khôi phục.') }
+      await recoverManagerPassword(email.trim())
       setMessage('Nếu email thuộc một tài khoản quản lý, liên kết đặt lại mật khẩu sẽ được gửi đến hộp thư đó.')
     } catch (err) { setError(err.message) }
   }
