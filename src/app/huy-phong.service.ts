@@ -131,15 +131,17 @@ export class HuyPhongUseCase {
       );
     }
 
-    const trangThaiTaiKhoanHienTai =
-      thongTin.refundStatus === 'da_tiep_nhan_tai_khoan' || thongTin.refundStatus === 'da_nhan_tai_khoan'
-        ? 'daNhan'
-        : 'chuaNhan';
+    if (thongTin.status !== 'da_huy' && thongTin.rawBooking?.status !== 'da_huy') {
+      throw new RangeError('Không thể tiếp nhận tài khoản hoàn tiền');
+    }
+    if (thongTin.refundStatus !== 'cho_cap_nhat_tai_khoan') {
+      throw new RangeError('Không thể tiếp nhận tài khoản hoàn tiền');
+    }
 
     const ketQuaTiepNhan: TaiKhoanHoanDaNhan = this.luatService.tiepNhanTaiKhoanHoan(
-      trangThaiTaiKhoanHienTai,
+      'chuaNhan',
       taiKhoan,
-      Number(thongTin.refundAmount || 1),
+      Number(thongTin.refundAmount),
     );
 
     // Cập nhật CSDL qua tầng infra
