@@ -13,6 +13,9 @@ import ContactPage from './pages/ContactPage.jsx'
 import CancellationPage from './pages/CancellationPage/CancellationPage.jsx'
 import StaffLoginPage from './pages/StaffLoginPage.jsx'
 import StaffPortal from './pages/StaffPortal.jsx'
+import ManagerLoginPage from './pages/ManagerLoginPage.jsx'
+import ManagerPortal from './pages/ManagerPortal.jsx'
+import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
@@ -101,9 +104,19 @@ function storedStaffUser() {
   } catch { return null }
 }
 
+function storedManagerUser() {
+  try {
+    const raw = localStorage.getItem('knock_manager_session') || sessionStorage.getItem('knock_manager_session')
+    const session = raw ? JSON.parse(raw) : null
+    return managerRole(session?.user) && (Number(session.expires_at) > Date.now() || session.refresh_token) ? session.user : null
+  } catch { return null }
+}
+
 export default function App() {
   const [staffRoute, setStaffRoute] = useState(() => window.location.hash)
   const [staffUser, setStaffUser] = useState(storedStaffUser)
+  const [managerRoute, setManagerRoute] = useState(() => window.location.hash)
+  const [managerUser, setManagerUser] = useState(storedManagerUser)
   const [screen, setScreen] = useState('home')
   const currentScreen = useRef('home')
   const redirectTimer = useRef(null)
@@ -122,18 +135,21 @@ export default function App() {
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
 
   useEffect(() => {
-    const syncHash = () => setStaffRoute(window.location.hash)
+    const syncHash = () => { setStaffRoute(window.location.hash); setManagerRoute(window.location.hash) }
     const expireSession = () => {
       setStaffUser(null)
       window.location.hash = '#staff-login'
     }
+    const expireManagerSession = () => { setManagerUser(null); window.location.hash = '#manager-login' }
     window.addEventListener('hashchange', syncHash)
     window.addEventListener('popstate', syncHash)
     window.addEventListener('staff-auth-expired', expireSession)
+    window.addEventListener('manager-auth-expired', expireManagerSession)
     return () => {
       window.removeEventListener('hashchange', syncHash)
       window.removeEventListener('popstate', syncHash)
       window.removeEventListener('staff-auth-expired', expireSession)
+      window.removeEventListener('manager-auth-expired', expireManagerSession)
     }
   }, [])
 
@@ -277,6 +293,23 @@ export default function App() {
       redirectTimer.current = null
       navigate('success', { replace: true })
     }, 1400)
+  }
+
+  if (['#manager-login', '#manager-portal', '#manager-preview'].includes(managerRoute)) {
+    if (managerRoute === '#manager-preview') {
+      return <ManagerPortal preview user={{ email: 'Xem thử' }} onLogout={() => { window.location.hash = '#manager-login' }} />
+    }
+    if (managerRoute === '#manager-login' || !managerUser) {
+      return <ManagerLoginPage
+        onAuthenticated={({ user }) => { setManagerUser(user); window.location.hash = '#manager-portal' }}
+        onPreviewManager={() => { window.location.hash = '#manager-preview' }}
+      />
+    }
+    return <ManagerPortal user={managerUser} onLogout={() => {
+      clearManagerSession()
+      setManagerUser(null)
+      window.location.hash = '#manager-login'
+    }} />
   }
 
   if (['#staff-login', '#staff-portal', '#staff-preview'].includes(staffRoute)) {

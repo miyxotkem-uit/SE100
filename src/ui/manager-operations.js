@@ -1,0 +1,90 @@
+import { LuatQuanLyCore } from '../domain/luat-quan-ly.core.ts'
+import * as repository from './manager-repository.js'
+
+const roomsIn = (booking) => [...new Set([...(booking.room_ids || []), booking.room_id].filter(Boolean).map(String))]
+const money = (value, label) => {
+  const number = Number(value)
+  if (!Number.isSafeInteger(number) || number < 0) throw new RangeError(`${label} không hợp lệ.`)
+  return number
+}
+const vietnamDate = (date) => new Date(date.getTime() + 7 * 3600000).toISOString().slice(0, 10)
+const nextDate = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
+
+export function createManagerOperations(repo = repository, rules = new LuatQuanLyCore(), now = () => new Date()) {
+  function domainBookings(bookings, activeRoomIds = null) {
+    return bookings.flatMap((booking) => roomsIn(booking)
+      .filter((id) => !activeRoomIds || activeRoomIds.has(id))
+      .map((id) => ({
+        maPhong: id, ngayNhan: booking.check_in, ngayTra: booking.check_out,
+        trangThai: booking.status, total_price: money(booking.total_price, 'Tổng tiền'),
+        tienCocDaTra: money(booking.deposit_paid ?? 0, 'Tiền cọc'),
+        soTienDaThuThem: money(booking.additional_paid ?? 0, 'Tiền thu thêm'),
+        batDauGiu: booking.created_at ? new Date(booking.created_at) : undefined,
+      })))
+  }
+
+  async function load() {
+    const data = await repo.readManagerData()
+    return { ...data, report: summarize(data.rooms, data.bookings) }
+  }
+
+  function summarize(rooms, bookings) {
+    const role = 'manager'
+    if (!rules.kiemTraQuyenQuanLy(role, 'xem_doanh_thu')) throw new Error('Không có quyền xem báo cáo.')
+    const validBookings = []
+    const excludedBookings = []
+    for (const booking of bookings) {
+      try {
+        const row = {
+          trangThai: booking.status,
+          total_price: money(booking.total_price, 'Tổng tiền')
+            + money(booking.early_checkin_fee ?? 0, 'Phụ thu nhận sớm')
+            + money(booking.late_checkout_fee ?? 0, 'Phụ thu trả trễ')
+            + money(booking.additional_fee ?? 0, 'Phụ thu phát sinh'),
+          tienCocDaTra: money(booking.deposit_paid ?? 0, 'Tiền cọc'),
+          soTienDaThuThem: money(booking.additional_paid ?? 0, 'Tiền thu thêm'),
+        }
+        rules.tinhBaoCaoDoanhThu([row])
+        validBookings.push(row)
+      } catch (error) {
+        excludedBookings.push({ id: booking.id, code: booking.booking_code || booking.id, reason: error.message })
+      }
+    }
+    const active = rooms.filter((room) => room.is_active !== false)
+    const day = vietnamDate(now())
+    const revenue = rules.tinhBaoCaoDoanhThu(validBookings)
+    return {
+      roomTypes: rules.thongKeHangPhong(rooms),
+      revenue, excludedBookings,
+      occupancy: rules.tinhTyLeLapDay(domainBookings(bookings, new Set(active.map((room) => String(room.id)))), active.length, day, nextDate(day)),
+    }
+  }
+
+  async function transfer(id, approved, received = 0) {
+    const booking = await repo.readManagerBooking(id)
+    const total = money(booking.total_price, 'Tổng tiền')
+    if (money(booking.deposit_paid ?? 0, 'Tiền cọc hiện có') !== 0) {
+      throw new RangeError('Đơn đã nhận tiền cọc; không xử lý theo luồng chờ chuyển khoản.')
+    }
+    const paid = money(received, 'Tiền cọc đã nhận')
+    const status = rules.xuLyChuyenKhoan('manager', booking.status, booking.payment_method, booking.receipt_url, paid, total, approved)
+    const patch = approved
+      ? { status, deposit_paid: paid }
+      : { status, cancelled_at: now().toISOString(), cancellation_reason: 'Quản lý từ chối chuyển khoản', refund_amount: 0, refund_deduction: 0 }
+    return repo.updateManagerBooking(id, booking.status, patch)
+  }
+
+  async function toggleRoom(id) {
+    const [room, data] = await Promise.all([repo.readManagerRoom(id), repo.readManagerData()])
+    const currentActive = room.is_active !== false
+    const result = rules.chuyenTrangThaiHoatDongPhong(
+      { ...room, is_active: currentActive }, !currentActive,
+      domainBookings(data.bookings), now(), 'manager',
+    )
+    return repo.updateManagerRoom(id, currentActive, result.is_active)
+  }
+
+  return { load, summarize, approve: (id, paid) => transfer(id, true, paid), reject: (id) => transfer(id, false, 0), toggleRoom }
+}
+
+export const managerOperations = createManagerOperations()
