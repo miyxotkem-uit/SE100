@@ -138,6 +138,8 @@ class HuyPhongRepository {
       maskedEmail: this._anEmail(booking.guest_email || ''),
       initialStatus: currentUIStatus,
       status: isCancelled ? 'da_huy' : booking.status,
+      checkIn: booking.check_in,
+      checkOut: booking.check_out,
       policyRule: `Áp dụng ví dụ: hủy trước ${policyDeadline}, hoàn 100% cọc.`,
       accountInfo: {
         bank,
@@ -225,15 +227,6 @@ class HuyPhongRepository {
     if (!Array.isArray(data) || data.length !== 1) {
       throw new Error('Tài khoản nhận hoàn đã được tiếp nhận hoặc đơn không còn đủ điều kiện')
     }
-
-    this._cache.set(bookingCode, {
-      ...(this._cache.get(bookingCode) || {}),
-      bank: data[0].refund_bank,
-      accountNumber: data[0].refund_account_number,
-      accountHolder: data[0].refund_account_holder,
-      refundStatus: data[0].refund_status,
-      receivedAt: data[0].refund_received_at
-    })
     return data[0]
   }
 

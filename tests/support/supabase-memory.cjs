@@ -14,6 +14,8 @@ class Query {
   update(values) { this.action = 'update'; this.values = values; return this; }
   delete() { this.action = 'delete'; return this; }
   eq(key, value) { this.filters.push(r => r[key] === value); return this; }
+  gt(key, value) { this.filters.push(r => r[key] > value); return this; }
+  is(key, value) { this.filters.push(r => (r[key] ?? null) === value); return this; }
   in(key, values) { this.filters.push(r => values.includes(r[key])); return this; }
   or(expression) {
     const roomId = expression.match(/room_id\.eq\.([^,]+)/)?.[1];
