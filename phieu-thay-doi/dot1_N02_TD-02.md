@@ -6,8 +6,8 @@
 | Hệ thống | Quản lý homestay vài phòng |
 | Đợt | 1 |
 | Mã đợt | 6ALT |
-| Ngày chạy | 2026-10-31 · người chạy N02-B · công cụ Antigravity |
-| Commit kho | d167a501d1ddce7493d92daa161b8f8367aee13a |
+| Ngày chạy | 2026-10-31 · người chạy N02-C · công cụ Antigravity |
+| Commit kho | 05814b5b01623befafa8a83b7bedd78d5eb6b71a |
 | Mã phiếu | TD-02 · theo ma trận: đợt 1, vị trí 2 |
 
 ## Hồ sơ kho dùng cho phiếu
@@ -16,7 +16,7 @@
 - Trạng thái của ĐTTT: `cho_thanh_toan`, `cho_duyet_coc`, `da_dat`, `da_nhan_phong`, `da_tra_phong`, `da_huy`, `no_show` · nguồn: `diagrams/state.mmd:4-10` · theo quy tắc H7
 - Luồng chính của ĐTTT: `cho_thanh_toan` -> `da_dat` -> `da_nhan_phong` -> `da_tra_phong` (kết thúc thành công: `da_tra_phong`; kết thúc không thành công: `da_huy`; kết thúc khác: `no_show`) · nguồn: `diagrams/state.mmd:12-30, 52-54` · theo quy tắc H7
 - Đường tạo ĐTTT: Liệt kê ở mục Chi tiết may đo · nguồn: `diagrams/use-case.mmd:11`, `src/app/dat-phong.service.ts:194`, `src/infra/datPhongRepository.js:12`, `src/ui/App.jsx:296`, `src/infra/huyPhongRepository.js:257`, `src/infra/nhanVienRepository.js:369`, `src/infra/quanLyRepository.js:537` · theo quy tắc H11
-- Người phụ trách tệp liên quan: `diagrams/state.mmd:2` (N02-C), `diagrams/use-case.mmd:2` (N02-C), `diagrams/class.mmd:2` (N02-A), `docs/dac-ta-UC-01.md:3` (N02-C), `docs/dac-ta-UC-02.md:3` (N02-B), `docs/luong-loi.md:3` (N02-C) · theo quy tắc H12
+- Người phụ trách tệp liên quan: `diagrams/state.mmd:2` (N02-C), `diagrams/use-case.mmd:2` (N02-C), `diagrams/class.mmd:2` (N02-A), `docs/dac-ta-UC-01.md:3` (N02-C), `docs/dac-ta-UC-02.md:3` (N02-B), `docs/luong-loi.md:3` (N02-C), `docs/chinh-sach-dat-phong.md:3` (N02-C) · theo quy tắc H12
 
 ## Tình huống khung (nguyên văn)
 Sau một thời gian chạy thử, khách hàng thấy vài <tác nhân chính> giữ rất nhiều <ĐTTT> chưa xong cùng lúc, làm người khác không dùng được. Khách yêu cầu luật mới: mỗi <tác nhân chính> chỉ được có một số <ĐTTT> đang mở. Luật phải đúng dù <ĐTTT> được tạo từ đâu. Quản trị viên được cho một người vượt giới hạn khi có lý do.
