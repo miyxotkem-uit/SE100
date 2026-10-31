@@ -1,0 +1,93 @@
+classDiagram
+%% Phụ trách: N02-A
+  class LuatDatPhongModule
+
+  class LuatDatPhongService {
+    +kiemTraNgay(ngayNhan, ngayTra, homNay)
+    +kiemTraSucChua(soKhach, sucChuaToiDa)
+    +conTrongHanGiuPhong(batDauGiu, hienTai)
+    +coTrungLich(maPhong, ngayNhan, ngayTra, cacDon, hienTai)
+  }
+
+  class DatPhongUseCase {
+    -anhXaDonHienCo(records)
+    +timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
+    +datPhong(thongTinDayDu)
+    +ghiNhanThanhToan(bookingCode, receiptUrl)
+    +duyetCoc(bookingCode, hopLe)
+  }
+
+  class IPhongRepository {
+    +docDanhSachPhong()
+    +docPhongTheoId(id)
+  }
+  <<interface>> IPhongRepository
+
+  class IDatPhongRepository {
+    +docDatPhongTheoPhong(roomId)
+    +luuDonDatPhong(don)
+    +docDatPhongTheoMa(bookingCode)
+    +capNhatTrangThai(bookingCode, status, extra, condition)
+  }
+  <<interface>> IDatPhongRepository
+
+  class PhongRepository {
+    +docDanhSachPhong()
+    +docPhongTheoId(id)
+  }
+
+  class DatPhongRepository {
+    +luuDonDatPhong(don)
+    +docDanhSachDatPhong()
+    +docDatPhongTheoId(id)
+    +docDatPhongTheoPhong(roomId)
+    +docDatPhongTheoMa(bookingCode)
+    +capNhatTrangThai(bookingCode, status, extra, condition)
+    +xoaDonDatPhong(id)
+  }
+
+  class LuatHuyPhongService {
+    +kiemTraDuocPhepHuy(trangThai, thoiDiem, ngayNhan)
+    +tinhTiLeHoanCoc(ngayNhan, thoiDiem)
+    +huyDon(don, lyDo, thoiDiem)
+    +kiemTraTaiKhoanHoan(thongTinTK)
+  }
+
+  class HuyPhongUseCase {
+    +layThongTinHuy(bookingCode)
+    +xacNhanHuyPhong(bookingCode, lyDo)
+    +capNhatTaiKhoanHoan(bookingCode, thongTinTK)
+  }
+
+  class IHuyPhongRepository {
+    +docThongTinHuyPhong(bookingCode)
+    +xacNhanHuyPhong(bookingCode, duLieuHuy)
+    +capNhatTaiKhoanHoanTien(bookingCode, thongTinTK)
+  }
+  <<interface>> IHuyPhongRepository
+
+  class HuyPhongRepository {
+    +docThongTinHuyPhong(bookingCode)
+    +xacNhanHuyPhong(bookingCode, duLieuHuy)
+    +capNhatTaiKhoanHoanTien(bookingCode, thongTinTK)
+  }
+
+  class Supabase {
+    +select(bang, dieuKien)
+    +insert(bang, banGhi)
+    +update(bang, duLieu, dieuKien)
+  }
+
+  LuatDatPhongModule ..> LuatDatPhongService : đăng ký provider
+  DatPhongUseCase --> LuatDatPhongService : kiểm tra luật
+  DatPhongUseCase ..> IPhongRepository : đọc phòng
+  DatPhongUseCase ..> IDatPhongRepository : đọc và lưu đơn
+  PhongRepository ..|> IPhongRepository
+  DatPhongRepository ..|> IDatPhongRepository
+  PhongRepository --> Supabase : truy vấn CSDL
+  DatPhongRepository --> Supabase : truy vấn CSDL
+
+  HuyPhongUseCase --> LuatHuyPhongService : kiểm tra luật hủy
+  HuyPhongUseCase ..> IHuyPhongRepository : thao tác đơn hủy
+  HuyPhongRepository ..|> IHuyPhongRepository
+  HuyPhongRepository --> Supabase : truy vấn CSDL

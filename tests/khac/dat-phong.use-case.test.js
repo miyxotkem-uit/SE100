@@ -131,7 +131,9 @@ test('UC-02: Đặt combo nhiều phòng thành công và lưu đúng danh sách
   assert.equal(don.nights, 2);
   // (500000 + 1500000) * 2 = 4000000
   assert.equal(don.totalPrice, 4000000);
-  assert.equal(don.depositPaid, 4000000);
+  assert.equal(don.status, 'cho_thanh_toan');
+  assert.equal(don.depositPaid, 0);
+  assert.equal(don.paymentAmount, 4000000);
 });
 
 test('UC-02 & BR-03: Đặt phòng có phụ thu người lớn và thanh toán cọc 30%', async () => {
@@ -158,7 +160,8 @@ test('UC-02 & BR-03: Đặt phòng có phụ thu người lớn và thanh toán 
 
   assert.equal(don.nights, 1);
   assert.equal(don.totalPrice, 1700000);
-  assert.equal(don.depositPaid, 510000);
+  assert.equal(don.depositPaid, 0);
+  assert.equal(don.paymentAmount, 510000);
   assert.equal(don.depositPercent, 30);
 });
 

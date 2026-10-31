@@ -1,7 +1,6 @@
 sequenceDiagram
 %% Phụ trách: N02-A
 autonumber
-
 actor KhachHang as Khách hàng
 participant HuyPhongUseCase
 participant LuatHuyPhongService
@@ -9,19 +8,16 @@ participant HuyPhongRepository
 participant Supabase
 participant CancellationPage
 
-Note over KhachHang, Supabase: GIAI ĐOẠN 1: TRA CỨU ĐƠN VÀ TÍNH TOÁN MỨC HOÀN CỌC (BR-01, FR-05)
-
-KhachHang->>HuyPhongUseCase: layThongTinHuy(bookingCode)
+KhachHang->>HuyPhongUseCase: layThongTinHuy(bookingCode, thoiDiem)
 HuyPhongUseCase->>HuyPhongRepository: docThongTinHuyPhong(bookingCode)
-HuyPhongRepository->>Supabase: SELECT * FROM bookings WHERE booking_code = bookingCode
-Supabase-->>HuyPhongRepository: Trả về thông tin đơn đặt phòng
-HuyPhongRepository-->>HuyPhongUseCase: Dữ liệu đơn đặt phòng
-
+HuyPhongRepository->>Supabase: SELECT bookings theo booking_code
+Supabase-->>HuyPhongRepository: Đơn
+HuyPhongRepository-->>HuyPhongUseCase: Trạng thái đơn, checkIn, checkOut, số tiền đã trả
 HuyPhongUseCase->>LuatHuyPhongService: kiemTraDuocPhepHuy(status, thoiDiem, checkIn)
-alt Đơn đã nhận phòng hoặc đã hoàn tất (Không được hủy)
+alt Từ 14h ngày nhận hoặc đã nhận phòng hoặc đơn đã kết thúc
     LuatHuyPhongService-->>HuyPhongUseCase: false
-    HuyPhongUseCase-->>KhachHang: Báo lỗi "Đơn đã nhận phòng hoặc không đủ điều kiện hủy"
-else Đơn đủ điều kiện hủy
+    HuyPhongUseCase-->>KhachHang: Không được hủy; hoàn 0%
+else Chờ thanh toán, chờ duyệt hoặc đã đặt và trước 14h ngày nhận
     LuatHuyPhongService-->>HuyPhongUseCase: true
     HuyPhongUseCase->>LuatHuyPhongService: tinhTiLeHoanCoc(checkIn, thoiDiem)
     Note over LuatHuyPhongService: Áp dụng luật BR-01: ≥72h: 100%, 24h-72h: 50%, <24h: 0%
@@ -53,5 +49,7 @@ else Đủ điều kiện
     else CSDL xác nhận đúng một bản ghi
         Supabase-->>CancellationPage: Tài khoản và refund_status=da_tiep_nhan_tai_khoan
         CancellationPage-->>KhachHang: Hiển thị đã tiếp nhận và tiến trình hoàn tiền
+
     end
 end
+Note over HuyPhongUseCase,Supabase: no_show là sự kiện riêng của hệ thống, không phải khách hủy đơn

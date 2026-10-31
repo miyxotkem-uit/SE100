@@ -1,65 +1,58 @@
 sequenceDiagram
 %% Phụ trách: N02-C
 autonumber
+actor KhachHang as Khách hàng
+actor ChuNha as Chủ homestay
+participant DatPhongUseCase
+participant LuatDatPhongService
+participant PhongRepository
+participant DatPhongRepository
+participant Supabase
 
-actor Khach as Khách hàng
-participant UI as GiaoDien (React UI)
-participant App as DatPhongUseCase (Tầng App)
-participant Luat as LuatDatPhongService (Domain)
-participant RepoP as PhongRepository (Infra)
-participant RepoD as DatPhongRepository (Infra)
-participant DB as Supabase CSDL
-
-Note over Khach, DB: GIAI ĐOẠN 1: TÌM KIẾM VÀ LỌC PHÒNG TRỐNG (UC-01, BR-03, BR-04)
-
-Khach->>UI: Nhập ngày nhận, ngày trả, số lượng khách
-UI->>App: timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
-
-App->>Luat: kiemTraNgay(ngayNhan, ngayTra, homNay)
-Luat-->>App: Kết quả ngày hợp lệ (true)
-
-App->>RepoP: docDanhSachPhong()
-RepoP->>DB: SELECT * FROM rooms
-DB-->>RepoP: Trả về danh sách 9 phòng
-RepoP-->>App: Danh sách 9 phòng
-
-loop Với từng phòng trong 9 phòng
-    App->>Luat: kiemTraSucChua(soKhach, max_guests)
-    alt Vượt quá sức chứa tối đa (BR-03)
-        Luat-->>App: false (Loại bỏ phòng)
-    else Sức chứa hợp lệ
-        Luat-->>App: true
-        App->>RepoD: docDatPhongTheoPhong(roomId)
-        RepoD->>DB: SELECT * FROM bookings WHERE room_id = roomId
-        DB-->>RepoD: Danh sách các đơn của phòng
-        RepoD-->>App: Danh sách đơn đặt phòng
-        App->>Luat: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
-        alt Bị trùng lịch với đơn khác (BR-04)
-            Luat-->>App: true (Loại bỏ phòng)
-        else Không trùng lịch
-            Luat-->>App: false (Phòng khả dụng)
+KhachHang->>DatPhongUseCase: timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
+DatPhongUseCase->>PhongRepository: docDanhSachPhong()
+PhongRepository->>Supabase: SELECT rooms
+Supabase-->>PhongRepository: Danh sách phòng
+PhongRepository-->>DatPhongUseCase: Danh sách phòng
+loop Từng phòng
+    DatPhongUseCase->>DatPhongRepository: docDatPhongTheoPhong(roomId)
+    DatPhongRepository-->>DatPhongUseCase: Đơn hiện có
+    DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
+    LuatDatPhongService-->>DatPhongUseCase: Có hoặc không trùng
+end
+DatPhongUseCase-->>KhachHang: Phòng trống theo sức chứa và lịch
+Note over KhachHang,DatPhongUseCase: Chọn phòng, điền thông tin chưa giữ lịch
+KhachHang->>DatPhongUseCase: datPhong(thongTinDayDu)
+DatPhongUseCase->>LuatDatPhongService: kiemTraNgay(ngayNhan, ngayTra, homNay)
+DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
+DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
+DatPhongUseCase->>DatPhongRepository: luuDonDatPhong(donChoThanhToan)
+DatPhongRepository->>Supabase: INSERT cho_thanh_toan, deposit_paid=0
+Note over Supabase: Khóa phòng, kiểm tra trùng và ghi cùng transaction (BR-04)
+Supabase-->>DatPhongRepository: Đơn với created_at
+DatPhongRepository-->>DatPhongUseCase: Đơn vừa tạo
+DatPhongUseCase-->>KhachHang: Bắt đầu hạn giữ 15 phút (BR-02)
+Note over KhachHang,DatPhongUseCase: Chọn cọc 30% hoặc trả đủ 100%; trả đủ chọn một quyền lợi nhận 13h hoặc trả 13h
+alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
+    KhachHang->>DatPhongUseCase: ghiNhanThanhToan(bookingCode, receiptUrl)
+    DatPhongUseCase->>DatPhongRepository: docDatPhongTheoMa(bookingCode)
+    DatPhongRepository-->>DatPhongUseCase: Đơn và thời điểm bắt đầu giữ
+    alt VNPAY thành công đã được xác thực
+        DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, soTien, cho_thanh_toan)
+        DatPhongUseCase-->>KhachHang: Đã xác nhận
+    else Chuyển khoản có biên nhận
+        DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, cho_duyet_coc, bienNhan, cho_thanh_toan)
+        DatPhongUseCase-->>KhachHang: Đã đặt, chờ duyệt; không áp dụng hạn 15 phút
+        ChuNha->>DatPhongUseCase: duyetCoc(bookingCode, hopLe)
+        alt Biên nhận hợp lệ
+            DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, extra, cho_duyet_coc)
+        else Biên nhận sai
+            DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_huy, lyDo, cho_duyet_coc)
+            Note over DatPhongRepository,Supabase: Nhả lịch ngay, lưu lý do
         end
     end
-end
-
-App-->>UI: Danh sách phòng còn trống thỏa điều kiện
-UI-->>Khach: Hiển thị danh sách phòng trống (không tick chọn mặc định)
-
-Note over Khach, DB: GIAI ĐOẠN 2: CHỌN PHÒNG VÀ ĐẶT PHÒNG (UC-02, BR-02)
-
-Khach->>UI: Chọn phòng, điền Họ tên, SĐT, Email
-UI->>UI: Kiểm tra định dạng SĐT (/^0\d{9,10}$/)
-alt SĐT không hợp lệ
-    UI-->>Khach: Báo lỗi "SĐT phải từ 10-11 số và bắt đầu bằng số 0"
-else SĐT hợp lệ
-    Khach->>UI: Bấm xác nhận và thanh toán cọc
-    UI->>App: datPhong(thongTinDon)
-    App->>Luat: kiemTraNgay & kiemTraSucChua & coTrungLich
-    Luat-->>App: Hợp lệ
-    App->>RepoD: luuDonDatPhong(donMoi)
-    RepoD->>DB: INSERT INTO bookings (booking_code, room_id, guest_name, check_in, ...)
-    DB-->>RepoD: Bản ghi đơn đã lưu (status: da_dat)
-    RepoD-->>App: Đơn đặt phòng thành công
-    App-->>UI: Kết quả đặt phòng thành công
-    UI-->>Khach: Hiển thị màn hình thành công (Mã đơn KNOCK-xxxx)
+else Đủ 15 phút chưa thanh toán hoặc tiếp nhận biên nhận
+    Note over DatPhongUseCase: Scheduler gọi xuLyDonQuaHan(hienTai)
+    DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_huy, lyDo, cho_thanh_toan)
+    Note over DatPhongRepository,Supabase: Nhả lịch
 end

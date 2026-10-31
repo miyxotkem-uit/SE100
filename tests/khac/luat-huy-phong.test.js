@@ -18,10 +18,12 @@ function yeuCau(thayDoi = {}) {
 
 test('BR-01: tính mốc 72 và 24 giờ theo 14:00 giờ Việt Nam', () => {
   assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-07T06:59:00.000Z')), 100);
-  assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-07T07:00:00.000Z')), 100);
+  assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-07T07:00:00.000Z')), 50);
   assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-07T07:01:00.000Z')), 50);
   assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-09T07:00:00.000Z')), 50);
-  assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-09T07:01:00.000Z')), 0);
+  assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-09T07:01:00.000Z')), 30);
+  assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-10T06:59:59.999Z')), 30);
+  assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-10T07:00:00.000Z')), 0);
   assert.equal(luat.tinhTiLeHoanCoc(ngayNhan, new Date('2026-11-10T08:00:00.000Z')), 0);
 });
 
@@ -46,9 +48,14 @@ test('Đơn chờ thanh toán hủy không phát sinh hoàn; trạng thái đã 
   assert.throws(() => luat.huyDon(yeuCau({ trangThaiHienTai: 'cho_thanh_toan' })));
 });
 
-test('Hủy trước giờ trả phòng, không nhận yêu cầu đã qua 12:00 ngày trả', () => {
-  assert.equal(luat.kiemTraDuocPhepHuy('da_dat', new Date('2026-11-12T04:59:59.999Z'), ngayTra), true);
-  assert.equal(luat.kiemTraDuocPhepHuy('da_dat', new Date('2026-11-12T05:00:00.000Z'), ngayTra), false);
+test('Chỉ hủy trước 14:00 ngày nhận, từ đúng mốc này từ chối dù chưa nhận phòng', () => {
+  assert.equal(luat.kiemTraDuocPhepHuy('da_dat', new Date('2026-11-10T06:59:59.999Z'), ngayNhan), true);
+  assert.equal(luat.kiemTraDuocPhepHuy('da_dat', new Date('2026-11-10T07:00:00.000Z'), ngayNhan), false);
+  assert.throws(() => luat.huyDon(yeuCau({ thoiDiemHuy: new Date('2026-11-10T07:00:00.000Z') })), /không còn đủ điều kiện/);
+  assert.equal(luat.kiemTraDuocPhepHuy('da_nhan_phong', new Date('2026-11-10T06:00:00.000Z'), ngayNhan), false);
+  const coc = luat.huyDon(yeuCau({ thoiDiemHuy: new Date('2026-11-10T06:00:00.000Z') }));
+  assert.equal(coc.tienHoan, 180_000);
+  assert.equal(coc.tienKhauTru, 420_000);
 });
 
 test('Hủy đơn bỏ hiệu lực chiếm phòng khi tìm lịch', () => {
