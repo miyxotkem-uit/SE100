@@ -55,6 +55,7 @@ classDiagram
 
   class HuyPhongUseCase {
     +layThongTinHuy(bookingCode)
+    +xacNhanHuy(bookingCode, reason)
     +xacNhanHuyPhong(bookingCode, lyDo)
     +capNhatTaiKhoanHoan(bookingCode, thongTinTK)
   }
@@ -70,6 +71,10 @@ classDiagram
     +docThongTinHuyPhong(bookingCode)
     +xacNhanHuyPhong(bookingCode, duLieuHuy)
     +capNhatTaiKhoanHoanTien(bookingCode, thongTinTK)
+  }
+
+  class CancellationPage {
+    +guiThongTinTaiKhoan(bookingCode, thongTinTK)
   }
 
   class Supabase {
@@ -91,3 +96,4 @@ classDiagram
   HuyPhongUseCase ..> IHuyPhongRepository : thao tác đơn hủy
   HuyPhongRepository ..|> IHuyPhongRepository
   HuyPhongRepository --> Supabase : truy vấn CSDL
+  CancellationPage --> Supabase : cập nhật tài khoản hoàn

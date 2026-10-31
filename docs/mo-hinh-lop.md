@@ -12,6 +12,7 @@ Sơ đồ lớp trong `diagrams/class.mmd` phản ánh các thành phần xử l
 - `LuatHuyPhongService` kiểm tra điều kiện được phép hủy, tính tỷ lệ hoàn cọc và xác thực thông tin tài khoản hoàn tiền.
 - `IHuyPhongRepository` là interface thao tác dữ liệu cho các nghiệp vụ hủy đơn.
 - `HuyPhongRepository` hiện thực các thao tác đọc và cập nhật dữ liệu hủy đơn vào CSDL.
+- `CancellationPage` đại diện cho màn hình hủy phòng trên giao diện, hỗ trợ khách hàng gửi thông tin tài khoản ngân hàng để hoàn tiền trực tiếp.
 - `Supabase` là dịch vụ cơ sở dữ liệu lưu trữ các bảng `rooms`, `bookings`.
 
 Các lời gọi trong các sơ đồ tuần tự `diagrams/seq-dat-phong.mmd` và `diagrams/seq-huy-phong.mmd` sử dụng đúng tên lớp và các phương thức đã được định nghĩa trên sơ đồ lớp.
