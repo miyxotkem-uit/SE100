@@ -8,7 +8,7 @@ function BankQrIllustration() {
   return <img className="transfer-qr-image" src={decorativeCode} alt="Mã QR trang trí, không dùng để chuyển khoản" />
 }
 
-export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, depositPercent = 30, onDepositPercentChange = () => {}, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false }) {
+export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, depositPercent = 30, onDepositPercentChange = () => {}, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false, holdExpiresAt, paymentRecorded = false }) {
   const [secondsLeft, setSecondsLeft] = useState(15 * 60)
   const [warningDismissed, setWarningDismissed] = useState(false)
   const [receiptError, setReceiptError] = useState('')
@@ -24,13 +24,16 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
   const timer = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`
 
   useEffect(() => {
-    if (secondsLeft <= 0) {
-      onExpire()
-      return undefined
+    if (paymentRecorded) return undefined
+    function tick() {
+      const remaining = Math.max(0, Math.ceil((holdExpiresAt - Date.now()) / 1000))
+      setSecondsLeft(remaining)
+      if (remaining <= 0) onExpire()
     }
-    const interval = window.setInterval(() => setSecondsLeft((current) => Math.max(0, current - 1)), 1000)
+    tick()
+    const interval = window.setInterval(tick, 1000)
     return () => window.clearInterval(interval)
-  }, [secondsLeft, onExpire])
+  }, [holdExpiresAt, onExpire, paymentRecorded])
 
   function submit(event) {
     event.preventDefault()
@@ -96,8 +99,8 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
 
           <section className="checkout-card policy-card">
             <h2>Chính sách lưu trú</h2>
-            <p>Hủy trước 3 ngày: hoàn 100% · Trước 1–2 ngày: 50% · Trong 24 giờ / Không đến: 0%.</p>
-            <p>Nhận 14:00 · Trả 12:00. Nhận sớm / trả muộn: phụ thu 30–50% giá phòng.</p>
+            <p>Tính theo 14:00 ngày nhận: trên 72 giờ hoàn 100%; 24–72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc.</p>
+            <p>Nhận 14:00, trả 12:00. Trả đủ 100% chọn một quyền lợi lúc thanh toán: nhận 13:00 hoặc trả 13:00; cọc 30% không có quyền lợi. Mốc hủy luôn là 14:00.</p>
             <button className="text-button" type="button" onClick={onOpenPolicy}>Xem đầy đủ chính sách ↗</button>
           </section>
 

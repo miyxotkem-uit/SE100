@@ -4,7 +4,7 @@ import {
   ThongTinTaiKhoanHoan,
   KetQuaHuyPhong,
   TaiKhoanHoanDaNhan,
-} from '../domain/luat-huy-phong.service';
+} from "../domain/luat-huy-phong.service";
 
 export interface IHuyPhongRepository {
   docThongTinHuyPhong(bookingCode: string): Promise<any>;
@@ -44,21 +44,32 @@ export class HuyPhongUseCase {
   /**
    * Đọc thông tin chi tiết đơn hủy và tính toán trước mức hoàn cọc theo BR-01
    */
-  async layThongTinHuy(bookingCode: string, thoiDiem: Date = new Date()): Promise<any> {
+  async layThongTinHuy(
+    bookingCode: string,
+    thoiDiem: Date = new Date(),
+  ): Promise<any> {
     const thongTin = await this.huyPhongRepo.docThongTinHuyPhong(bookingCode);
     if (!thongTin) {
       throw new Error(`Không tìm thấy đơn đặt phòng với mã ${bookingCode}`);
     }
 
-    if (thongTin.currentUIStatus === 'confirm-cancel' || thongTin.status === 'da_dat') {
+    if (
+      ["cho_thanh_toan", "cho_duyet_coc", "da_dat"].includes(thongTin.status)
+    ) {
       const depositPaid = Number(thongTin.depositPaid || 0);
       try {
-        const tiLe = this.luatService.tinhTiLeHoanCoc(thongTin.checkIn, thoiDiem);
-        const { tienHoan, tienKhauTru } = this.luatService.tinhTienHoan(depositPaid, tiLe);
+        const tiLe =
+          thongTin.status === "cho_thanh_toan"
+            ? 0
+            : this.luatService.tinhTiLeHoanCoc(thongTin.checkIn, thoiDiem);
+        const { tienHoan, tienKhauTru } = this.luatService.tinhTienHoan(
+          depositPaid,
+          tiLe,
+        );
         const eligible = this.luatService.kiemTraDuocPhepHuy(
-          thongTin.status || 'da_dat',
+          thongTin.status || "da_dat",
           thoiDiem,
-          thongTin.checkOut,
+          thongTin.checkIn,
         );
 
         return {
@@ -84,7 +95,9 @@ export class HuyPhongUseCase {
    */
   async xacNhanHuyPhong(req: YeuCauHuyDonApp): Promise<any> {
     const thoiDiem = req.thoiDiemHuy || new Date();
-    const thongTin = await this.huyPhongRepo.docThongTinHuyPhong(req.bookingCode);
+    const thongTin = await this.huyPhongRepo.docThongTinHuyPhong(
+      req.bookingCode,
+    );
     if (!thongTin) {
       throw new Error(`Không tìm thấy đơn đặt phòng với mã ${req.bookingCode}`);
     }
@@ -92,7 +105,7 @@ export class HuyPhongUseCase {
     // Áp dụng luật domain huyDon (BR-01)
     const yeuCauDomain: YeuCauHuyPhong = {
       maDon: req.bookingCode,
-      trangThaiHienTai: thongTin.status || 'da_dat',
+      trangThaiHienTai: thongTin.status || "da_dat",
       ngayNhan: thongTin.checkIn,
       ngayTra: thongTin.checkOut,
       tienCocDaTra: Number(thongTin.depositPaid || 0),
@@ -103,7 +116,7 @@ export class HuyPhongUseCase {
 
     // Lưu trạng thái hủy vào CSDL qua tầng infra
     return await this.huyPhongRepo.xacNhanHuyPhong(req.bookingCode, {
-      reason: req.reason || 'Khách yêu cầu hủy qua giao diện trực tuyến',
+      reason: req.reason || "Khách yêu cầu hủy qua giao diện trực tuyến",
       refundAmount: ketQuaDomain.tienHoan,
       deduction: ketQuaDomain.tienKhauTru,
     });
@@ -113,7 +126,9 @@ export class HuyPhongUseCase {
    * Tiếp nhận và cập nhật thông tin tài khoản ngân hàng thụ hưởng nhận hoàn cọc
    */
   async capNhatTaiKhoanHoan(req: YeuCauCapNhatTaiKhoanApp): Promise<any> {
-    const thongTin = await this.huyPhongRepo.docThongTinHuyPhong(req.bookingCode);
+    const thongTin = await this.huyPhongRepo.docThongTinHuyPhong(
+      req.bookingCode,
+    );
     if (!thongTin) {
       throw new Error(`Không tìm thấy đơn đặt phòng với mã ${req.bookingCode}`);
     }
@@ -127,22 +142,26 @@ export class HuyPhongUseCase {
     // Kiểm tra tính hợp lệ qua domain
     if (!this.luatService.kiemTraTaiKhoanHoan(taiKhoan)) {
       throw new Error(
-        'Thông tin tài khoản không hợp lệ (số tài khoản từ 6-20 chữ số, ngân hàng và tên chủ tài khoản không được để trống)',
+        "Thông tin tài khoản không hợp lệ (số tài khoản từ 6-20 chữ số, ngân hàng và tên chủ tài khoản không được để trống)",
       );
     }
 
-    if (thongTin.status !== 'da_huy' && thongTin.rawBooking?.status !== 'da_huy') {
-      throw new RangeError('Không thể tiếp nhận tài khoản hoàn tiền');
+    if (
+      thongTin.status !== "da_huy" &&
+      thongTin.rawBooking?.status !== "da_huy"
+    ) {
+      throw new RangeError("Không thể tiếp nhận tài khoản hoàn tiền");
     }
-    if (thongTin.refundStatus !== 'cho_cap_nhat_tai_khoan') {
-      throw new RangeError('Không thể tiếp nhận tài khoản hoàn tiền');
+    if (thongTin.refundStatus !== "cho_cap_nhat_tai_khoan") {
+      throw new RangeError("Không thể tiếp nhận tài khoản hoàn tiền");
     }
 
-    const ketQuaTiepNhan: TaiKhoanHoanDaNhan = this.luatService.tiepNhanTaiKhoanHoan(
-      'chuaNhan',
-      taiKhoan,
-      Number(thongTin.refundAmount),
-    );
+    const ketQuaTiepNhan: TaiKhoanHoanDaNhan =
+      this.luatService.tiepNhanTaiKhoanHoan(
+        "chuaNhan",
+        taiKhoan,
+        Number(thongTin.refundAmount),
+      );
 
     // Cập nhật CSDL qua tầng infra
     return await this.huyPhongRepo.capNhatTaiKhoanHoanTien(req.bookingCode, {
@@ -160,9 +179,10 @@ export class HuyPhongUseCase {
     options?: { transactionCode?: string; note?: string },
   ): Promise<any> {
     return await this.huyPhongRepo.hoanTatHoanTien(bookingCode, {
-      transactionCode: options?.transactionCode || `RF-${Date.now().toString().slice(-6)}`,
+      transactionCode:
+        options?.transactionCode || `RF-${Date.now().toString().slice(-6)}`,
       completedAt: new Date().toISOString(),
-      note: options?.note || 'Hoàn tất giao dịch chuyển tiền hoàn cọc',
+      note: options?.note || "Hoàn tất giao dịch chuyển tiền hoàn cọc",
     });
   }
 }

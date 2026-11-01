@@ -1,14 +1,15 @@
-import type { HieuLucDon } from './luat-dat-phong.service';
+import type { HieuLucDon } from "./luat-dat-phong.service";
+import {
+  duocPhepHuy,
+  tiLeHoanCoc,
+  TrangThaiDatPhong,
+  TiLeHoan,
+} from "./chinh-sach-dat-phong";
 
-export type TrangThaiDonHuy =
-  | 'cho_thanh_toan'
-  | 'da_dat'
-  | 'da_nhan_phong'
-  | 'da_tra_phong'
-  | 'da_huy';
+export type TrangThaiDonHuy = TrangThaiDatPhong;
 
-export type TiLeHoanCoc = 100 | 50 | 0;
-export type TrangThaiTaiKhoanHoan = 'chuaNhan' | 'daNhan';
+export type TiLeHoanCoc = TiLeHoan;
+export type TrangThaiTaiKhoanHoan = "chuaNhan" | "daNhan";
 
 export interface YeuCauHuyPhong {
   readonly maDon: string;
@@ -21,7 +22,7 @@ export interface YeuCauHuyPhong {
 
 export interface KetQuaHuyPhong {
   readonly maDon: string;
-  readonly trangThai: 'da_huy';
+  readonly trangThai: "da_huy";
   readonly hieuLuc: HieuLucDon;
   readonly tiLeHoan: TiLeHoanCoc;
   readonly tienHoan: number;
@@ -36,14 +37,17 @@ export interface ThongTinTaiKhoanHoan {
 }
 
 export interface TaiKhoanHoanDaNhan {
-  readonly trangThai: 'daNhan';
+  readonly trangThai: "daNhan";
   readonly taiKhoan: ThongTinTaiKhoanHoan;
 }
 
 function laNgayISO(ngay: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay)) return false;
   const giaTri = new Date(`${ngay}T00:00:00.000Z`);
-  return !Number.isNaN(giaTri.getTime()) && giaTri.toISOString().slice(0, 10) === ngay;
+  return (
+    !Number.isNaN(giaTri.getTime()) &&
+    giaTri.toISOString().slice(0, 10) === ngay
+  );
 }
 
 function laThoiDiemHopLe(thoiDiem: Date): boolean {
@@ -56,28 +60,18 @@ function gioVietNam(ngay: string, gio: string): number {
 }
 
 export class LuatHuyPhongService {
-  // Khách chỉ được hủy khi đơn còn ở trước giờ trả phòng tiêu chuẩn 12:00.
+  // Mốc hủy luôn là 14:00 ngày nhận, không thay đổi theo quyền lợi trả đủ.
   kiemTraDuocPhepHuy(
     trangThai: TrangThaiDonHuy,
     thoiDiemHuy: Date,
-    ngayTra: string,
+    ngayNhan: string,
   ): boolean {
-    return (trangThai === 'cho_thanh_toan' || trangThai === 'da_dat')
-      && laNgayISO(ngayTra)
-      && laThoiDiemHopLe(thoiDiemHuy)
-      && thoiDiemHuy.getTime() < gioVietNam(ngayTra, '12:00');
+    return laNgayISO(ngayNhan) && duocPhepHuy(trangThai, ngayNhan, thoiDiemHuy);
   }
 
   // BR-01: tính đến 14:00 ngày nhận phòng theo giờ Việt Nam.
   tinhTiLeHoanCoc(ngayNhan: string, thoiDiemHuy: Date): TiLeHoanCoc {
-    if (!laNgayISO(ngayNhan) || !laThoiDiemHopLe(thoiDiemHuy)) {
-      throw new RangeError('Ngày nhận phòng hoặc thời điểm hủy không hợp lệ');
-    }
-
-    const soGioConLai = (gioVietNam(ngayNhan, '14:00') - thoiDiemHuy.getTime()) / 3_600_000;
-    if (soGioConLai >= 72) return 100;
-    if (soGioConLai >= 24) return 50;
-    return 0;
+    return tiLeHoanCoc(ngayNhan, thoiDiemHuy);
   }
 
   // Mức hoàn áp dụng trên toàn bộ số tiền cọc đã trả, kể cả lựa chọn trả 100%.
@@ -85,45 +79,63 @@ export class LuatHuyPhongService {
     tienCocDaTra: number,
     tiLeHoan: TiLeHoanCoc,
   ): { readonly tienHoan: number; readonly tienKhauTru: number } {
-    if (!Number.isSafeInteger(tienCocDaTra) || tienCocDaTra < 0
-      || (tiLeHoan !== 0 && tiLeHoan !== 50 && tiLeHoan !== 100)) {
-      throw new RangeError('Tiền cọc hoặc tỷ lệ hoàn không hợp lệ');
+    if (
+      !Number.isSafeInteger(tienCocDaTra) ||
+      tienCocDaTra < 0 ||
+      ![0, 30, 50, 100].includes(tiLeHoan)
+    ) {
+      throw new RangeError("Tiền cọc hoặc tỷ lệ hoàn không hợp lệ");
     }
 
     const tienHoan = Math.round(tienCocDaTra * (tiLeHoan / 100));
     const tienKhauTru = tienCocDaTra - tienHoan;
     if (!Number.isSafeInteger(tienHoan) || !Number.isSafeInteger(tienKhauTru)) {
-      throw new RangeError('Số tiền hoàn vượt giới hạn tính toán');
+      throw new RangeError("Số tiền hoàn vượt giới hạn tính toán");
     }
     return { tienHoan, tienKhauTru };
   }
 
   // Kết quả này cần được lưu cùng việc bỏ hiệu lực chiếm phòng trong một giao dịch.
   huyDon(yeuCau: YeuCauHuyPhong): KetQuaHuyPhong {
-    if (!yeuCau.maDon.trim() || !laNgayISO(yeuCau.ngayNhan)
-      || !laNgayISO(yeuCau.ngayTra) || yeuCau.ngayTra <= yeuCau.ngayNhan) {
-      throw new RangeError('Thông tin đơn đặt phòng không hợp lệ');
+    if (
+      !yeuCau.maDon.trim() ||
+      !laNgayISO(yeuCau.ngayNhan) ||
+      !laNgayISO(yeuCau.ngayTra) ||
+      yeuCau.ngayTra <= yeuCau.ngayNhan
+    ) {
+      throw new RangeError("Thông tin đơn đặt phòng không hợp lệ");
     }
-    if (!this.kiemTraDuocPhepHuy(
-      yeuCau.trangThaiHienTai, yeuCau.thoiDiemHuy, yeuCau.ngayTra,
-    )) {
-      throw new RangeError('Đơn không còn đủ điều kiện hủy');
+    if (
+      !this.kiemTraDuocPhepHuy(
+        yeuCau.trangThaiHienTai,
+        yeuCau.thoiDiemHuy,
+        yeuCau.ngayNhan,
+      )
+    ) {
+      throw new RangeError("Đơn không còn đủ điều kiện hủy");
     }
-    if (yeuCau.trangThaiHienTai === 'cho_thanh_toan' && yeuCau.tienCocDaTra !== 0) {
-      throw new RangeError('Đơn chờ thanh toán không được có tiền cọc đã trả');
+    if (
+      yeuCau.trangThaiHienTai === "cho_thanh_toan" &&
+      yeuCau.tienCocDaTra !== 0
+    ) {
+      throw new RangeError("Đơn chờ thanh toán không được có tiền cọc đã trả");
     }
-    if (yeuCau.trangThaiHienTai === 'da_dat' && yeuCau.tienCocDaTra <= 0) {
-      throw new RangeError('Đơn đã đặt phải có tiền cọc đã trả');
+    if (yeuCau.trangThaiHienTai === "da_dat" && yeuCau.tienCocDaTra <= 0) {
+      throw new RangeError("Đơn đã đặt phải có tiền cọc đã trả");
     }
 
-    const tiLeHoan: TiLeHoanCoc = yeuCau.trangThaiHienTai === 'cho_thanh_toan'
-      ? 0
-      : this.tinhTiLeHoanCoc(yeuCau.ngayNhan, yeuCau.thoiDiemHuy);
-    const { tienHoan, tienKhauTru } = this.tinhTienHoan(yeuCau.tienCocDaTra, tiLeHoan);
+    const tiLeHoan: TiLeHoanCoc =
+      yeuCau.trangThaiHienTai === "cho_thanh_toan"
+        ? 0
+        : this.tinhTiLeHoanCoc(yeuCau.ngayNhan, yeuCau.thoiDiemHuy);
+    const { tienHoan, tienKhauTru } = this.tinhTienHoan(
+      yeuCau.tienCocDaTra,
+      tiLeHoan,
+    );
     return {
       maDon: yeuCau.maDon,
-      trangThai: 'da_huy',
-      hieuLuc: { loai: 'khac' },
+      trangThai: "da_huy",
+      hieuLuc: { loai: "khac" },
       tiLeHoan,
       tienHoan,
       tienKhauTru,
@@ -132,9 +144,11 @@ export class LuatHuyPhongService {
   }
 
   kiemTraTaiKhoanHoan(taiKhoan: ThongTinTaiKhoanHoan): boolean {
-    return taiKhoan.nganHang.trim().length > 0
-      && /^[0-9]{6,20}$/.test(taiKhoan.soTaiKhoan)
-      && taiKhoan.chuTaiKhoan.trim().length > 0;
+    return (
+      taiKhoan.nganHang.trim().length > 0 &&
+      /^[0-9]{6,20}$/.test(taiKhoan.soTaiKhoan) &&
+      taiKhoan.chuTaiKhoan.trim().length > 0
+    );
   }
 
   // Tài khoản chỉ được tiếp nhận lần đầu khi thực sự có tiền phải hoàn.
@@ -143,17 +157,20 @@ export class LuatHuyPhongService {
     taiKhoan: ThongTinTaiKhoanHoan,
     tienHoan: number,
   ): TaiKhoanHoanDaNhan {
-    if (trangThaiTaiKhoan !== 'chuaNhan'
-      || !Number.isSafeInteger(tienHoan) || tienHoan <= 0
-      || !this.kiemTraTaiKhoanHoan(taiKhoan)) {
-      throw new RangeError('Không thể tiếp nhận tài khoản hoàn tiền');
+    if (
+      trangThaiTaiKhoan !== "chuaNhan" ||
+      !Number.isSafeInteger(tienHoan) ||
+      tienHoan <= 0 ||
+      !this.kiemTraTaiKhoanHoan(taiKhoan)
+    ) {
+      throw new RangeError("Không thể tiếp nhận tài khoản hoàn tiền");
     }
     return {
-      trangThai: 'daNhan',
+      trangThai: "daNhan",
       taiKhoan: {
         nganHang: taiKhoan.nganHang.trim(),
         soTaiKhoan: taiKhoan.soTaiKhoan,
-        chuTaiKhoan: taiKhoan.chuTaiKhoan.trim().toLocaleUpperCase('vi-VN'),
+        chuTaiKhoan: taiKhoan.chuTaiKhoan.trim().toLocaleUpperCase("vi-VN"),
       },
     };
   }

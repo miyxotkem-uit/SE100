@@ -19,6 +19,7 @@ import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
+import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
 
 const steps = ['Tìm phòng', 'Thông tin', 'Thanh toán', 'Hoàn tất']
 
@@ -127,6 +128,11 @@ export default function App() {
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
   const [depositPercent, setDepositPercent] = useState(30)
   const [receipt, setReceipt] = useState(null)
+  const [holdStartedAt, setHoldStartedAt] = useState(null)
+  const [bookingError, setBookingError] = useState('')
+  const [saving, setSaving] = useState(false)
+  // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
+  const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
   const [cancellationInfo, setCancellationInfo] = useState(() => {
     const route = parseCancellationRoute()
@@ -226,15 +232,12 @@ export default function App() {
     navigate('booking')
   }
 
-  function confirmBooking(details) {
-    setGuest(details)
-    setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
-    const code = `KNOCK-${Date.now().toString().slice(-4)}`
-    setBookingCode(code)
-    navigate('payment')
-  }
-
-  async function saveBookingToDatabase(status = 'da_dat') {
+  async function confirmBooking(details) {
+    if (saving) return
+    setSaving(true)
+    setBookingError('')
+    const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
+    const code = reuseHold ? bookingCode : `KNOCK-${crypto.randomUUID()}`
     try {
       const nights = Math.max(search?.nights ?? 1, 1)
       const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
@@ -277,13 +280,83 @@ export default function App() {
         },
         body: JSON.stringify(record)
       })
+      const saved = await saveBookingToDatabase('cho_thanh_toan', { code, details, create: !reuseHold })
+      setGuest(details)
+      setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
+      setBookingCode(code)
+      setHoldStartedAt(reuseHold ? holdStartedAt : Date.parse(saved.created_at))
+      navigate('payment')
     } catch (err) {
-      console.error('Lỗi khi lưu đơn vào CSDL Supabase:', err)
+      setBookingError(err.message)
+    } finally {
+      setSaving(false)
     }
   }
 
-  function finishPayment() {
-    saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_thanh_toan' : 'da_dat')
+  async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
+    const nights = Math.max(search?.nights ?? 1, 1)
+    const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
+    const primaryRoom = selectedRooms[0]
+
+    const totalPrice = total + (Number(details?.surchargePerNight) || 0) * nights
+    const depositPaid = status === 'cho_thanh_toan' ? 0 : Math.round(totalPrice * depositPercent / 100)
+
+    const record = {
+      booking_code: code,
+      room_id: primaryRoom?.id || null,
+      room_ids: selectedRooms.map((r) => r.id),
+      guest_name: details?.name || '',
+      guest_phone: details?.phone || '',
+      guest_email: details?.email || '',
+      guest_note: details?.note || '',
+      check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
+      check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+      guests_count: (Number(details?.adultsCount) || 1) + (Number(details?.childrenCount) || 0),
+      room_price: Number(primaryRoom?.price) || 0,
+      nights,
+      total_price: totalPrice,
+      deposit_paid: depositPaid,
+      deposit_percent: depositPercent,
+      benefit: depositPercent === 100 ? benefit : null,
+      payment_method: paymentMethod || 'vnpay',
+      receipt_url: status === 'cho_duyet_coc' ? receipt?.name : null,
+      status
+    }
+
+    const url = 'https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings'
+    const response = await fetch(create ? url : `${url}?booking_code=eq.${encodeURIComponent(code)}&status=eq.cho_thanh_toan`, {
+      method: create ? 'POST' : 'PATCH',
+      headers: {
+        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation'
+      },
+      body: JSON.stringify(record)
+    })
+    if (!response.ok) throw new Error('Không lưu được đơn. Vui lòng kiểm tra lịch phòng và thử lại.')
+    const records = await response.json()
+    if (!records[0]) throw new Error('Đơn đã thay đổi trạng thái hoặc hết hạn. Vui lòng tải lại.')
+    return records[0]
+  }
+
+  async function finishPayment() {
+    if (saving) return
+    if (!holdStartedAt || Date.now() >= holdStartedAt + THOI_GIAN_GIU_MS) {
+      navigate('expired')
+      return
+    }
+    setSaving(true)
+    setBookingError('')
+    try {
+      await saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_duyet_coc' : 'da_dat')
+    } catch (err) {
+      setBookingError(err.message)
+      setSaving(false)
+      return
+    }
+    setSaving(false)
+    setHoldStartedAt(null)
     if (paymentMethod === 'bank') {
       navigate('pending')
       return
@@ -347,6 +420,8 @@ export default function App() {
         ? <LandingHeader onFindRooms={() => navigate('search')} />
         : <SiteHeader activeItem={screen === 'policy' ? 'policy' : screen === 'contact' ? 'contact' : 'rooms'} onHomeClick={() => navigate('home')} onRoomsClick={() => navigate('search')} onPolicyClick={openPolicy} onContactClick={() => navigate('contact')} />}
       <div className={`page-content ${screen === 'home' ? 'landing-frame' : 'flow-page'}`} key={screen}>
+        {bookingError && <p className="search-error" role="alert">{bookingError}</p>}
+        {saving && <p role="status">Đang lưu đơn đặt phòng…</p>}
         {showProgress && <Progress step={screen === 'booking' ? 2 : screen === 'payment' || screen === 'redirect' ? 3 : 4} />}
 
         {screen === 'home' && <LandingPage onFindRooms={() => navigate('search')} />}
@@ -372,7 +447,7 @@ export default function App() {
         {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={guest} onDraftChange={setGuest} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
-          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={setDepositPercent} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
+          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
         )}
 
         {(screen === 'success' || screen === 'pending' || screen === 'failed' || screen === 'expired') && (

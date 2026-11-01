@@ -31,9 +31,13 @@ class DatPhongRepository {
       room_price: Number(don.roomPrice || don.room_price || 0),
       nights: Number(don.nights || 1),
       total_price: Number(don.totalPrice || don.total_price || 0),
+      deposit_paid: Number(don.depositPaid ?? don.deposit_paid ?? 0),
+      deposit_percent: Number(don.depositPercent ?? don.deposit_percent ?? 100),
+      benefit: don.benefit ?? null,
+      ...(don.createdAt ? { created_at: don.createdAt } : {}),
       payment_method: don.paymentMethod || don.payment_method || 'vnpay',
       receipt_url: don.receiptUrl || don.receipt_url || null,
-      status: don.status || 'da_dat'
+      status: don.status || 'cho_thanh_toan'
     }
 
     const { data, error } = await supabase
@@ -134,7 +138,7 @@ class DatPhongRepository {
   /**
    * CẬP NHẬT: Cập nhật trạng thái đơn đặt phòng hoặc biên nhận chuyển khoản.
    */
-  async capNhatTrangThai(idOrCode, status, extra = {}) {
+  async capNhatTrangThai(idOrCode, status, extra = {}, expectedStatus) {
     if (!supabase) {
       throw new Error('Chưa kết nối CSDL Supabase')
     }
@@ -143,6 +147,7 @@ class DatPhongRepository {
     const query = supabase
       .from('bookings')
       .update({ status, ...extra })
+    if (expectedStatus) query.eq('status', expectedStatus)
 
     const { data, error } = isUuid
       ? await query.eq('id', idOrCode).select().maybeSingle()
