@@ -38,4 +38,4 @@ Chọn **__**. Người quyết: N07-_. Vì: (một đoạn, nêu cái mất đ�
 
 - PR hiện thực: #___
 - Số lớp đã sửa thật: __, so với __ ở bảng tác động.
-- Lớp ngoài dự kiến, hoặc lớp dự kiến mà không phải sửa, và vì sao: 
+- Lớp ngoài dự kiến, hoặc lớp dự kiến mà không phải sửa, và vì sao:
