@@ -4,6 +4,14 @@ export type TrangThaiDatPhong = 'cho_thanh_toan' | 'cho_duyet_coc' | 'da_dat'
 export type QuyenLoiTraDu = 'nhan_som' | 'tra_muon' | null;
 export type TiLeHoan = 100 | 50 | 30 | 0;
 export const THOI_GIAN_GIU_MS = 15 * 60 * 1000;
+export const TRANG_THAI_DON_MO: readonly TrangThaiDatPhong[] = [
+  'cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong',
+];
+
+export function laDonDangMo(trangThai: TrangThaiDatPhong): boolean {
+  return TRANG_THAI_DON_MO.includes(trangThai);
+}
+
 export const MO_TA_HOAN_COC = 'Tính theo 14:00 ngày nhận phòng (giờ Việt Nam): trên 72 giờ hoàn 100%; từ 24 đến 72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc.';
 
 export function mocGio(ngay: string, gio: string): number {
