@@ -1,17 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  GIOI_HAN_DON_MO, chuanHoaSoDienThoai, demDonMoTheoSoDienThoai,
-  kiemTraTaoDonTheoHanMuc,
+  GIOI_HAN_DON_MO, chuanHoaSoDienThoai, kiemTraTaoDonTheoHanMuc,
 } = require('../../dist/domain/luat-han-muc-don');
 const { laDonDangMo } = require('../../dist/domain/chinh-sach-dat-phong');
 
 const phone = '0901234567';
-const grant = {
-  soDienThoai: '090 123 4567', lyDo: 'Cần thêm một phòng',
-  maNguoiDuyet: 'manager-1', thoiDiemDuyet: new Date('2026-11-04T08:00:00Z'),
-};
-const row = (trangThai, soDienThoai = phone) => ({ trangThai, soDienThoai });
+const quotaError = 'Mỗi khách chỉ được có tối đa 3 đơn đang mở; cần lượt duyệt hợp lệ';
 
 test('TD-02: chuẩn hóa số điện thoại như luồng đặt phòng', () => {
   assert.equal(chuanHoaSoDienThoai(' 090 123 4567 '), phone);
@@ -20,16 +15,8 @@ test('TD-02: chuẩn hóa số điện thoại như luồng đặt phòng', () =
   assert.throws(() => chuanHoaSoDienThoai('090123456'), RangeError);
 });
 
-test('TD-02: chỉ bốn trạng thái mở của cùng số điện thoại được đếm', () => {
-  const rows = [
-    row('cho_thanh_toan'), row('cho_duyet_coc', '090 123 4567'),
-    row('da_dat'), row('da_nhan_phong'),
-    row('da_tra_phong'), row('da_huy'), row('no_show'),
-    row('da_dat', '0912345678'),
-  ];
+test('TD-02: danh sách trạng thái mở không tự quyết định hạn giữ 15 phút', () => {
   assert.equal(GIOI_HAN_DON_MO, 3);
-  assert.equal(demDonMoTheoSoDienThoai(rows, phone), 4);
-  assert.equal(demDonMoTheoSoDienThoai(rows, '0912345678'), 1);
   for (const status of ['cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong']) {
     assert.equal(laDonDangMo(status), true);
   }
@@ -40,31 +27,23 @@ test('TD-02: chỉ bốn trạng thái mở của cùng số điện thoại đ�
 
 test('TD-02: từ hai lên ba đơn được phép; đơn thứ tư và thứ năm thiếu lượt duyệt bị chặn', () => {
   assert.deepEqual(kiemTraTaoDonTheoHanMuc(phone, 2), { soDonMo: 2 });
-  assert.throws(() => kiemTraTaoDonTheoHanMuc(phone, 3), /tối đa 3 đơn/);
-  assert.throws(() => kiemTraTaoDonTheoHanMuc(phone, 4), /tối đa 3 đơn/);
-});
-
-test('TD-02: lượt duyệt đã xác minh cho phép thêm đúng lượt đang xét và trả dấu duyệt', () => {
-  const result = kiemTraTaoDonTheoHanMuc(phone, 3, grant);
-  assert.deepEqual(result, {
-    soDonMo: 3,
-    dauDuyet: {
-      lyDo: 'Cần thêm một phòng', maNguoiDuyet: 'manager-1',
-      thoiDiemDuyet: '2026-11-04T08:00:00.000Z',
-    },
-  });
-  assert.deepEqual(kiemTraTaoDonTheoHanMuc(phone, 2, grant), { soDonMo: 2 });
-  assert.throws(() => kiemTraTaoDonTheoHanMuc(phone, 4), /tối đa 3 đơn/);
-});
-
-test('TD-02: từ chối lượt duyệt thiếu dữ liệu hoặc sai số điện thoại', () => {
-  for (const bad of [
-    { ...grant, soDienThoai: '0912345678' },
-    { ...grant, lyDo: ' ' },
-    { ...grant, maNguoiDuyet: '' },
-    { ...grant, thoiDiemDuyet: new Date('invalid') },
-  ]) {
-    assert.throws(() => kiemTraTaoDonTheoHanMuc(phone, 3, bad), /tối đa 3 đơn/);
+  for (const count of [3, 4]) {
+    assert.throws(() => kiemTraTaoDonTheoHanMuc(phone, count),
+      (error) => error instanceof RangeError && error.message === quotaError);
   }
-  assert.throws(() => kiemTraTaoDonTheoHanMuc(phone, -1, grant), /không hợp lệ/);
+});
+
+test('TD-02: domain chỉ chuyển mã đã cắt khoảng trắng để CSDL xác minh', () => {
+  assert.deepEqual(kiemTraTaoDonTheoHanMuc(phone, 3, '  ma-duyet-1  '),
+    { soDonMo: 3, adminOverrideCode: 'ma-duyet-1' });
+  assert.deepEqual(kiemTraTaoDonTheoHanMuc(phone, 2, 'ma-chua-can'), { soDonMo: 2 });
+});
+
+test('TD-02: mã rỗng hoặc sai kiểu không vượt được hạn mức', () => {
+  for (const code of ['', '   ', null, { code: 'ma-duyet-1' }]) {
+    assert.throws(() => kiemTraTaoDonTheoHanMuc(phone, 3, code),
+      (error) => error instanceof RangeError && error.message === quotaError);
+  }
+  assert.throws(() => kiemTraTaoDonTheoHanMuc(phone, -1, 'ma-duyet-1'), /không hợp lệ/);
+  assert.throws(() => kiemTraTaoDonTheoHanMuc('090123456', 0), /Số điện thoại/);
 });

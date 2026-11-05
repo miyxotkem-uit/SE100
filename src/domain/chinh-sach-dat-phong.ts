@@ -8,6 +8,7 @@ export const TRANG_THAI_DON_MO: readonly TrangThaiDatPhong[] = [
   'cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong',
 ];
 
+// Chỉ xét trạng thái; hạn giữ 15 phút của cho_thanh_toan phải được xét riêng khi đếm.
 export function laDonDangMo(trangThai: TrangThaiDatPhong): boolean {
   return TRANG_THAI_DON_MO.includes(trangThai);
 }
