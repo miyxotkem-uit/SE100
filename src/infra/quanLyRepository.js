@@ -542,7 +542,8 @@ class QuanLyRepository {
       room_id: donMau.roomId || 'nook1',
       room_ids: donMau.roomIds || [donMau.roomId || 'nook1'],
       guest_name: donMau.guestName || 'Nguyễn Quản Lý Test',
-      guest_phone: donMau.guestPhone || '0901234567',
+      guest_phone: String(donMau.guestPhone || `0${require('node:crypto').randomInt(1_000_000_000).toString().padStart(9, '0')}`).replace(/\s+/g, ''),
+      ...(donMau.adminOverrideCode ? { admin_override_code: donMau.adminOverrideCode } : {}),
       guest_email: donMau.guestEmail || 'quanly@example.com',
       check_in: donMau.checkIn || this._layHomNay(),
       check_out: donMau.checkOut || new Date(Date.now() + 86400000 * 2).toLocaleDateString('sv-SE'),
@@ -556,27 +557,17 @@ class QuanLyRepository {
       created_at: donMau.createdAt || new Date().toISOString()
     }
 
-    this._bookingCache.set(record.id, record)
-    this._bookingCache.set(record.booking_code, record)
-
     if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('bookings')
-          .insert([record])
-          .select()
-          .single()
-
-        if (!error && data) {
-          this._bookingCache.set(data.id, data)
-          if (data.booking_code) this._bookingCache.set(data.booking_code, data)
-          return data
-        }
-      } catch {
-        // Fallback runtime cache
-      }
+      const { id, ...dbRecord } = record
+      const { data, error } = await supabase.from('bookings').insert([dbRecord]).select().single()
+      if (error || !data) throw new Error(`Không tạo được đơn mẫu: ${error?.message || 'CSDL không trả bản ghi'}`)
+      this._bookingCache.set(data.id, data)
+      if (data.booking_code) this._bookingCache.set(data.booking_code, data)
+      return data
     }
 
+    this._bookingCache.set(record.id, record)
+    this._bookingCache.set(record.booking_code, record)
     return record
   }
 }
