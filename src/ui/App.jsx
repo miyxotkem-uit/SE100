@@ -267,6 +267,7 @@ export default function App() {
       guest_name: details?.name || '',
       guest_phone: details?.phone || '',
       guest_email: details?.email || '',
+      admin_override_code: details?.adminOverrideCode?.trim() || null,
       guest_note: details?.note || '',
       check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
       check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
@@ -301,10 +302,13 @@ export default function App() {
       const databaseMessage = [errorBody.code, errorBody.message, errorBody.details, errorBody.hint]
         .filter((value) => typeof value === 'string')
         .join(' ')
-      const describesBookingLimit = /TD[s_-]?02|open[s_-]*bookings?|booking[s_-]*limit|đơn.{0,30}(?:đang )?mở|giới hạn.{0,30}3|tối đa.{0,30}3/i
-        .test(databaseMessage)
-
-      if (describesBookingLimit) {
+      if (/TD02_BAD_PHONE/i.test(databaseMessage)) {
+        throw new Error('Số điện thoại phải có 10–11 chữ số và bắt đầu bằng số 0.')
+      }
+      if (/TD02_INVALID_CODE/i.test(databaseMessage)) {
+        throw new Error('Mã duyệt vượt hạn mức không hợp lệ, đã hết hạn hoặc không dành cho số điện thoại này.')
+      }
+      if (/TD02_LIMIT/i.test(databaseMessage)) {
         throw new Error('Bạn đã có tối đa 3 đơn đặt phòng đang mở. Hãy hủy một đơn đang mở hoặc liên hệ quản lý nếu cần được duyệt thêm một đơn.')
       }
       throw new Error('Không lưu được đơn. Vui lòng kiểm tra thông tin, lịch phòng và thử lại.')

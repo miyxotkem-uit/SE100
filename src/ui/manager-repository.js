@@ -118,6 +118,15 @@ export async function updateManagerRoom(id, expectedActive, nextActive) {
   return oneUpdatedRow(rows, 'Phòng')
 }
 
+export async function issueBookingOverride(phone, reason) {
+  return request('rpc/issue_booking_override', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    // Tên tham số dự kiến theo hợp đồng RPC TD-02; đồng bộ với migration khi được ghép.
+    body: JSON.stringify({ p_phone: phone, p_reason: reason }),
+  })
+}
+
 export async function signInManager(email, password, remember) {
   if (!URL || !KEY) throw new Error('Thiếu VITE_SUPABASE_URL hoặc VITE_SUPABASE_ANON_KEY.')
   const response = await fetch(`${URL}/auth/v1/token?grant_type=password`, {
