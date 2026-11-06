@@ -205,16 +205,16 @@ export default function App() {
 
   useEffect(() => {
     if (!['#home', '#stay', '#reviews', '#plan'].includes(staffRoute)) return undefined
-    if (screen !== 'home') {
+    // A retained section hash must not override a later Find rooms action.
+    if (currentScreen.current !== 'home') {
       navigate('home', { replace: true })
-      return undefined
     }
     // Hash navigation can mount the landing page after the browser tried to scroll.
     const frame = window.requestAnimationFrame(() => {
       document.getElementById(staffRoute.slice(1))?.scrollIntoView({ behavior: 'instant' })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [staffRoute, screen])
+  }, [staffRoute])
 
   useEffect(() => {
     if (screen !== 'redirect' && redirectTimer.current !== null) {

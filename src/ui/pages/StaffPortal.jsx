@@ -1,5 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './StaffPortal.css'
 import { readStaffData, signedIdentityUrl, staffAccessToken } from '../staff-client.js'
 import { approveTransfer, checkIn, checkOut, cancelBooking, checkoutQuote, cancellationQuote } from '../staff-operations.js'
