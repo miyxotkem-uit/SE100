@@ -1,7 +1,8 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './StaffPortal.css'
-import { readStaffData, signedIdentityUrl } from '../staff-client.js'
+import { readStaffData, signedIdentityUrl, staffAccessToken } from '../staff-client.js'
 import { approveTransfer, checkIn, checkOut, cancelBooking, checkoutQuote, cancellationQuote } from '../staff-operations.js'
+import { reviewApi } from '../review-api.js'
 
 const STAFF_NAV = [
   ['overview', 'Tổng quan', '⌂'],
@@ -74,6 +75,11 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [emailInvite, setEmailInvite] = useState(null)
+  const [pendingReviewBooking, setPendingReviewBooking] = useState(null)
+  const [issuingReviewInvite, setIssuingReviewInvite] = useState(false)
+  const [reviewInviteError, setReviewInviteError] = useState('')
+  const reviewInviteRequest = useRef(0)
 
   async function refresh() {
     setLoading(true)
@@ -141,14 +147,49 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
 
   const onApprove = (booking, paid) => runAction(booking, () => approveTransfer(booking.id, paid), 'Đã duyệt chuyển khoản.')
   const onCheckIn = (booking, file, rate) => runAction(booking, () => checkIn(booking.id, file, rate), 'Đã lưu CCCD và xác nhận check-in.')
-  const onCheckOut = (booking, values) => runAction(booking, () => checkOut(booking.id, values), 'Đã quyết toán và xác nhận check-out.')
+  async function prepareReviewInvitation(booking) {
+    if (!reviewApi.isConfigured || issuingReviewInvite) return
+    const requestId = ++reviewInviteRequest.current
+    setIssuingReviewInvite(true)
+    setPendingReviewBooking(booking)
+    setReviewInviteError('')
+    try {
+      const accessToken = await staffAccessToken()
+      const invitation = await reviewApi.createInvitation({ bookingId: booking.id, accessToken })
+      if (requestId !== reviewInviteRequest.current) return
+      setEmailInvite({ bookingCode: booking.booking_code || String(booking.id), guestName: booking.guest_name || 'Bạn', guestEmail: booking.guest_email || '', token: invitation.token })
+      setPendingReviewBooking(null)
+    } catch (error) {
+      if (requestId === reviewInviteRequest.current) setReviewInviteError(error.message)
+    } finally { if (requestId === reviewInviteRequest.current) setIssuingReviewInvite(false) }
+  }
+
+  const onCheckOut = async (booking, values) => {
+    const saved = await runAction(booking, () => checkOut(booking.id, values), 'Đã quyết toán và xác nhận check-out.')
+    if (!saved) return false
+    if (reviewApi.isConfigured) await prepareReviewInvitation(booking)
+    return true
+  }
   const onCancel = (booking, reason) => runAction(booking, () => cancelBooking(booking.id, reason), 'Đã hủy đơn và lưu mức hoàn cọc.')
 
   function navigate(key) {
+    dismissReviewInvitation()
     setTab(key)
     setSelected(null)
     setNotice('')
+    setError('')
   }
+
+  function dismissReviewInvitation() {
+    reviewInviteRequest.current += 1
+    setPendingReviewBooking(null)
+    setEmailInvite(null)
+    setReviewInviteError('')
+    setIssuingReviewInvite(false)
+  }
+
+  const reviewSiteUrl = (import.meta.env.VITE_REVIEW_SITE_URL || '').trim().replace(/#.*$/, '')
+  const emailReviewUrl = emailInvite ? `${reviewSiteUrl}#review?booking=${encodeURIComponent(emailInvite.bookingCode)}&token=${encodeURIComponent(emailInvite.token)}` : ''
 
   return (
     <div className={`staff-app ${preview ? 'staff-preview-mode' : ''}`}>
@@ -214,6 +255,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
         <div className="staff-content">
           {error && <div className="staff-alert error" role="alert"><strong>Không thể hoàn thành thao tác</strong><span>{error}</span></div>}
           {notice && <div className="staff-alert success" role="status">{notice}</div>}
+          {pendingReviewBooking && <div className="staff-alert info" role="status"><span>Trạng thái trả phòng đã được lưu. {issuingReviewInvite ? 'Đang tạo lời mời đánh giá' : 'Chưa tạo được lời mời đánh giá'} cho đơn {pendingReviewBooking.booking_code || pendingReviewBooking.id}.{reviewInviteError && ` ${reviewInviteError}`}</span><button className="staff-button secondary" disabled={issuingReviewInvite} onClick={() => prepareReviewInvitation(pendingReviewBooking)}>{issuingReviewInvite ? 'Đang tạo lời mời…' : 'Thử tạo lời mời đánh giá'}</button><button className="staff-button secondary" onClick={dismissReviewInvitation}>Đóng</button></div>}
 
           {loading ? (
             <div className="staff-loading"><i/>Đang tải phòng và đơn đặt phòng…</div>
@@ -377,6 +419,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
                         onCheckIn={onCheckIn}
                         onCheckOut={onCheckOut}
                         onCancel={onCancel}
+                        onReviewInvite={reviewApi.isConfigured ? prepareReviewInvitation : undefined}
                       />
                     )}
                   </div>
@@ -408,6 +451,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
                         onCheckIn={onCheckIn}
                         onCheckOut={onCheckOut}
                         onCancel={onCancel}
+                        onReviewInvite={reviewApi.isConfigured ? prepareReviewInvitation : undefined}
                       />
                     </div>
                   ) : (
@@ -430,10 +474,26 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
           onCheckIn={onCheckIn}
           onCheckOut={onCheckOut}
           onCancel={onCancel}
+          onReviewInvite={reviewApi.isConfigured ? prepareReviewInvitation : undefined}
         />
       )}
+      {emailInvite && <ReviewEmailPreview invite={emailInvite} reviewUrl={emailReviewUrl} close={() => setEmailInvite(null)} />}
     </div>
   )
+}
+
+function ReviewEmailPreview({ invite, reviewUrl, close }) {
+  return <div className="review-email-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close() }}>
+    <section className="review-email-modal" role="dialog" aria-modal="true" aria-labelledby="review-email-title">
+      <button className="review-email-close" onClick={close} aria-label="Đóng">×</button>
+      <span className="review-email-kicker">MÔ PHỎNG · EMAIL MỜI ĐÁNH GIÁ</span>
+      <h2 id="review-email-title">Lời mời đánh giá đã sẵn sàng</h2>
+      <p className="review-email-to">Đến <strong>{invite.guestEmail || 'Khách chưa cung cấp email'}</strong></p>
+      <div className="review-email-preview"><span>Tiêu đề</span><strong>Cảm ơn bạn đã nghỉ tại Knock — kể Knock nghe nhé</strong><hr /><p>Chào {invite.guestName},</p><p>Cảm ơn bạn đã chọn Knock. Kỳ lưu trú của bạn đã hoàn tất. Nếu có vài phút, tụi mình rất muốn nghe cảm nhận của bạn.</p><p>Mã đặt phòng: <strong>{invite.bookingCode}</strong></p><a href={reviewUrl}>Viết đánh giá của bạn ↗</a></div>
+      <p className="review-email-note">Đây là bản xem trước email, chưa gửi thư thật. Đường dẫn sử dụng lời mời được hệ thống đánh giá xác nhận.</p>
+      <a className="review-email-open" href={reviewUrl} onClick={close}>Mở luồng đánh giá <span>↗</span></a>
+    </section>
+  </div>
 }
 
 function Metric({ label, value, detail, tone = '' }) {
@@ -524,7 +584,7 @@ function BookingTable({ rows, roomName, onSelect }) {
   )
 }
 
-function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, onCheckOut, onCancel, inline = false }) {
+function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, onCheckOut, onCancel, onReviewInvite, inline = false }) {
   const [identityFile, setIdentityFile] = useState(null)
   const [identityPreview, setIdentityPreview] = useState('')
   const [identityUrl, setIdentityUrl] = useState('')
@@ -633,6 +693,7 @@ function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, o
       )}
 
       <div className="staff-detail-actions">
+        {booking.status === 'da_tra_phong' && onReviewInvite && <button className="staff-button secondary" disabled={working} onClick={() => execute(() => onReviewInvite(booking))}>{working ? 'Đang tạo lời mời…' : 'Tạo lời mời đánh giá'}</button>}
         {booking.status === 'cho_thanh_toan' && (
           <div className="staff-id-upload">
             <label className="staff-form-field">
