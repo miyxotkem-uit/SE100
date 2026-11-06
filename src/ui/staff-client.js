@@ -84,9 +84,7 @@ async function request(path, options = {}) {
   return response.json()
 }
 
-export async function staffAccessToken() {
-  return accessToken()
-}
+export { accessToken as staffAccessToken }
 
 export async function readStaffData() {
   const [rooms, bookings] = await Promise.all([

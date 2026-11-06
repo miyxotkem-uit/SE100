@@ -1,12 +1,12 @@
 /**
  * UI contract to be implemented by ph3. No endpoint is assumed to exist yet.
- * Paths can be changed in Vite configuration without changing the page.
+ * Paths below are provisional until ph4 agrees the adapter with ph3.
  *
  * GET context?booking=... (+ X-Review-Token): { booking, review: null | Review }
  * GET reviews?rating=&sort=&page=&pageSize=: { items: Review[], total, summary }
- * POST reviews (+ X-Review-Token): { review: Review }
- * POST photos (multipart, + X-Review-Token): { photos: [{ id, url }] }
- * POST reviews/:id/helpful: { helpful: number }
+ * POST reviews (+ X-Review-Token), body { bookingCode, rating, comment }: { review: Review }
+ * FR-06 live UI requires only stars and a comment. Extensions remain demo-only.
+ * This proposed HTTP contract is not implemented by the repository in PR #93.
  * POST invitations (+ staff Bearer token): { token: string }
  *
  * Review: { id, rating, title, comment, authorName, createdAt, roomName,
@@ -17,7 +17,7 @@
  *   checkIn, checkOut, nights }. ph3 must check ownership/token and completion.
  * Public Review.authorName must be a display name, never booking contact details.
  * Invitation creation requires a verified staff session and a completed booking.
- * ph3 owns duplicate submission, token validation, photo ownership, and vote rules;
+ * ph3 owns duplicate submission and token validation;
  * UI state/localStorage is never evidence of authorization.
  */
 const env = import.meta.env || {}
@@ -47,11 +47,11 @@ function count(value) {
 
 function reviewFromApi(value) {
   if (!value || !value.id || !Number.isInteger(value.rating) || value.rating < 1 || value.rating > 5
-    || typeof value.title !== 'string' || typeof value.comment !== 'string'
+    || (value.title !== undefined && value.title !== null && typeof value.title !== 'string') || typeof value.comment !== 'string'
     || (value.photos !== undefined && !Array.isArray(value.photos))) invalidResponse()
   const name = typeof value.authorName === 'string' ? value.authorName : 'Khách Knock'
   return {
-    id: String(value.id), rating: value.rating, title: value.title, text: value.comment,
+    id: String(value.id), rating: value.rating, title: value.title || '', text: value.comment,
     name, initials: name.trim().slice(0, 1) || 'K', createdAt: value.createdAt,
     roomName: value.roomName || '', nights: value.nights,
     photos: (value.photos || []).map((photo) => photo.url).filter(Boolean),
@@ -73,21 +73,24 @@ export function createReviewApi({
   fetchImpl = (...args) => fetch(...args),
   paths = {},
 } = {}) {
+  let apiRoot = ''
+  try {
+    const configuredUrl = new URL(String(baseUrl).trim())
+    if (['http:', 'https:'].includes(configuredUrl.protocol)) apiRoot = configuredUrl.toString().replace(/\/+$/, '')
+  } catch { /* Missing or invalid configuration must not trigger invitation requests. */ }
   const routes = {
-    context: env.VITE_REVIEW_CONTEXT_PATH || 'context',
-    reviews: env.VITE_REVIEW_LIST_PATH || 'reviews',
-    submit: env.VITE_REVIEW_SUBMIT_PATH || 'reviews',
-    photos: env.VITE_REVIEW_PHOTOS_PATH || 'photos',
-    helpful: env.VITE_REVIEW_HELPFUL_PATH || 'reviews/{id}/helpful',
-    invitations: env.VITE_REVIEW_INVITATIONS_PATH || 'invitations',
+    context: 'context',
+    reviews: 'reviews',
+    submit: 'reviews',
+    invitations: 'invitations',
     ...paths,
   }
 
   async function request(path, { query, token, accessToken, signal, body, method = 'GET' } = {}) {
-    if (!baseUrl) throw new ReviewApiError('API_NOT_CONFIGURED')
+    if (!apiRoot) throw new ReviewApiError('API_NOT_CONFIGURED')
     let url
     try {
-      url = new URL(`${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\//, '')}`)
+      url = new URL(`${apiRoot}/${path.replace(/^\//, '')}`)
       if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Unsupported API protocol')
     } catch { throw new ReviewApiError('API_NOT_CONFIGURED') }
     Object.entries(query || {}).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value)) })
@@ -95,13 +98,12 @@ export function createReviewApi({
     if (publicKey) headers.apikey = publicKey
     if (token) headers['X-Review-Token'] = token
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`
-    const multipart = typeof FormData !== 'undefined' && body instanceof FormData
-    if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json'
+    if (body !== undefined) headers['Content-Type'] = 'application/json'
     let response
     try {
       response = await fetchImpl(url.toString(), {
         method, headers, signal, credentials: 'omit', cache: 'no-store',
-        body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
+        body: body === undefined ? undefined : JSON.stringify(body),
       })
     } catch (error) {
       if (error.name === 'AbortError') throw error
@@ -116,7 +118,7 @@ export function createReviewApi({
   }
 
   return {
-    isConfigured: Boolean(baseUrl),
+    isConfigured: Boolean(apiRoot),
     async getContext({ bookingCode, token, signal }) {
       if (!token) throw new ReviewApiError('INVALID_INVITATION')
       const payload = await request(routes.context, { query: { booking: bookingCode }, token, signal })
@@ -129,26 +131,13 @@ export function createReviewApi({
       if (!Array.isArray(payload.items)) invalidResponse()
       return { items: payload.items.map(reviewFromApi), total: count(payload.total), summary: summaryFromApi(payload.summary) }
     },
-    async submit({ bookingCode, token, rating, title, comment, detailRatings, photoIds = [], consent }) {
+    async submit({ bookingCode, token, rating, comment }) {
       if (!token) throw new ReviewApiError('INVALID_INVITATION')
       const payload = await request(routes.submit, {
         method: 'POST', token,
-        body: { bookingCode, rating, title, comment, detailRatings, photoIds, consent },
+        body: { bookingCode, rating, comment },
       })
       return reviewFromApi(payload.review)
-    },
-    async uploadPhotos({ bookingCode, token, files }) {
-      if (!token) throw new ReviewApiError('INVALID_INVITATION')
-      const body = new FormData()
-      body.append('bookingCode', bookingCode)
-      files.forEach((file) => body.append('photos', file))
-      const payload = await request(routes.photos, { method: 'POST', token, body })
-      if (!Array.isArray(payload.photos) || payload.photos.length !== files.length || payload.photos.some((photo) => !photo.id || !photo.url)) invalidResponse()
-      return payload.photos
-    },
-    async helpful(id) {
-      const payload = await request(routes.helpful.replace('{id}', encodeURIComponent(id)), { method: 'POST', body: {} })
-      return count(payload.helpful)
     },
     async createInvitation({ bookingId, accessToken }) {
       if (!accessToken) throw new ReviewApiError('UNAUTHORIZED')

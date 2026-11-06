@@ -204,6 +204,19 @@ export default function App() {
   }, [screen])
 
   useEffect(() => {
+    if (!['#home', '#stay', '#reviews', '#plan'].includes(staffRoute)) return undefined
+    if (screen !== 'home') {
+      navigate('home', { replace: true })
+      return undefined
+    }
+    // Hash navigation can mount the landing page after the browser tried to scroll.
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(staffRoute.slice(1))?.scrollIntoView({ behavior: 'instant' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [staffRoute, screen])
+
+  useEffect(() => {
     if (screen !== 'redirect' && redirectTimer.current !== null) {
       window.clearTimeout(redirectTimer.current)
       redirectTimer.current = null

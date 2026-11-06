@@ -46,7 +46,7 @@ function demoSummary(reviews) {
 }
 
 function Stars({ value = 0, onChange, label = 'Đánh giá' }) {
-  return <div className={`review-stars ${onChange ? 'interactive' : ''}`} role={onChange ? 'radiogroup' : 'img'} aria-label={`${label}: ${value} trên 5 sao`}>
+  return <div className={`rv-stars ${onChange ? 'interactive' : ''}`} role={onChange ? 'radiogroup' : 'img'} aria-label={`${label}: ${value} trên 5 sao`}>
     {[1, 2, 3, 4, 5].map((star) => onChange
       ? <button key={star} type="button" role="radio" aria-checked={value === star} aria-label={`${star} sao`} onClick={() => onChange(star)} className={star <= value ? 'filled' : ''}>★</button>
       : <span key={star} className={star <= value ? 'filled' : ''}>★</span>)}
@@ -56,7 +56,7 @@ function Stars({ value = 0, onChange, label = 'Đánh giá' }) {
 function Header() {
   return <header className="review-header">
     <a href={siteHref('home')} className="review-brand"><strong>knock.</strong><span>HOMESTAY</span></a>
-    <nav aria-label="Điều hướng chính"><a href={siteHref('home')}>Trang chủ</a><a href={siteHref('rooms')}>Phòng</a><a className="active" href={siteHref('reviews')}>Trải nghiệm</a><a href={siteHref('contact')}>Liên hệ</a></nav>
+    <nav aria-label="Điều hướng chính"><a href={siteHref('home')}>Trang chủ</a><a href={siteHref('stay')}>Chỗ ở</a><a className="active" href={siteHref('reviews')}>Trải nghiệm</a><a href={siteHref('plan')}>Liên hệ</a></nav>
     <a href={siteHref('home')} className="review-header-link">Về Knock <span>↗</span></a>
   </header>
 }
@@ -65,7 +65,7 @@ function Footer() {
   return <footer className="review-footer">
     <a href={siteHref('home')} className="review-brand"><strong>knock.</strong><span>HOMESTAY</span></a>
     <p>Một nơi nhỏ để mình thở chậm hơn.</p>
-    <div><a href={siteHref('policy')}>Chính sách riêng tư</a><a href={siteHref('contact')}>Liên hệ</a><span>© 2026 Knock Homestay</span></div>
+    <div><a href={siteHref('plan')}>Liên hệ</a><span>© 2026 Knock Homestay</span></div>
   </footer>
 }
 
@@ -92,14 +92,14 @@ function Summary({ invite }) {
   </section>
 }
 
-function ReviewCard({ review, onHelpful, helpfulBusy, voted }) {
-  return <article className="review-card">
-    <div className="review-person"><span className="review-avatar">{review.initials}</span><div><strong>{review.name}</strong><span>{dateText(review.createdAt)} · {review.nights || '—'} đêm · {review.roomName}</span></div><img className="review-person-verified" src={badgeCheck} alt="Đã xác minh kỳ lưu trú" /></div>
+function ReviewCard({ review, onHelpful, helpfulBusy, voted, demo }) {
+  return <article className="rv-card">
+    <div className="review-person"><span className="rv-avatar">{review.initials}</span><div><strong>{review.name}</strong><span>{dateText(review.createdAt)} · {review.nights || '—'} đêm · {review.roomName}</span></div><img className="review-person-verified" src={badgeCheck} alt="Đã xác minh kỳ lưu trú" /></div>
     <Stars value={review.rating} />
     <h3>{review.title}</h3><p className="review-card-copy">{review.text}</p>
     {review.photos?.length > 0 && <div className="review-photo-row">{review.photos.map((photo, index) => <img key={`${review.id}-${index}`} src={photo} alt="Ảnh trong đánh giá của khách" loading="lazy" />)}</div>}
     {review.reply && <div className="review-host-reply"><strong>Knock trả lời</strong><p>{review.reply}</p></div>}
-    <button className="review-helpful" disabled={helpfulBusy || voted} aria-pressed={Boolean(voted)} onClick={() => onHelpful(review)}><img src={thumbsUp} alt="" /> {voted ? 'Đã thấy hữu ích' : 'Hữu ích'} <span>{review.helpful || 0}</span></button>
+    {demo && <button className="review-helpful" disabled={helpfulBusy || voted} aria-pressed={Boolean(voted)} onClick={() => onHelpful(review)}><img src={thumbsUp} alt="" /> {voted ? 'Đã thấy hữu ích' : 'Hữu ích'} <span>{review.helpful || 0}</span></button>}
   </article>
 }
 
@@ -115,8 +115,7 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
   const [comment, setComment] = useState('')
   const [photos, setPhotos] = useState([])
   const objectUrls = useRef(new Set())
-  const [consent, setConsent] = useState(false)
-  const [submittedReview, setSubmittedReview] = useState(null)
+  const [submittedReview, setSubmittedReview] = useState(() => demo ? readGuestReviews().find((review) => review.bookingCode === bookingCode) || null : null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const [filter, setFilter] = useState(0)
@@ -183,7 +182,6 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
     const selected = Array.from(event.target.files || [])
     event.target.value = ''
     if (selected.some((file) => !['image/jpeg', 'image/png'].includes(file.type))) return setFormError('Bạn hãy chọn ảnh JPG hoặc PNG.')
-    if (selected.length + photos.length > 4) return setFormError('Bạn có thể chọn tối đa 4 ảnh.')
     setPhotos((current) => [...current, ...selected.map((file) => {
       const url = URL.createObjectURL(file)
       objectUrls.current.add(url)
@@ -202,8 +200,7 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
     event.preventDefault()
     if (saving) return
     if (!rating) return setFormError('Bạn hãy chọn số sao tổng thể trước nhé.')
-    if (!title.trim() || !comment.trim()) return setFormError('Hãy thêm tiêu đề và chia sẻ đôi điều về kỳ nghỉ.')
-    if (!consent) return setFormError('Vui lòng xác nhận đồng ý hiển thị đánh giá công khai.')
+    if (!comment.trim()) return setFormError('Hãy chia sẻ đôi điều về kỳ nghỉ.')
     setSaving(true)
     setFormError('')
     try {
@@ -218,11 +215,7 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
         review = { bookingCode: invite.bookingCode, guestName: invite.guestName, roomName: invite.roomName, nights: invite.nights, rating, title: title.trim(), text: comment.trim(), photos: imageData, detailRatings, createdAt: new Date().toISOString() }
         saveGuestReview(review)
       } else {
-        const pending = photos.filter((photo) => !photo.uploadedId)
-        const uploaded = pending.length ? await reviewApi.uploadPhotos({ bookingCode, token, files: pending.map((photo) => photo.file) }) : []
-        const uploadedPhotos = photos.map((photo) => photo.uploadedId ? photo : { ...photo, uploadedId: uploaded[pending.indexOf(photo)].id })
-        setPhotos(uploadedPhotos)
-        review = await reviewApi.submit({ bookingCode, token, rating, title: title.trim(), comment: comment.trim(), detailRatings, photoIds: uploadedPhotos.map((photo) => photo.uploadedId), consent })
+        review = await reviewApi.submit({ bookingCode, token, rating, comment: comment.trim() })
       }
       setSubmittedReview(review)
       setPage(1)
@@ -234,13 +227,13 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
   }
 
   async function helpful(review) {
-    if (helpfulBusy || helpfulVotes[review.id]) return
+    if (!demo || helpfulBusy || helpfulVotes[review.id]) return
     setHelpfulBusy(review.id)
     setHelpfulError('')
     try {
-      const next = demo ? (review.helpful || 0) + 1 : await reviewApi.helpful(review.id)
-      if (demo) { localStorage.setItem(`knock_review_helpful_${review.id}`, String(next)); setRevision((value) => value + 1) }
-      else setApiReviews((all) => all.map((item) => item.id === review.id ? { ...item, helpful: next } : item))
+      const next = (review.helpful || 0) + 1
+      localStorage.setItem(`knock_review_helpful_${review.id}`, String(next))
+      setRevision((value) => value + 1)
       setHelpfulVotes((all) => ({ ...all, [review.id]: true }))
     } catch (error) { setHelpfulError(error.message) }
     finally { setHelpfulBusy(null) }
@@ -259,46 +252,46 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
       <section className="review-intro"><div><p className="review-eyebrow">KNOCK · GÓC NHÌN CỦA BẠN</p><h1>Kể Knock nghe,<br /><em>bạn nhé.</em></h1><p className="review-intro-copy">Mỗi lời chia sẻ giúp Knock chăm chút hơn cho những ngày nghỉ tiếp theo. Cảm ơn bạn đã ghé chơi.</p></div><div className="review-time-note"><span>✳</span><p>Chỉ mất khoảng<strong>3 phút</strong></p></div></section>
       <Summary invite={invite} />
 
+      <div className="review-form-layout">
       {submittedReview ? <section className="review-success" role="status">
         <span>✓</span><p className="review-eyebrow">CẢM ƠN BẠN</p><h2>Lời chia sẻ của bạn đã được ghi nhận.</h2>
         <p>{demo ? 'Đánh giá mẫu được lưu trên trình duyệt này.' : 'Hệ thống đã xác nhận lưu đánh giá của bạn.'}</p>
         <button onClick={() => document.getElementById('guest-reviews')?.scrollIntoView({ behavior: 'smooth' })}>Xem các đánh giá</button>
         {demo && <button className="review-demo-reset" onClick={() => setSubmittedReview(null)}>Thử lại biểu mẫu</button>}
-      </section> : <div className="review-form-layout">
+      </section> :
         <form className="review-form" onSubmit={submitReview} aria-busy={saving}>
           <div className="review-section-heading"><span>01</span><div><h2>Chia sẻ trải nghiệm</h2><p>Hãy kể bằng chính cảm nhận của bạn.</p></div></div>
           <fieldset className="review-fields" disabled={saving}>
             <section className="review-form-block"><span className="review-label">Trải nghiệm tổng thể <span>*</span></span><p className="review-hint">Bạn hài lòng với kỳ nghỉ của mình đến mức nào?</p><Stars value={rating} onChange={setRating} label="Trải nghiệm tổng thể" /><div className="review-rating-labels"><span>Chưa hài lòng</span><span>Tuyệt vời</span></div></section>
-            <section className="review-form-block"><span className="review-label">Đánh giá chi tiết</span><p className="review-hint">Điều gì làm nên một kỳ nghỉ đáng nhớ?</p><div className="review-detail-list">{categories.map(({ key, label }) => <div className="review-detail-row" key={key}><span>{label}</span><Stars value={detailRatings[key] || 0} onChange={(value) => setDetailRatings((old) => ({ ...old, [key]: value }))} label={label} /></div>)}</div></section>
-            <section className="review-form-block"><label className="review-label" htmlFor="review-title">Đặt một tiêu đề <span>*</span></label><input id="review-title" className="review-input" maxLength={70} placeholder="Ví dụ: Một cuối tuần thật bình yên" value={title} onChange={(event) => setTitle(event.target.value)} /><span className="review-character-count">{title.length}/70</span></section>
-            <section className="review-form-block"><label className="review-label" htmlFor="review-comment">Lời nhắn của bạn <span>*</span></label><textarea id="review-comment" className="review-input review-textarea" maxLength={1000} placeholder="Kể về những điều bạn yêu thích, hoặc điều Knock có thể làm tốt hơn…" value={comment} onChange={(event) => setComment(event.target.value)} /><span className="review-character-count">{comment.length}/1000</span></section>
-            <section className="review-form-block"><span className="review-label">Một vài khoảnh khắc của bạn</span><p className="review-hint">Tải lên tối đa 4 ảnh · JPG, PNG</p><label className="review-upload"><img src={uploadIcon} alt="" /><span><strong>Chọn ảnh từ thiết bị</strong><small>Thêm ảnh về kỳ nghỉ của bạn</small></span><input type="file" accept="image/png,image/jpeg" multiple onChange={selectPhotos} /></label>{photos.length > 0 && <div className="review-upload-preview">{photos.map((photo, index) => <div key={photo.url}><img src={photo.url} alt={`Ảnh tải lên ${index + 1}`} /><button type="button" aria-label={`Xóa ảnh ${index + 1}`} onClick={() => removePhoto(photo)}>×</button></div>)}</div>}</section>
-            <label className="review-consent"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /><span>Tôi đồng ý để Knock hiển thị đánh giá này công khai trên website.</span></label>
+            {demo && <section className="review-form-block"><span className="review-label">Đánh giá chi tiết (mô phỏng)</span><p className="review-hint">Điều gì làm nên một kỳ nghỉ đáng nhớ?</p><div className="review-detail-list">{categories.map(({ key, label }) => <div className="review-detail-row" key={key}><span>{label}</span><Stars value={detailRatings[key] || 0} onChange={(value) => setDetailRatings((old) => ({ ...old, [key]: value }))} label={label} /></div>)}</div></section>}
+            {demo && <section className="review-form-block"><label className="review-label" htmlFor="review-title">Đặt một tiêu đề (không bắt buộc)</label><input id="review-title" className="review-input" placeholder="Ví dụ: Một cuối tuần thật bình yên" value={title} onChange={(event) => setTitle(event.target.value)} /></section>}
+            <section className="review-form-block"><label className="review-label" htmlFor="review-comment">Lời nhắn của bạn <span>*</span></label><textarea id="review-comment" className="review-input review-textarea" placeholder="Kể về những điều bạn yêu thích, hoặc điều Knock có thể làm tốt hơn…" value={comment} onChange={(event) => setComment(event.target.value)} /></section>
+            {demo && <section className="review-form-block"><span className="review-label">Một vài khoảnh khắc của bạn (mô phỏng)</span><p className="review-hint">Ảnh JPG, PNG · Chỉ lưu trên trình duyệt này</p><label className="review-upload"><img src={uploadIcon} alt="" /><span><strong>Chọn ảnh từ thiết bị</strong><small>Thêm ảnh về kỳ nghỉ của bạn</small></span><input type="file" accept="image/png,image/jpeg" multiple onChange={selectPhotos} /></label>{photos.length > 0 && <div className="review-upload-preview">{photos.map((photo, index) => <div key={photo.url}><img src={photo.url} alt={`Ảnh tải lên ${index + 1}`} /><button type="button" aria-label={`Xóa ảnh ${index + 1}`} onClick={() => removePhoto(photo)}>×</button></div>)}</div>}</section>}
             <p className="review-privacy"><img src={privacyLock} alt="" /> Thông tin cá nhân của bạn chỉ được dùng để xác minh kỳ lưu trú.</p>
             {formError && <p className="review-form-error" role="alert">{formError}</p>}
             <button className="review-submit" type="submit">{saving ? 'Đang gửi đánh giá…' : 'Gửi đánh giá'} <span>↗</span></button>
             {demo && <p className="review-prototype-note">Bản xem mẫu · Nội dung được lưu trên thiết bị này.</p>}
           </fieldset>
-        </form>
+        </form>}
         <aside className="review-sidebar">
           <section className="review-rating-card" aria-busy={listLoading}>
             <span className="review-eyebrow">ĐIỂM ĐÁNH GIÁ TRUNG BÌNH</span>
             <div className="review-average"><strong>{scoreText(summary.average)}</strong>{summary.count > 0 && <Stars value={Math.round(summary.average)} />}</div>
             <p>{listLoading ? 'Đang tải điểm đánh giá…' : listError ? 'Chưa tải được điểm đánh giá.' : `Dựa trên ${summary.count} lượt đánh giá`}</p>
             <div className="review-distribution">{starValues.map((star) => <button type="button" key={star} disabled={listLoading || Boolean(listError)} className={filter === star ? 'selected' : ''} onClick={() => changeFilter(filter === star ? 0 : star)}><span>{star} <b>★</b></span><i><i style={{ width: `${summary.count ? (summary.distribution[star] || 0) / summary.count * 100 : 0}%` }} /></i><span>{summary.distribution[star] || 0}</span></button>)}</div>
-            <div className="review-category-scores">{categories.map(({ key, label }) => <div key={key}><span>{label}</span><strong>{scoreText(summary.categoryAverages[key])}</strong></div>)}</div>
+            {demo && <div className="review-category-scores">{categories.map(({ key, label }) => <div key={key}><span>{label}</span><strong>{scoreText(summary.categoryAverages[key])}</strong></div>)}</div>}
             <p className="review-rating-foot"><img src={badgeCheck} alt="" /> Đánh giá từ kỳ nghỉ đã xác minh</p>
           </section>
-          <section className="review-help-card"><img src={messageHeart} alt="" /><span className="review-eyebrow">KNOCK LUÔN LẮNG NGHE</span><h3>Mỗi lời nhắn đều có ý nghĩa.</h3><p>Đội ngũ nhỏ của Knock đọc từng chia sẻ để chăm chút nơi này tốt hơn mỗi ngày.</p><a href={siteHref('contact')}>Trò chuyện với Knock ↗</a></section>
-          <div className="review-help-small"><strong>Cần hỗ trợ?</strong><p>Gửi lời nhắn cho Knock nếu bạn cần giúp đỡ với đánh giá của mình.</p><a href={siteHref('contact')}>Liên hệ chúng mình ↗</a></div>
+          <section className="review-help-card"><img src={messageHeart} alt="" /><span className="review-eyebrow">KNOCK LUÔN LẮNG NGHE</span><h3>Mỗi lời nhắn đều có ý nghĩa.</h3><p>Đội ngũ nhỏ của Knock đọc từng chia sẻ để chăm chút nơi này tốt hơn mỗi ngày.</p><a href={siteHref('plan')}>Trò chuyện với Knock ↗</a></section>
+          <div className="review-help-small"><strong>Cần hỗ trợ?</strong><p>Gửi lời nhắn cho Knock nếu bạn cần giúp đỡ với đánh giá của mình.</p><a href={siteHref('plan')}>Liên hệ chúng mình ↗</a></div>
         </aside>
-      </div>}
+      </div>
 
       <section className="review-list-section" id="guest-reviews">
         <div className="review-list-heading"><div><p className="review-eyebrow">NHỮNG CÂU CHUYỆN Ở KNOCK</p><h2>Lời khách kể.</h2><p>{listLoading ? 'Đang tải các chia sẻ…' : listError ? 'Chưa tải được các chia sẻ.' : `${total} chia sẻ${filter ? ` ở mức ${filter} sao` : ' từ những kỳ nghỉ đã qua'}`}</p></div><label>Sắp xếp <select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1) }}><option value="newest">Mới nhất</option><option value="highest">Điểm cao nhất</option><option value="lowest">Điểm thấp nhất</option></select></label></div>
         <div className="review-filter-row"><span>Lọc theo số sao</span><button className={!filter ? 'selected' : ''} onClick={() => changeFilter(0)}>Tất cả <small>{summary.count}</small></button>{starValues.map((star) => <button key={star} className={filter === star ? 'selected' : ''} onClick={() => changeFilter(filter === star ? 0 : star)}>{star} ★ <small>{summary.distribution[star] || 0}</small></button>)}</div>
         {helpfulError && <p className="review-form-error" role="alert">{helpfulError}</p>}
-        {listLoading ? <p className="review-empty" role="status">Đang tải đánh giá…</p> : listError ? <div className="review-list-error" role="alert"><p>{listError}</p><button className="review-primary" onClick={retry}>Thử tải lại</button></div> : <div className="review-cards">{reviews.length ? reviews.map((review) => <ReviewCard key={review.id} review={review} onHelpful={helpful} helpfulBusy={helpfulBusy === review.id} voted={helpfulVotes[review.id]} />) : <div className="review-empty">{filter ? 'Chưa có đánh giá ở mức sao này.' : 'Chưa có chia sẻ nào. Hãy kể Knock nghe về kỳ nghỉ của bạn nhé.'}</div>}</div>}
+        {listLoading ? <p className="review-empty" role="status">Đang tải đánh giá…</p> : listError ? <div className="review-list-error" role="alert"><p>{listError}</p><button className="review-primary" onClick={retry}>Thử tải lại</button></div> : <div className="review-cards">{reviews.length ? reviews.map((review) => <ReviewCard key={review.id} review={review} demo={demo} onHelpful={helpful} helpfulBusy={helpfulBusy === review.id} voted={helpfulVotes[review.id]} />) : <div className="review-empty">{filter ? 'Chưa có đánh giá ở mức sao này.' : 'Chưa có chia sẻ nào. Hãy kể Knock nghe về kỳ nghỉ của bạn nhé.'}</div>}</div>}
         <div className="review-pagination"><span>Trang {page} / {pageCount}</span><div><button aria-label="Trang trước" disabled={listLoading || page <= 1} onClick={() => setPage((value) => value - 1)}>←</button><button className="current" aria-current="page">{page}</button><button aria-label="Trang sau" disabled={listLoading || page >= pageCount} onClick={() => setPage((value) => value + 1)}>→</button></div></div>
       </section>
     </main>
