@@ -10,19 +10,16 @@ const canLuatPh2 = luat.kiemTraTaoDonTheoHanMuc ? {} : { skip: 'cần luật c�
 
 const PHONE = '0901234567'
 const ago = (minutes) => new Date(Date.now() - minutes * 60 * 1000).toISOString()
-const luotDuyet = {
-  soDienThoai: '090 123 4567', lyDo: 'Khách cần thêm phòng',
-  maNguoiDuyet: 'manager-1', thoiDiemDuyet: new Date('2026-11-04T08:00:00Z'),
-}
+const MA_DUYET = '123e4567-e89b-42d3-a456-426614174000'
 
 // Luồng trước khi tạo đơn: chuẩn hóa số, repository đếm, luật ph2 quyết định.
-async function kiemTraKhiCoDon(rows, grant) {
+async function kiemTraKhiCoDon(rows, maDuyet) {
   await supabase.from('bookings').delete()
   await supabase.from('bookings').insert(rows.map((row, index) => ({
     booking_code: `TD02-${index}`, guest_phone: PHONE, ...row,
   })))
   const phone = luat.chuanHoaSoDienThoai('090 123 4567')
-  return luat.kiemTraTaoDonTheoHanMuc(phone, await new DatPhongRepository().demDonMoTheoSoDienThoai(phone), grant)
+  return luat.kiemTraTaoDonTheoHanMuc(phone, await new DatPhongRepository().demDonMoTheoSoDienThoai(phone), maDuyet)
 }
 
 test('TD-02: có 2 đơn mở thì còn được tạo, có 3 đơn mở thì bị chặn', canLuatPh2, async () => {
@@ -41,12 +38,10 @@ test('TD-02: đơn đã kết thúc và đơn giữ chỗ quá hạn chưa biên
   assert.deepEqual(result, { soDonMo: 1 })
 })
 
-test('TD-02: lượt duyệt cho tạo thêm đơn thứ 4 và trả dấu duyệt; đơn thứ 5 thiếu lượt mới bị chặn', canLuatPh2, async () => {
+// Dấu duyệt và việc tiêu mã nằm ở trigger CSDL; bộ đôi trong bộ nhớ không kiểm được phần đó.
+test('TD-02: có mã duyệt thì qua kiểm sớm và trả mã cho CSDL xác minh; đơn thứ 5 thiếu mã bị chặn', canLuatPh2, async () => {
   const ba = [{ status: 'da_dat' }, { status: 'da_dat' }, { status: 'da_nhan_phong' }]
-  assert.deepEqual(await kiemTraKhiCoDon(ba, luotDuyet), {
-    soDonMo: 3,
-    dauDuyet: { lyDo: luotDuyet.lyDo, maNguoiDuyet: 'manager-1', thoiDiemDuyet: '2026-11-04T08:00:00.000Z' },
-  })
+  assert.deepEqual(await kiemTraKhiCoDon(ba, MA_DUYET), { soDonMo: 3, adminOverrideCode: MA_DUYET })
   await assert.rejects(kiemTraKhiCoDon([...ba, { status: 'cho_duyet_coc' }]), /tối đa 3 đơn/)
 })
 
