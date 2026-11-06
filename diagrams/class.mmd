@@ -73,6 +73,11 @@ classDiagram
     +capNhatTaiKhoanHoanTien(bookingCode, thongTinTK)
   }
 
+  class DanhGiaRepository {
+    +luuDanhGia(danhGia)
+    +docDanhGiaTheoPhong(roomId)
+  }
+
   class CancellationPage {
     +guiThongTinTaiKhoan(bookingCode, thongTinTK)
   }
@@ -97,3 +102,5 @@ classDiagram
   HuyPhongRepository ..|> IHuyPhongRepository
   HuyPhongRepository --> Supabase : truy vấn CSDL
   CancellationPage --> Supabase : cập nhật tài khoản hoàn
+
+  DanhGiaRepository --> Supabase : truy vấn CSDL
