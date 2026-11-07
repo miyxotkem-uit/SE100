@@ -1,0 +1,36 @@
+sequenceDiagram
+    actor LT as Nhân viên lễ tân
+    actor KH as Khách hàng
+    participant UI as StaffPortal / ReviewPage
+    participant APP as ReviewOperations + LuatDanhGiaService
+    participant INFRA as ReviewRpcAdapter
+    participant DB as Supabase RPC
+    LT->>UI: Tạo lời mời cho đơn đã trả phòng
+    UI->>APP: createInvitation(bookingId, staffToken)
+    APP->>INFRA: createInvitation(bookingId)
+    INFRA->>DB: review_create_invitation(bookingId)
+    DB->>DB: Kiểm vai trò, trạng thái; lưu hash token
+    DB-->>UI: Token một lần hiển thị trong link xem trước
+    KH->>UI: Mở link bookingCode + token
+    UI->>APP: getContext(bookingCode, token)
+    APP->>INFRA: getContext(bookingCode, token)
+    INFRA->>DB: review_context(bookingCode, token)
+    DB-->>UI: Đơn đã trả phòng và đánh giá nếu có
+    KH->>UI: Chọn sao, nhập bình luận, gửi
+    UI->>APP: submit(bookingCode, token, rating, comment)
+    APP->>APP: Kiểm luật và trim bình luận
+    APP->>INFRA: submit(...)
+    INFRA->>DB: review_submit(...)
+    DB->>DB: Khóa đơn, xác minh token, trạng thái, UNIQUE booking_id
+    alt Lưu thành công
+        DB-->>UI: Đánh giá đã lưu
+        UI-->>KH: Hiện trạng thái đã gửi
+    else Lời mời sai hoặc đã gửi
+        DB-->>UI: Mã lỗi
+        UI-->>KH: Hiện lỗi, không báo thành công
+    end
+    KH->>UI: Mở danh sách hoặc chi tiết phòng
+    UI->>APP: list(roomId, bộ lọc, trang)
+    APP->>INFRA: list(roomId, bộ lọc, trang)
+    INFRA->>DB: review_list(roomId, bộ lọc, trang)
+    DB-->>UI: Nhận xét và thống kê toàn phòng

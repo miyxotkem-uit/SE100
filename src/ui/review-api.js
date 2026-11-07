@@ -1,3 +1,6 @@
+import { createReviewRpcApi } from './review-rpc.js'
+import { createReviewOperations } from './review-operations.js'
+
 /**
  * UI contract to be implemented by ph3. No endpoint is assumed to exist yet.
  * Paths below are provisional until ph4 agrees the adapter with ph3.
@@ -148,4 +151,5 @@ export function createReviewApi({
   }
 }
 
-export const reviewApi = createReviewApi()
+// Production uses protected Supabase RPC. createReviewApi remains for the UI contract tests.
+export const reviewApi = createReviewOperations(createReviewRpcApi())

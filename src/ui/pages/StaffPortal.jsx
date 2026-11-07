@@ -148,7 +148,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
   const onApprove = (booking, paid) => runAction(booking, () => approveTransfer(booking.id, paid), 'Đã duyệt chuyển khoản.')
   const onCheckIn = (booking, file, rate) => runAction(booking, () => checkIn(booking.id, file, rate), 'Đã lưu CCCD và xác nhận check-in.')
   async function prepareReviewInvitation(booking) {
-    if (!reviewApi.isConfigured || issuingReviewInvite) return
+    if (preview || !reviewApi.isConfigured || issuingReviewInvite) return
     const requestId = ++reviewInviteRequest.current
     setIssuingReviewInvite(true)
     setPendingReviewBooking(booking)
@@ -474,7 +474,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
           onCheckIn={onCheckIn}
           onCheckOut={onCheckOut}
           onCancel={onCancel}
-          onReviewInvite={reviewApi.isConfigured ? prepareReviewInvitation : undefined}
+          onReviewInvite={!preview && reviewApi.isConfigured ? prepareReviewInvitation : undefined}
         />
       )}
       {emailInvite && <ReviewEmailPreview invite={emailInvite} reviewUrl={emailReviewUrl} close={() => setEmailInvite(null)} />}

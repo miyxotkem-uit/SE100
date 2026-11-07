@@ -6,9 +6,12 @@ export type MaLoiDanhGia =
   | 'VALIDATION_ERROR';
 
 export class LoiDanhGia extends RangeError {
-  constructor(readonly code: MaLoiDanhGia, message: string) {
+  readonly code: MaLoiDanhGia;
+
+  constructor(code: MaLoiDanhGia, message: string) {
     super(message);
     this.name = 'LoiDanhGia';
+    this.code = code;
   }
 }
 

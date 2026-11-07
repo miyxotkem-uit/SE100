@@ -80,9 +80,27 @@ classDiagram
   }
 
   class DanhGiaRepository {
-    +luuDanhGia(danhGia)
-    +docDanhGiaTheoPhong(roomId)
+    +luuDanhGia(bookingCode, token, rating, comment)
+    +docDanhGiaTheoPhong(roomId, trang, boLoc)
   }
+
+  class ReviewRpcAdapter {
+    +getContext(bookingCode, token)
+    +list(roomId, boLoc, trang)
+    +submit(bookingCode, token, rating, comment)
+    +createInvitation(bookingId, accessToken)
+  }
+
+  class ReviewOperations {
+    +getContext(bookingCode, token)
+    +list(roomId, boLoc, trang)
+    +submit(bookingCode, token, rating, comment)
+    +createInvitation(bookingId, accessToken)
+  }
+
+  class ReviewPage
+  class RoomReviews
+  class StaffPortal
 
   class CancellationPage {
     +guiThongTinTaiKhoan(bookingCode, thongTinTK)
@@ -110,3 +128,9 @@ classDiagram
   CancellationPage --> Supabase : cập nhật tài khoản hoàn
 
   DanhGiaRepository --> Supabase : truy vấn CSDL
+  ReviewPage --> ReviewOperations : xem và gửi đánh giá
+  RoomReviews --> ReviewOperations : đọc đánh giá theo phòng
+  StaffPortal --> ReviewOperations : cấp lời mời
+  ReviewOperations --> LuatDanhGiaService : kiểm tra sớm
+  ReviewOperations --> ReviewRpcAdapter : truy cập dữ liệu
+  ReviewRpcAdapter --> Supabase : RPC xác minh và ghi

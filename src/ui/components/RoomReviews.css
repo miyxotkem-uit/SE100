@@ -1,0 +1,8 @@
+.room-reviews { margin: 16px 0; padding: 12px 14px; border: 1px solid #ddd8ca; background: #faf8f3; color: #354c3e; }
+.room-reviews > strong { display: block; font-size: 13px; }
+.room-reviews blockquote { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #e7e2d7; }
+.room-reviews blockquote span { font-size: 11px; color: #687467; }
+.room-reviews blockquote p { margin: 5px 0 0; font-size: 12px; line-height: 1.5; color: #343d35; }
+.room-reviews-compact { margin: 8px 0; padding: 0; border: 0; background: none; }
+.room-reviews-status, .room-reviews-error { font-size: 12px; color: #687467; }
+.room-reviews-error button { border: 0; background: none; color: #354c3e; text-decoration: underline; cursor: pointer; }
