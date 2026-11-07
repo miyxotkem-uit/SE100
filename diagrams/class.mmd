@@ -53,6 +53,12 @@ classDiagram
     +kiemTraTaiKhoanHoan(thongTinTK)
   }
 
+  class LuatDanhGiaService {
+    +kiemTraDuocPhepDanhGia(trangThai, daCoDanhGia)
+    +kiemTraHopLeYeuCau(yeuCau)
+    +tinhThongKeDanhGia(danhSachDanhGia)
+  }
+
   class HuyPhongUseCase {
     +layThongTinHuy(bookingCode)
     +xacNhanHuy(bookingCode, reason)
