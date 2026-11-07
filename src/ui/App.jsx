@@ -17,6 +17,7 @@ import ManagerLoginPage from './pages/ManagerLoginPage.jsx'
 import ManagerPortal from './pages/ManagerPortal.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
+import { guestBookingClient } from './guest-booking-client.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
@@ -131,6 +132,7 @@ export default function App() {
   const [holdStartedAt, setHoldStartedAt] = useState(null)
   const [bookingError, setBookingError] = useState('')
   const [saving, setSaving] = useState(false)
+  const bookingRequestInFlight = useRef(false)
   // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
   const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
@@ -233,21 +235,26 @@ export default function App() {
   }
 
   async function confirmBooking(details) {
-    if (saving) return
+    if (saving || bookingRequestInFlight.current) return
+    bookingRequestInFlight.current = true
     setSaving(true)
     setBookingError('')
     const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
     const code = reuseHold ? bookingCode : `KNOCK-${crypto.randomUUID()}`
     try {
       const saved = await saveBookingToDatabase('cho_thanh_toan', { code, details, create: !reuseHold })
-      setGuest(details)
+      if (typeof saved.booking_code !== 'string' || !saved.booking_code.trim() || !Number.isFinite(Date.parse(saved.created_at))) {
+        throw new Error('Phản hồi đơn đặt phòng chưa đầy đủ. Vui lòng tải lại thông tin đơn trước khi tiếp tục.')
+      }
+      setGuest({ ...details, adminOverrideCode: '' })
       setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
-      setBookingCode(code)
+      setBookingCode(saved.booking_code)
       setHoldStartedAt(reuseHold ? holdStartedAt : Date.parse(saved.created_at))
       navigate('payment')
     } catch (err) {
       setBookingError(err.message)
     } finally {
+      bookingRequestInFlight.current = false
       setSaving(false)
     }
   }
@@ -283,39 +290,7 @@ export default function App() {
       status
     }
 
-    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-    const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-    if (!supabaseUrl || !publishableKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
-    const bookingsUrl = `${supabaseUrl.replace(/\/$/, '')}/rest/v1/bookings`
-    const response = await fetch(create ? bookingsUrl : `${bookingsUrl}?booking_code=eq.${encodeURIComponent(code)}&status=eq.cho_thanh_toan`, {
-      method: create ? 'POST' : 'PATCH',
-      headers: {
-        apikey: publishableKey,
-        Authorization: `Bearer ${publishableKey}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=representation'
-      },
-      body: JSON.stringify(record)
-    })
-    if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({}))
-      const databaseMessage = [errorBody.code, errorBody.message, errorBody.details, errorBody.hint]
-        .filter((value) => typeof value === 'string')
-        .join(' ')
-      if (/TD02_BAD_PHONE/i.test(databaseMessage)) {
-        throw new Error('Số điện thoại phải có 10–11 chữ số và bắt đầu bằng số 0.')
-      }
-      if (/TD02_INVALID_CODE/i.test(databaseMessage)) {
-        throw new Error('Mã duyệt vượt hạn mức không hợp lệ, đã hết hạn hoặc không dành cho số điện thoại này.')
-      }
-      if (/TD02_LIMIT/i.test(databaseMessage)) {
-        throw new Error('Bạn đã có tối đa 3 đơn đặt phòng đang mở. Hãy hủy một đơn đang mở hoặc liên hệ quản lý nếu cần được duyệt thêm một đơn.')
-      }
-      throw new Error('Không lưu được đơn. Vui lòng kiểm tra thông tin, lịch phòng và thử lại.')
-    }
-    const records = await response.json()
-    if (!records[0]) throw new Error('Đơn đã thay đổi trạng thái hoặc hết hạn. Vui lòng tải lại.')
-    return records[0]
+    return guestBookingClient.save(record, { create })
   }
 
   async function finishPayment() {

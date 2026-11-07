@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './ManagerPortal.css'
 
 import { managerOperations } from '../manager-operations.js'
@@ -99,6 +99,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   const [overridePhone, setOverridePhone] = useState('')
   const [overrideReason, setOverrideReason] = useState('')
   const [issuedOverride, setIssuedOverride] = useState('')
+  const overrideRequestInFlight = useRef(false)
 
   async function refresh() {
     setLoading(true)
@@ -174,13 +175,15 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
 
   async function issueOverride(event) {
     event.preventDefault()
-    if (working) return
+    if (working || overrideRequestInFlight.current) return
+    overrideRequestInFlight.current = true
     setWorking(true)
     setError('')
     setNotice('')
     setIssuedOverride('')
     try {
-      if (preview) throw new Error('Chế độ xem thử không cấp mã và không gọi RPC.')
+      if (preview) throw new Error('Không có quyền cấp mã trong chế độ xem thử; không gọi RPC.')
+      if (user?.app_metadata?.role !== 'manager') throw new Error('Bạn không có quyền cấp mã duyệt vượt hạn mức.')
       const response = await managerOperations.issueOverride(overridePhone, overrideReason)
       const result = Array.isArray(response) ? response[0] : response
       const code = typeof result === 'string'
@@ -191,7 +194,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
       setNotice('Đã cấp mã duyệt. Gửi mã cho khách theo đúng số điện thoại đã nhập.')
     } catch (err) {
       setError(`Không cấp được mã duyệt: ${err.message}`)
-    } finally { setWorking(false) }
+    } finally { overrideRequestInFlight.current = false; setWorking(false) }
   }
 
   function navigate(key) {
@@ -418,8 +421,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                       </label>
                       <label className="staff-form-field">
                         <span>Lý do duyệt thêm đơn</span>
-                        <textarea maxLength={250} rows={4} required value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} placeholder="Ghi ngắn gọn lý do và thông tin đã xác minh" />
-                        <small>{overrideReason.length}/250</small>
+                        <textarea rows={4} required value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} placeholder="Ghi ngắn gọn lý do và thông tin đã xác minh" />
                       </label>
                       <button className="staff-button primary" type="submit" disabled={working}>{working ? 'Đang cấp mã…' : 'Cấp mã duyệt'}</button>
                     </form>

@@ -122,8 +122,7 @@ export async function issueBookingOverride(phone, reason) {
   return request('rpc/issue_booking_override', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    // Tên tham số dự kiến theo hợp đồng RPC TD-02; đồng bộ với migration khi được ghép.
-    body: JSON.stringify({ p_phone: phone, p_reason: reason }),
+    body: JSON.stringify({ p_guest_phone: phone, p_reason: reason }),
   })
 }
 
