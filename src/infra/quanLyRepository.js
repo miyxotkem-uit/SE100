@@ -532,6 +532,27 @@ class QuanLyRepository {
   }
 
   /**
+   * TD-02: Cấp một lượt duyệt vượt hạn mức cho số điện thoại.
+   * Gọi RPC bằng access token của quản lý vì client dùng chung chỉ có khóa anon, CSDL sẽ từ chối.
+   */
+  async capMaDuyetVuotHanMuc(soDienThoai, lyDo, accessToken) {
+    if (!accessToken) throw new Error('Cần phiên đăng nhập của quản lý để cấp mã duyệt')
+    const url = process.env.SUPABASE_URL
+    const key = process.env.SUPABASE_KEY || process.env.SUPABASE_ANON_KEY
+    if (!url || !key) throw new Error('Chưa kết nối CSDL Supabase')
+    const response = await fetch(`${url.replace(/\/$/, '')}/rest/v1/rpc/issue_booking_override`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_guest_phone: soDienThoai, p_reason: lyDo }),
+    })
+    const data = await response.json().catch(() => null)
+    if (!response.ok || !data?.[0]) {
+      throw new Error(`Không cấp được mã duyệt: ${data?.message || `HTTP ${response.status}`}`)
+    }
+    return data[0]
+  }
+
+  /**
    * TIỆN ÍCH TEST: Tạo nhanh đơn mẫu để hỗ trợ kiểm thử.
    */
   async khoiTaoDonMau(donMau = {}) {

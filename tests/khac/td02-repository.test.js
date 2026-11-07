@@ -53,6 +53,48 @@ test('TD-02: repository chuyển mã duyệt tới INSERT; không nhận thành 
 
 // Phiếu TD-02 liệt kê ba hàm tạo đơn mẫu là đường tạo đơn riêng.
 const CODE = '123e4567-e89b-42d3-a456-426614174000'
+
+async function voiFetchGia(fakeFetch, run) {
+  const saved = { fetch: globalThis.fetch, url: process.env.SUPABASE_URL, key: process.env.SUPABASE_KEY }
+  globalThis.fetch = fakeFetch
+  process.env.SUPABASE_URL = 'https://td02.invalid/'
+  process.env.SUPABASE_KEY = 'khoa-anon'
+  try {
+    await run()
+  } finally {
+    globalThis.fetch = saved.fetch
+    if (saved.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = saved.url
+    if (saved.key === undefined) delete process.env.SUPABASE_KEY; else process.env.SUPABASE_KEY = saved.key
+  }
+}
+
+test('TD-02: cấp mã duyệt gọi RPC bằng token quản lý và trả lượt duyệt', async () => {
+  const calls = []
+  const luot = { code: CODE, guest_phone: '0901234567', reason: 'Khách đoàn', approved_at: '2026-11-08T00:00:00Z' }
+  await voiFetchGia(async (url, options) => {
+    calls.push({ url, options })
+    return new Response(JSON.stringify([luot]), { status: 200 })
+  }, async () => {
+    assert.deepEqual(await new QuanLyRepository().capMaDuyetVuotHanMuc('0901234567', 'Khách đoàn', 'jwt-quan-ly'), luot)
+  })
+  assert.equal(calls[0].url, 'https://td02.invalid/rest/v1/rpc/issue_booking_override')
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer jwt-quan-ly')
+  assert.deepEqual(JSON.parse(calls[0].options.body), { p_guest_phone: '0901234567', p_reason: 'Khách đoàn' })
+})
+
+test('TD-02: cấp mã duyệt báo lỗi khi CSDL từ chối, không trả thành công giả', async () => {
+  await voiFetchGia(
+    async () => new Response(JSON.stringify({ message: 'TD02_MANAGER_ONLY: Chỉ quản lý được cấp mã duyệt' }), { status: 400 }),
+    () => assert.rejects(new QuanLyRepository().capMaDuyetVuotHanMuc('0901234567', 'x', 'jwt-nhan-vien'), /TD02_MANAGER_ONLY/),
+  )
+})
+
+test('TD-02: cấp mã duyệt không gọi CSDL khi thiếu token quản lý', async () => {
+  await voiFetchGia(
+    async () => assert.fail('không được gọi CSDL'),
+    () => assert.rejects(new QuanLyRepository().capMaDuyetVuotHanMuc('0901234567', 'x'), /phiên đăng nhập của quản lý/),
+  )
+})
 const sampleCreators = {
   'HuyPhongRepository.khoiTaoDonMauHuyPhong': (don) => new HuyPhongRepository().khoiTaoDonMauHuyPhong(don),
   'NhanVienRepository.khoiTaoDonMau': (don) => new NhanVienRepository().khoiTaoDonMau(don),
