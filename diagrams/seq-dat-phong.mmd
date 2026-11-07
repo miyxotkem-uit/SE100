@@ -23,6 +23,7 @@ end
 DatPhongUseCase-->>KhachHang: Phòng trống theo sức chứa và lịch
 Note over KhachHang,DatPhongUseCase: Chọn phòng, điền thông tin chưa giữ lịch
 KhachHang->>DatPhongUseCase: datPhong(thongTinDayDu)
+Note over DatPhongUseCase,DatPhongRepository: TD-02 trên ph2 mới có luật thuần; Use Case chưa gọi hàm kiểm hạn mức, repository chưa đếm đơn và CSDL chưa xác minh mã duyệt.
 DatPhongUseCase->>LuatDatPhongService: kiemTraNgay(ngayNhan, ngayTra, homNay)
 DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
 DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)

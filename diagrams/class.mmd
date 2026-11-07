@@ -9,6 +9,14 @@ classDiagram
     +coTrungLich(maPhong, ngayNhan, ngayTra, cacDon, hienTai)
   }
 
+  class LuatHanMucDonTD02 {
+    <<module>>
+    +chuanHoaSoDienThoai(soDienThoai)
+    +kiemTraTaoDonTheoHanMuc(soDienThoai, soDonMo, adminOverrideCode)
+  }
+
+  %% Chưa nối module TD-02 vào DatPhongUseCase trên nhánh ph2.
+
   class DatPhongUseCase {
     -anhXaDonHienCo(records)
     +timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
