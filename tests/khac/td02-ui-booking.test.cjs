@@ -51,6 +51,22 @@ test('TD02 UI: mã không bắt buộc trên INSERT; gửi null nếu để tr�
   await api.save({ ...record, admin_override_code: '' }, { create: true })
 })
 
+test('TD02 UI: create=false luôn PATCH mà không gửi admin_override_code', async () => {
+  let requests = 0
+  const api = await client(async (_url, options) => {
+    requests++
+    assert.equal(options.method, 'PATCH')
+    const body = JSON.parse(options.body)
+    assert.equal(Object.hasOwn(body, 'admin_override_code'), false)
+    assert.equal(body.guest_phone, record.guest_phone)
+    assert.equal(body.receipt_url, 'https://td02.example.test/receipt')
+    return response([{ ...body, id: 'booking-1' }])
+  })
+  await api.save({ ...record, receipt_url: 'https://td02.example.test/receipt' }, { create: false })
+  assert.equal(requests, 1)
+  assert.equal(record.admin_override_code, ` ${code} `)
+})
+
 test('TD02 UI: mã sai định dạng UUID bị chặn trước API; PATCH bỏ qua mã cũ', async () => {
   const { isOverrideCodeValid } = await ready
   assert.equal(isOverrideCodeValid(''), true)

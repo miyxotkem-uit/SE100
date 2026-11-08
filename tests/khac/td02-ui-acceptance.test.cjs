@@ -63,6 +63,15 @@ async function withPage({ manager = false, role = 'manager', preview = false, wr
       node.dispatchEvent(new window.Event('input', { bubbles: true }))
     })
   }
+  const fillBatch = async (entries) => {
+    await act(async () => {
+      for (const [node, value] of entries) {
+        assert.ok(node, 'expected autofill field')
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(node, value)
+        node.dispatchEvent(new window.Event('input', { bubbles: true }))
+      }
+    })
+  }
   const button = (text, scope = window.document) => [...scope.querySelectorAll('button')].find((node) => node.textContent.includes(text))
   const field = (text) => [...window.document.querySelectorAll('.checkout-page label')].find((node) => node.textContent.startsWith(text))?.querySelector('input')
   async function openBooking(overrideCode = '') {
@@ -87,7 +96,7 @@ async function withPage({ manager = false, role = 'manager', preview = false, wr
   }
   try {
     await act(async () => root.render(element))
-    await check({ document: window.document, window, writes, field, button, click, submit, fill, openBooking, openOverride, remount: async () => {
+    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openBooking, openOverride, remount: async () => {
       await act(async () => root.unmount())
       root = createRoot(container)
       await act(async () => root.render(element))
@@ -101,6 +110,34 @@ async function withPage({ manager = false, role = 'manager', preview = false, wr
     }
   }
 }
+
+test('#98: nhập liên tiếp tên, SĐT, email giữ đủ dữ liệu khi quay lại form và gửi đơn', async () => {
+  await withPage({ write: ({ body }) => response([savedBooking(body)]) }, async ({ document, window, writes, field, fillBatch, button, click, openBooking, submit }) => {
+    await openBooking()
+    await fillBatch([[field('Họ và tên'), 'KH-AUTOFILL'], [field('Số điện thoại'), '0907654321'], [field('Email'), 'autofill@example.test']])
+    const assertContact = () => {
+      assert.equal(field('Họ và tên').value, 'KH-AUTOFILL')
+      assert.equal(field('Số điện thoại').value, '0907654321')
+      assert.equal(field('Email').value, 'autofill@example.test')
+    }
+    assertContact()
+    await click(button('Trở lại chọn phòng'))
+    await act(async () => {
+      const navigated = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      button('Trở lại chọn phòng', document.querySelector('[role="dialog"]')).click()
+      await navigated
+    })
+    await click(document.querySelector('.selection-summary button'))
+    await click(button('Tiếp tục nhập thông tin', document.querySelector('[role="dialog"]')))
+    assertContact()
+    await click(document.querySelector('.policy-check input'))
+    await submit(document.querySelector('.checkout-page form'))
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].body.guest_name, 'KH-AUTOFILL')
+    assert.equal(writes[0].body.guest_phone, '0907654321')
+    assert.equal(writes[0].body.guest_email, 'autofill@example.test')
+  })
+})
 
 test('#98 AC1: một POST, chờ DB xác nhận và hiển thị mã đơn DB trả về', async () => {
   const pending = deferred()

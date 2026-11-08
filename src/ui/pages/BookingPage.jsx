@@ -35,6 +35,10 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
   const total = roomTotal + surchargeTotal
 
   useEffect(() => {
+    onDraftChange?.(details)
+  }, [details, onDraftChange])
+
+  useEffect(() => {
     if (showLeaveDialog) {
       leaveDialogWasOpen.current = true
       leaveDialogRef.current?.focus()
@@ -51,9 +55,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
       delete next[field]
       return next
     })
-    const updated = { ...details, [field]: value }
-    setDetails(updated)
-    onDraftChange?.(updated)
+    setDetails((current) => ({ ...current, [field]: value }))
   }
 
   function submit(event) {
