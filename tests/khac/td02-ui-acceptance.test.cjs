@@ -33,6 +33,11 @@ async function withPage({ manager = false, role = 'manager', preview = false, wr
   const globals = { window, document: window.document, navigator: window.navigator, localStorage: window.localStorage, sessionStorage: window.sessionStorage, Date: FixedDate, IS_REACT_ACT_ENVIRONMENT: true, IntersectionObserver: class { observe() {} disconnect() {} }, fetch: async (url, options = {}) => {
     const parsed = new URL(url)
     const method = options.method || 'GET'
+    // Luồng đánh giá trên main đọc qua POST RPC; đây không phải ghi đơn/mã duyệt.
+    if (parsed.pathname === '/rest/v1/rpc/review_list') {
+      assert.equal(method, 'POST')
+      return response({ items: [], total: 0, summary: { count: 0, average: 0 } })
+    }
     if (method !== 'GET') { const call = { url: parsed, method, body: JSON.parse(options.body) }; writes.push(call); return write(call) }
     if (parsed.pathname === '/auth/v1/user') return response({ app_metadata: { role } })
     if (parsed.pathname === '/rest/v1/rooms') return response([ROOM])

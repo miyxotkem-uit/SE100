@@ -15,6 +15,7 @@ import StaffLoginPage from './pages/StaffLoginPage.jsx'
 import StaffPortal from './pages/StaffPortal.jsx'
 import ManagerLoginPage from './pages/ManagerLoginPage.jsx'
 import ManagerPortal from './pages/ManagerPortal.jsx'
+import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
 import { guestBookingClient } from './guest-booking-client.js'
@@ -96,6 +97,13 @@ function parseCancellationRoute() {
   }
 
   return { isCancellation: false, bookingCode: 'KN-261024-084', status: undefined }
+}
+
+function parseReviewRoute() {
+  const hash = window.location.hash || ''
+  if (!/^#review(?:\?|$)/.test(hash)) return { isReview: false, bookingCode: '' }
+  const params = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '')
+  return { isReview: true, bookingCode: params.get('booking') || '', token: params.get('token') || '', demoPreview: params.get('demo') === '1' }
 }
 
 function storedStaffUser() {
@@ -196,6 +204,19 @@ export default function App() {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [screen])
+
+  useEffect(() => {
+    if (!['#home', '#stay', '#reviews', '#plan'].includes(staffRoute)) return undefined
+    // A retained section hash must not override a later Find rooms action.
+    if (currentScreen.current !== 'home') {
+      navigate('home', { replace: true })
+    }
+    // Hash navigation can mount the landing page after the browser tried to scroll.
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(staffRoute.slice(1))?.scrollIntoView({ behavior: 'instant' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [staffRoute])
 
   useEffect(() => {
     if (screen !== 'redirect' && redirectTimer.current !== null) {
@@ -320,6 +341,9 @@ export default function App() {
       navigate('success', { replace: true })
     }, 1400)
   }
+
+  const reviewRoute = parseReviewRoute()
+  if (reviewRoute.isReview) return <ReviewPage key={`${reviewRoute.bookingCode}:${reviewRoute.token}:${reviewRoute.demoPreview}`} bookingCode={reviewRoute.bookingCode} token={reviewRoute.token} demoPreview={reviewRoute.demoPreview} />
 
   if (['#manager-login', '#manager-portal', '#manager-preview'].includes(managerRoute)) {
     if (managerRoute === '#manager-preview') {

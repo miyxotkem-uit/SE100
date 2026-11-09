@@ -15,7 +15,7 @@ Sơ đồ tuần tự: `diagrams/seq-dat-phong.mmd`
 ### Trải nghiệm từ đầu đến cuối của người dùng:
 1. **Tìm kiếm & lọc phòng:** Khách hàng nhập ngày nhận phòng (check-in), ngày trả phòng (check-out) và số lượng khách. Hệ thống lọc ra các phòng thỏa mãn sức chứa (BR-03) và không bị trùng lịch (BR-04).
 2. **Chọn phòng & Nhập thông tin:** Khách hàng tick chọn phòng mong muốn (mặc định không tick sẵn phòng nào để tránh chọn nhầm), nhập Họ tên, Số điện thoại (bắt đầu bằng số 0, đủ 10–11 số), Email.
-3. **Xác nhận & Đặt phòng:** Điền đủ thông tin và bấm đặt; tạo đơn cho_thanh_toan thành công rồi giữ lịch 15 phút.
+3. **Xác nhận & Đặt phòng:** Điền đủ thông tin và bấm đặt; kiểm hạn mức TD-02 theo SĐT rồi tạo đơn cho_thanh_toan thành công, giữ lịch 15 phút. Đã có 3 đơn mở thì cần mã duyệt hợp lệ cho đúng một lần tạo thêm.
 4. **Thanh toán và kết quả:** Chọn cọc 30% hoặc trả đủ 100%. VNPAY thành công → da_dat; gửi biên nhận → cho_duyet_coc, không áp dụng hạn 15 phút nữa. Chủ duyệt → da_dat; biên nhận sai → da_huy, nhả lịch. Chi tiết giờ, hoàn cọc và no-show: docs/chinh-sach-dat-phong.md.
 
 ---
@@ -52,3 +52,18 @@ Sơ đồ tuần tự: `diagrams/seq-dat-phong.mmd`
   - Không thể đặt trùng khoảng ngày với một đơn đã tồn tại (`BR-04`).
   - Số điện thoại bắt buộc phải đúng định dạng số Việt Nam (`0\d{9,10}`).
 - Kết quả kiểm thử chính sách hiện hành được ghi trong log-tac-tu/dong-bo-trang-thai.md; không dùng số lượng ca của phiên cũ để chứng minh luật mới.
+
+## 5. Luồng lỗi và duyệt vượt TD-02 đợt 1
+
+Truy vết: phiếu `dot1_N02_TD-02.md`, ADR-0002, yêu cầu #82 và tích hợp #115.
+
+| Điều kiện | Kết quả và cách xử lý |
+|---|---|
+| SĐT sai định dạng | Domain/Use Case từ chối; REST bị CSDL chặn với `TD02_BAD_PHONE`. Sửa SĐT 10–11 số bắt đầu bằng 0. |
+| Đã có ít nhất 3 đơn mở, thiếu mã | `LuatHanMucDonTD02` từ chối trước lưu; trigger đếm lại và báo `TD02_LIMIT_3` nếu cần. Thông báo tối đa 3 đơn mở, không tạo rồi hủy. |
+| Mã sai, đã dùng hoặc khác SĐT | CSDL trả `TD02_INVALID_CODE`, rollback giao dịch; UI giữ dữ liệu form, không chuyển sang thanh toán. |
+| Lỗi đọc số đơn hoặc lỗi ghi | Trả lỗi cho người gọi, không mặc định số đếm bằng 0 hoặc giả lập lưu thành công. |
+| Không phải manager hoặc chưa đăng nhập mà cấp mã | UI chặn chế độ preview/không đủ quyền; RPC kiểm JWT thực và trả `TD02_MANAGER_ONLY` hoặc lỗi quyền. |
+| Lý do duyệt rỗng hoặc chỉ ký tự trắng | RPC từ chối với `TD02_BAD_GRANT`; chưa cấp lượt duyệt. |
+
+Quản lý cấp mã cho SĐT và lý do; Use Case/UI chuyển mã đã trim, CSDL chỉ tiêu khi thực sự cần duyệt vượt và tạo được đơn. Trigger dọn hold quá hạn chưa có biên nhận của SĐT đó trước khi đếm, khóa theo SĐT và khóa mã chưa dùng; chỉ một giao dịch có thể tiêu một mã. Các đơn `cho_duyet_coc`, `da_dat`, `da_nhan_phong` và hold còn hạn được tính; trạng thái kết thúc không tính. Đổi SĐT hoặc đưa đơn kết thúc trở lại trạng thái mở cũng phải qua hạn mức. Kiểm chứng cạnh tranh thực tế cần môi trường PostgreSQL có nhiều kết nối; không suy từ mock UI.

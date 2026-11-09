@@ -9,6 +9,7 @@ import {
 } from '../domain/luat-dat-phong.service';
 import { randomUUID } from 'node:crypto';
 import { QuyenLoiTraDu, kiemTraQuyenLoi, trangThaiQuaHan, THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong';
+import { chuanHoaSoDienThoai, kiemTraTaoDonTheoHanMuc } from '../domain/luat-han-muc-don';
 
 export interface IPhongRepository {
   docDanhSachPhong(): Promise<any[]>;
@@ -17,6 +18,7 @@ export interface IPhongRepository {
 }
 
 export interface IDatPhongRepository {
+  demDonMoTheoSoDienThoai(phone: string): Promise<number>;
   docDatPhongTheoPhong(roomId: string | number): Promise<any[]>;
   luuDonDatPhong(don: any): Promise<any>;
   docDanhSachDatPhong?(): Promise<any[]>;
@@ -44,6 +46,7 @@ export interface DatPhongYeuCau {
   guestPhone: string;
   guestEmail: string;
   guestNote?: string;
+  adminOverrideCode?: string;
   paymentMethod?: string;
   depositPercent?: 30 | 100;
   receiptUrl?: string;
@@ -288,13 +291,19 @@ export class DatPhongUseCase {
     const depositPercent = req.depositPercent || 100;
     const depositPaid = depositPercent === 100 ? totalPrice : Math.round(totalPrice * depositPercent / 100);
 
-    // 7. Lưu đơn đặt phòng qua tầng infra
+    // 7. Kiểm sớm hạn mức TD-02; CSDL khóa, đếm lại và xác minh mã khi ghi.
+    const guestPhone = chuanHoaSoDienThoai(phoneClean);
+    const soDonMo = await this.datPhongRepo.demDonMoTheoSoDienThoai(guestPhone);
+    const hanMuc = kiemTraTaoDonTheoHanMuc(guestPhone, soDonMo, req.adminOverrideCode);
+
+    // 8. Lưu đơn đặt phòng qua tầng infra
     const donMoi = {
       bookingCode: `BK-${randomUUID()}`,
       roomId: String(primaryRoom.id),
       roomIds: targetRoomIds,
       guestName: req.guestName,
-      guestPhone: req.guestPhone,
+      guestPhone,
+      ...(hanMuc.adminOverrideCode ? { adminOverrideCode: hanMuc.adminOverrideCode } : {}),
       guestEmail: req.guestEmail,
       guestNote: req.guestNote || '',
       checkIn: req.checkIn,

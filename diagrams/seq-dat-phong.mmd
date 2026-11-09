@@ -5,6 +5,7 @@ actor KhachHang as Khách hàng
 actor ChuNha as Chủ homestay
 participant DatPhongUseCase
 participant LuatDatPhongService
+participant LuatHanMucDonTD02
 participant PhongRepository
 participant DatPhongRepository
 participant Supabase
@@ -23,17 +24,34 @@ end
 DatPhongUseCase-->>KhachHang: Phòng trống theo sức chứa và lịch
 Note over KhachHang,DatPhongUseCase: Chọn phòng, điền thông tin chưa giữ lịch
 KhachHang->>DatPhongUseCase: datPhong(thongTinDayDu)
-Note over DatPhongUseCase,DatPhongRepository: TD-02 trên ph2 mới có luật thuần; Use Case chưa gọi hàm kiểm hạn mức, repository chưa đếm đơn và CSDL chưa xác minh mã duyệt.
 DatPhongUseCase->>LuatDatPhongService: kiemTraNgay(ngayNhan, ngayTra, homNay)
 DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
 DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
-DatPhongUseCase->>DatPhongRepository: luuDonDatPhong(donChoThanhToan)
-DatPhongRepository->>Supabase: INSERT cho_thanh_toan, deposit_paid=0
-Note over Supabase: Khóa phòng, kiểm tra trùng và ghi cùng transaction (BR-04)
-Supabase-->>DatPhongRepository: Đơn với created_at
-DatPhongRepository-->>DatPhongUseCase: Đơn vừa tạo
-DatPhongUseCase-->>KhachHang: Bắt đầu hạn giữ 15 phút (BR-02)
-Note over KhachHang,DatPhongUseCase: Chọn cọc 30% hoặc trả đủ 100%; trả đủ chọn một quyền lợi nhận 13h hoặc trả 13h
+DatPhongUseCase->>LuatHanMucDonTD02: chuanHoaSoDienThoai(guestPhone)
+DatPhongUseCase->>DatPhongRepository: demDonMoTheoSoDienThoai(phone)
+DatPhongRepository->>Supabase: SELECT đơn mở theo số điện thoại
+DatPhongRepository-->>DatPhongUseCase: Số đơn mở, loại hold hết hạn chưa biên nhận
+DatPhongUseCase->>LuatHanMucDonTD02: kiemTraTaoDonTheoHanMuc(phone, soDonMo, adminOverrideCode)
+alt Đã có ít nhất 3 đơn mở và thiếu mã
+    LuatHanMucDonTD02-->>DatPhongUseCase: Từ chối, thông báo tối đa 3 đơn
+    DatPhongUseCase-->>KhachHang: Báo lỗi, không gọi lưu đơn
+else Dưới hạn mức hoặc có mã cần CSDL xác minh
+    LuatHanMucDonTD02-->>DatPhongUseCase: Kết quả kiểm sớm và mã đã trim nếu cần
+    DatPhongUseCase->>DatPhongRepository: luuDonDatPhong(donChoThanhToan)
+    DatPhongRepository->>Supabase: INSERT cho_thanh_toan, deposit_paid=0, admin_override_code
+    Note over Supabase: Trigger dọn hold quá hạn, khóa số điện thoại và đếm lại.<br/>Nếu cần thì xác minh/tiêu mã cùng giao dịch (TD-02). Mọi đường INSERT/UPDATE phải chịu kiểm tra này.
+    alt Hạn mức hoặc mã không hợp lệ khi ghi
+        Supabase-->>DatPhongRepository: TD02_LIMIT_3 hoặc TD02_INVALID_CODE, rollback
+        DatPhongRepository-->>DatPhongUseCase: Lỗi lưu đơn
+        DatPhongUseCase-->>KhachHang: Báo lỗi, không bắt đầu thanh toán
+    else Ghi thành công
+        Supabase-->>DatPhongRepository: Đơn với created_at, dấu duyệt nếu vượt hạn mức
+        DatPhongRepository-->>DatPhongUseCase: Đơn vừa tạo
+        DatPhongUseCase-->>KhachHang: Bắt đầu hạn giữ 15 phút (BR-02)
+    end
+end
+opt Chỉ tiếp tục khi đã tạo đơn thành công
+Note over KhachHang,DatPhongUseCase: Chọn cọc 30% hoặc trả đủ 100%.<br/>Trả đủ chọn một quyền lợi nhận 13h hoặc trả 13h
 alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
     KhachHang->>DatPhongUseCase: ghiNhanThanhToan(bookingCode, receiptUrl)
     DatPhongUseCase->>DatPhongRepository: docDatPhongTheoMa(bookingCode)
@@ -43,7 +61,7 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
         DatPhongUseCase-->>KhachHang: Đã xác nhận
     else Chuyển khoản có biên nhận
         DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, cho_duyet_coc, bienNhan, cho_thanh_toan)
-        DatPhongUseCase-->>KhachHang: Đã đặt, chờ duyệt; không áp dụng hạn 15 phút
+        DatPhongUseCase-->>KhachHang: Đã đặt, chờ duyệt, không áp dụng hạn 15 phút
         ChuNha->>DatPhongUseCase: duyetCoc(bookingCode, hopLe)
         alt Biên nhận hợp lệ
             DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, extra, cho_duyet_coc)
@@ -56,4 +74,5 @@ else Đủ 15 phút chưa thanh toán hoặc tiếp nhận biên nhận
     Note over DatPhongUseCase: Scheduler gọi xuLyDonQuaHan(hienTai)
     DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_huy, lyDo, cho_thanh_toan)
     Note over DatPhongRepository,Supabase: Nhả lịch
+end
 end
