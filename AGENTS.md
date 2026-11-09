@@ -41,35 +41,51 @@ Hỏi lại nếu: <chỗ chưa rõ thì dừng và hỏi>
 - Không sửa `.github/`, `scripts/`, `THANH-VIEN.md` và phiếu đã sinh trong `phieu-thay-doi/`.
 - Commit message tiếng Việt hoặc Anh, một dòng, nói **vì sao** chứ không phải cái gì.
 
-## Kiến trúc (viết ở Gói 5)
+## Kiến trúc
 
-### Phân tầng
-<!-- Ví dụ, thay bằng của nhóm:
-- `src/domain/`: thực thể, giá trị, luật nghiệp vụ. KHÔNG import gì từ tầng khác.
-- `src/app/`: use case, điều phối. Import domain. KHÔNG biết về HTTP hay CSDL.
-- `src/infra/`: CSDL, gọi API ngoài, gửi thông báo. Hiện thực interface do domain/app định nghĩa.
-- `src/ui/`: giao diện. Chỉ gọi app.
--->
+Phụ trách: N02-A. Đối chiếu [C4 context](diagrams/c4-context.mmd) và [C4 container](diagrams/c4-container.mmd), theo mã main `57979b9`. Bản đề xuất [ADR-0001 của nhóm](https://github.com/uit-se100-2026-hk1/se100-N02/blob/goi-5-kien-truc/adr/0001-monolith-phan-tang-tren-supabase.md) hiện ở nhánh `goi-5-kien-truc`, chưa vào main; cần cập nhật theo mã mới và ghép bằng PR của phần việc đó. Nhánh C4/AGENTS không tạo thêm ADR cho cùng quyết định.
+
+### Phân tầng và đường chạy thực tế
+
+- `src/domain/`: luật đặt/hủy phòng, nhân viên, quản lý và đánh giá. Không import từ `app`, `infra` hoặc `ui`; không gọi mạng hay CSDL. Giữ phần luật thuần tách khỏi decorator/phụ thuộc Node khi cần dùng trong trình duyệt, như `luat-quan-ly.core.ts`.
+- `src/app/`: `DatPhongUseCase`, `HuyPhongUseCase` và hợp đồng repository. Được import domain, nhận repository qua constructor; không import Supabase client hoặc React, không trực tiếp gọi HTTP/CSDL.
+- `src/infra/`: hiện thực repository, Supabase client, schema và migrations. Được dùng domain/app để lưu dữ liệu và điều phối điểm vào `xuLyDonQuaHan.js`; không import UI.
+- `src/ui/`: React + Vite, có thể dùng luật tương thích trình duyệt ở domain. UI hiện gọi Supabase trực tiếp qua `staff-client.js`, `manager-repository.js`, `refund-account.js`, `review-rpc.js`; `App.jsx` còn đường tạo/cập nhật đơn trực tiếp. Không giả định mọi đường UI đều chạy qua app/repository.
+- Website chính và bản build đánh giá riêng là hai đầu ra frontend. Cả hai phải dùng cùng nguồn dữ liệu Supabase; PostgreSQL giữ dữ liệu nghiệp vụ, Storage giữ ảnh giấy tờ, Auth xác minh tài khoản nhân viên/quản lý. Kho chưa có server API NestJS hoặc scheduler được triển khai; thư mục `domain/app/infra/ui` không phải các tiến trình/container riêng.
 
 ### Bất biến nghiệp vụ — KHÔNG được vi phạm
-<!-- Ví dụ:
-- Một phòng không có hai lượt đặt trùng giờ. Kiểm tại `domain/DatCho.kiemTraTrung()`, không kiểm ở UI.
-- Điểm thưởng không âm. Enforce trong constructor của `Diem`.
--->
+
+Các mục dưới là ràng buộc theo đặc tả và hướng phát triển phải giữ. Chúng không có nghĩa mọi đường FE/BE hiện đã đồng bộ; các sai lệch đã thấy được ghi ở mục kế tiếp.
+
+- BR-02/BR-04: giữ phòng 15 phút từ lúc tạo đơn thành công; `cho_duyet_coc` tiếp tục chiếm lịch, không hết hạn theo hold. Một phòng không có hai đơn giao ngày còn hiệu lực, kể cả combo `room_ids`. Luật thời gian và giao ngày nằm ở `chinh-sach-dat-phong.ts`, `LuatDatPhongService`, `DatPhongUseCase`; chưa có bảo vệ cạnh tranh chống trùng lịch trong schema hiện tại, không được tuyên bố chỉ kiểm UI đã bảo đảm BR-04.
+- BR-01: tính hoàn cọc so với 14:00 ngày nhận theo UTC+07:00; đã nhận phòng hoặc từ mốc này không hủy; chỉ đơn cọc 30% chưa nhận phòng mới no-show sau 18:00, trả đủ giữ đến checkout. Dùng `chinh-sach-dat-phong.ts`, `LuatHuyPhongService` và use case; không tự thay mốc hoặc tỷ lệ trong UI.
+- BR-03: sức chứa, giá và phụ thu phải theo `docs/chinh-sach-dat-phong.md` và luật tương ứng trong domain; khi sửa phải đối chiếu cả use case lẫn `guest-pricing.js` và các luồng nhân viên, không chỉ sửa con số hiển thị.
+- FR-06: chỉ gửi đánh giá sau `da_tra_phong`, mỗi đơn một đánh giá cho phòng chính `bookings.room_id`. `review_submit` xác minh mã đơn/token và trạng thái, khóa đơn; `UNIQUE(booking_id)` chặn trùng. Tạo lời mời phải qua `review_create_invitation` với tài khoản staff/manager, không lấy role hoặc trạng thái do trình duyệt tự gửi làm bằng chứng.
+- Quyền quản lý phòng/duyệt chuyển khoản và tài khoản hoàn tiền ghi một lần được bảo vệ bởi `guard_manager_room_status`, `guard_manager_transfer`, `guard_refund_account_once` khi áp các migration tương ứng. Khi đổi luồng phải đọc điều kiện trigger, không chỉ kiểm hàm giả trong test.
 
 ### Ranh giới — agent KHÔNG được
-<!-- Ví dụ:
-- Không gọi CSDL trực tiếp từ `src/ui/` hay `src/domain/`.
-- Không gọi `sendEmail`/`sendPush` từ bất kỳ đâu ngoài `infra/thong-bao/`.
-- Không thêm thư viện mới mà không ghi ADR.
--->
+
+- Không đặt khóa service role, mật khẩu hoặc token thật trong UI, biến `VITE_`, commit hay log. Chỉ dùng khóa công khai cho trình duyệt và kiểm quyền ở phía Supabase.
+- Không tin `localStorage`/`sessionStorage`, tham số URL hay cờ preview như bằng chứng quyền. Giữ bước xác minh phiên qua Auth trong `staff-client.js` và `manager-repository.js`, cùng bảo vệ RLS/trigger/RPC.
+- Không thêm lời gọi Supabase rải rác trong page/component mới; dùng adapter UI tương ứng. Luồng đánh giá phải qua `review-rpc.js` hoặc `DanhGiaRepository` gọi RPC, không mở quyền đọc/ghi trực tiếp `reviews` hoặc `review_invitations` để vượt kiểm token.
+- Không đưa module dùng `node:crypto`, `process.env` hoặc Supabase SDK phía Node vào bundle trình duyệt. Giữ luật dùng chung ở module tương thích môi trường của nơi gọi.
+- Không sửa migration đã được áp dụng để đổi lịch sử; thêm migration mới. Không đổi schema mà bỏ qua đường REST trực tiếp trong UI hoặc đường app/repository; cả hai phải được đối chiếu khi thay luật ghi dữ liệu.
+- Không thêm trạng thái hoặc luật ngoài đặc tả; không ghi scheduler, VNPAY, email/SMS, thiết bị Smart Lock hay TD-02 là đã chạy trên main khi chưa có mã/cấu hình và bằng chứng tương ứng.
+- Không thêm thư viện hay thay cấu trúc triển khai mà chưa ghi lý do và đánh đổi trong ADR phù hợp.
+
+### Sai lệch hiện có cần đối chiếu khi sửa luồng
+
+- UI `App.jsx` và `DatPhongUseCase.ghiNhanThanhToan()` đưa đơn có biên nhận sang `cho_duyet_coc`; trong khi `LuatQuanLyCore.xuLyChuyenKhoan()`, `LuatNhanVienService.duyetThanhToanChuyenKhoan()` và trigger `guard_manager_transfer` còn kiểm trạng thái cũ `cho_thanh_toan`. Chưa thể kết luận luồng duyệt chuyển khoản FE → CSDL chạy đúng chỉ vì sơ đồ kiến trúc khớp; phải thống nhất theo đặc tả trước khi nghiệm thu tích hợp.
+- `App.jsx` còn URL Supabase ghi cứng; các adapter nhân viên/quản lý/đánh giá dùng biến môi trường. Phải đối chiếu chúng trỏ cùng dự án khi triển khai; sơ đồ thể hiện một Supabase không phải bằng chứng cấu hình đã đồng nhất.
+- `docs/du-lieu.md` nhắc `bao_ve_vong_doi_dat_phong()` nhưng schema/migrations trên main chưa định nghĩa hàm này. Các cột mà luồng nhân viên dùng như `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid` cũng chưa được khai báo trong schema/migrations hiện tại. Không coi mô tả tài liệu hoặc fixture test là bằng chứng CSDL dựng sạch đã đủ.
 
 ### Khi thêm tính năng mới
-<!-- Ví dụ:
-1. Thêm use case vào `diagrams/use-case.mmd` trước.
-2. Thêm lớp vào `diagrams/class.mmd`.
-3. Rồi mới viết mã. Sơ đồ là nguồn sự thật.
--->
+
+1. Đọc yêu cầu, tiêu chí Given–When–Then, phiếu/ADR liên quan và `docs/chinh-sach-dat-phong.md`. Phiếu đợt 1 hiện là `dot1_N02_TD-02.md`; không coi tên TD-02 là số đợt.
+2. Cập nhật đặc tả, lớp/sequence/trạng thái bị tác động trước khi viết mã. Chỉ cập nhật C4 khi tác nhân, hệ thống ngoài, container hoặc giao kèo giữa chúng thay đổi; không vẽ mỗi lớp thành một container.
+3. Đổi luật ghi dữ liệu thì liệt kê các đường UI trực tiếp, use case/repository và migration cần bảo vệ; giữ lỗi CSDL được trả về cho người dùng, không tạo thành công giả khi ghi thất bại.
+4. Đối chiếu tên bảng/cột với schema và toàn bộ migrations; `docs/du-lieu.md` còn nhận định về `bao_ve_vong_doi_dat_phong()` chưa có định nghĩa trong kho. Điểm vào `xuLyDonQuaHan.js` chưa có scheduler gọi. Không suy ra bảo đảm cạnh tranh hay tự động hóa từ tài liệu chưa khớp mã.
+5. Chạy kiểm sơ đồ và test phù hợp, ghi kết quả và giới hạn vào log PR. Test repository cũ có thể đọc `.env` và ghi thật: trước khi chạy toàn bộ phải bỏ cấu hình thật, chặn mạng và dùng fixture offline. Không dùng kết quả test giả để tuyên bố JWT/RLS/trigger hoặc giao dịch cạnh tranh trên Supabase thật đã đạt.
 
 ## Kiểm thử
 

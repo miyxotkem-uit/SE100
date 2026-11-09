@@ -1,0 +1,37 @@
+C4Container
+%% Phụ trách: N02-A
+%%{init: {"c4": {"width": 180, "height": 90, "c4ShapeMargin": 25, "messageFontSize": 12}}}%%
+title C4 mức 2 - Homestay vài phòng - N02
+
+Person(khach, "Khách hàng", "Tìm, đặt, hủy phòng và đánh giá")
+Person(nhan_vien, "Nhân viên lễ tân", "Quản lý lưu trú và tạo lời mời")
+Person(quan_ly, "Chủ homestay / Quản lý", "Quản lý phòng và duyệt chuyển khoản")
+
+System_Boundary(homestay, "Hệ thống Homestay vài phòng") {
+    Container(web, "Website chính", "React + Vite / trình duyệt", "Trang khách, cổng nhân viên, cổng quản lý và tuyến đánh giá; build mặc định")
+    Container(review_web, "Website đánh giá riêng", "React + Vite / trình duyệt", "Bản build tùy chọn từ review-main.jsx; có thể triển khai riêng")
+}
+
+Boundary(ngoai, "Hệ thống ngoài") {
+    System_Ext(supabase, "Supabase", "Data API và RPC cho PostgreSQL; Auth cho phiên; Storage cho ảnh giấy tờ")
+}
+
+Rel(khach, web, "Đặt, hủy và đánh giá", "HTTPS")
+Rel(nhan_vien, web, "Lưu trú và lời mời", "HTTPS")
+Rel(quan_ly, web, "Quản lý và duyệt đơn", "HTTPS")
+Rel(khach, review_web, "Mở lời mời; đánh giá", "HTTPS")
+Rel(web, supabase, "REST, RPC, Auth, Storage", "HTTPS / JSON")
+Rel(review_web, supabase, "RPC đánh giá", "HTTPS / JSON")
+
+%% Cùng ranh giới với C4 context: Supabase là hệ thống ngoài, không tách nội bộ nhà cung cấp.
+%% PostgreSQL giữ rooms, bookings, reviews, review_invitations; Storage giữ ảnh giấy tờ.
+%% Hai frontend cùng dùng một nguồn dữ liệu; review_web là đầu ra triển khai tùy chọn.
+%% domain/app/infra là module mã, không phải container hay server chạy độc lập.
+%% xuLyDonQuaHan.js mới là điểm vào cho tác vụ; chưa có scheduler được cấu hình trong kho.
+UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
+UpdateRelStyle(khach, web, $offsetX="-100", $offsetY="-20")
+UpdateRelStyle(nhan_vien, web, $offsetX="-70", $offsetY="-30")
+UpdateRelStyle(quan_ly, web, $offsetX="60", $offsetY="30")
+UpdateRelStyle(khach, review_web, $offsetX="110", $offsetY="-30")
+UpdateRelStyle(web, supabase, $offsetX="-100", $offsetY="0")
+UpdateRelStyle(review_web, supabase, $offsetX="100", $offsetY="30")

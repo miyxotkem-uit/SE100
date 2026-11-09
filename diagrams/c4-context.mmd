@@ -1,0 +1,25 @@
+C4Context
+%% Phụ trách: N02-A
+%%{init: {"c4": {"width": 180, "height": 90, "c4ShapeMargin": 25, "messageFontSize": 12}}}%%
+title C4 mức 1 - Homestay vài phòng - N02
+
+Person(khach, "Khách hàng", "Tìm, đặt, hủy phòng và đánh giá sau lưu trú")
+Person(nhan_vien, "Nhân viên lễ tân", "Quản lý lưu trú, giấy tờ và lời mời đánh giá")
+Person(quan_ly, "Chủ homestay / Quản lý", "Quản lý phòng, duyệt chuyển khoản và xem báo cáo")
+
+System(homestay, "Hệ thống Homestay vài phòng", "Website cho khách, nhân viên và quản lý; có bản build đánh giá riêng")
+System_Ext(supabase, "Supabase", "Dịch vụ dữ liệu, xác thực nhân viên/quản lý và lưu ảnh giấy tờ")
+
+Rel(khach, homestay, "Tìm, đặt, hủy; đánh giá", "HTTPS")
+Rel(nhan_vien, homestay, "Lưu trú; lời mời", "HTTPS")
+Rel(quan_ly, homestay, "Quản lý")
+Rel(homestay, supabase, "Dữ liệu, phiên và ảnh", "HTTPS / JSON")
+
+%% Phạm vi: mã trên main 57979b9; ADR-0001 ở nhánh goi-5-kien-truc chưa ghép vào main.
+%% Chuyển khoản được quản lý đối chiếu thủ công; VNPAY là mô phỏng.
+%% Chưa có kết nối API ngân hàng, VNPAY, email/SMS hoặc thiết bị Smart Lock.
+UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
+UpdateRelStyle(khach, homestay, $offsetX="-170", $offsetY="0")
+UpdateRelStyle(nhan_vien, homestay, $offsetX="-60", $offsetY="-10")
+UpdateRelStyle(quan_ly, homestay, $offsetX="-20", $offsetY="-20")
+UpdateRelStyle(homestay, supabase, $offsetX="60", $offsetY="10")
