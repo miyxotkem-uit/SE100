@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "build:reviews": "vite build --config vite.reviews.config.js",
+    "preview": "vite preview",
+    "preview:reviews": "vite preview --config vite.reviews.config.js"
   },
   "dependencies": {
     "react": "^19.2.8",
@@ -14,6 +16,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.1.1",
+    "jsdom": "^31.0.0",
     "vite": "^8.3.0"
   }
 }

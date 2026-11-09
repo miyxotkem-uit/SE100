@@ -4,7 +4,7 @@ Phụ trách: N02-C
 
 ## Lưu trữ hiện có
 
-Supabase PostgreSQL lưu hai bảng `rooms` và `bookings`. Đối tượng trung tâm của sơ đồ trạng thái là một bản ghi `bookings`; combo phòng dùng `room_ids`, phòng chính là `room_id`.
+Supabase PostgreSQL lưu ba bảng `rooms`, `bookings` và `reviews` (mỗi đơn một đánh giá, xem `src/infra/migrations/20261106_reviews.sql`). Đối tượng trung tâm của sơ đồ trạng thái là một bản ghi `bookings`; combo phòng dùng `room_ids`, phòng chính là `room_id`.
 
 ## Trường vòng đời đơn
 

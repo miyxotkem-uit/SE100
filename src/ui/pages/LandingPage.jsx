@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import RoomReviews from '../components/RoomReviews.jsx'
+import { reviewApi } from '../review-api.js'
+import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
 import './LandingPage.css'
 import heroVisible from '../assets/landing-hero-visible.png'
 import heroHidden from '../assets/landing-hero-hidden.png'
@@ -27,12 +30,6 @@ const amenities = [
   { image: amenityKitchen, title: 'Bếp & bàn ăn', copy: 'Một gợi ý cho những bữa ăn giản dị cùng nhau.' },
 ]
 
-const reviews = [
-  { initials: 'N.A', name: 'Nguyễn Anh', text: 'Tôi đã được chào đón rất nồng nhiệt. Phòng sạch sẽ, tiện nghi và rất yên tĩnh. Sẽ quay lại ạ.' },
-  { initials: 'L.T', name: 'Lê Thu', text: 'Không gian ấm cúng, ánh sáng tự nhiên tốt. Vị trí thuận tiện cho việc di chuyển. Cảm ơn Knock Homestay!' },
-  { initials: 'H.Đ', name: 'Huy Đạt', text: 'Dịch vụ chu đáo, phòng ốc sạch sẽ. Khách sạn gần trung tâm nên rất tiện cho việc đi lại. Rất hài lòng!' },
-]
-
 function TextLink({ href, children, gold = false }) {
   return (
     <a className={`landing-text-link${gold ? ' gold' : ''}`} href={href}>
@@ -51,13 +48,26 @@ export default function LandingPage({ onFindRooms }) {
   const [roomPhotoIndexes, setRoomPhotoIndexes] = useState({})
   const [inquirySent, setInquirySent] = useState(false)
   const [supabaseRooms, setSupabaseRooms] = useState([])
+  const [guestReviews, setGuestReviews] = useState([])
+  const [guestReviewError, setGuestReviewError] = useState(false)
+  const [guestReviewsLoading, setGuestReviewsLoading] = useState(true)
   const transitionTimer = useRef(null)
 
   useEffect(() => {
-    fetch('https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/rooms?select=id,name,type,description,price,max_guests,image,photos,amenities&order=id', {
+    const controller = new AbortController()
+    reviewApi.list({ pageSize: 3, signal: controller.signal })
+      .then(({ items }) => { if (!controller.signal.aborted) setGuestReviews(items) })
+      .catch(() => { if (!controller.signal.aborted) setGuestReviewError(true) })
+      .finally(() => { if (!controller.signal.aborted) setGuestReviewsLoading(false) })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (!SUPABASE_URL || !SUPABASE_KEY) return
+    fetch(`${SUPABASE_URL}/rest/v1/rooms?select=id,name,type,description,price,max_guests,image,photos,amenities&order=id`, {
       headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`
       }
     })
       .then((response) => {
@@ -302,6 +312,7 @@ export default function LandingPage({ onFindRooms }) {
             <div className="landing-room-modal-info">
               <p className="landing-eyebrow">THÔNG TIN PHÒNG</p>
               <h2 id="landing-room-modal-title">{activeRoom.name}</h2>
+              <RoomReviews roomId={activeRoom.id} />
               <p className="room-modal-type">{activeRoom.type || (activeRoom.max_guests ? `Tối đa ${activeRoom.max_guests} khách` : 'Hạng phòng đang cập nhật')}{activeRoom.max_guests && activeRoom.type && !/tối đa/i.test(activeRoom.type) ? ` · Tối đa ${activeRoom.max_guests} khách` : ''}</p>
               <p>{activeRoom.description || 'Thông tin chi tiết đang được cập nhật.'}</p>
               {activeRoom.amenities?.length > 0 && <div className="room-modal-amenities">{activeRoom.amenities.map((item) => <span key={item}>{item}</span>)}</div>}
@@ -338,7 +349,7 @@ export default function LandingPage({ onFindRooms }) {
       </section>
 
       <section className="landing-reviews" style={{ '--reviews-background': `url(${guestVoicesBackground})` }} id="reviews">
-        <div className="reviews-inner"><h2>Mỗi lời chia sẻ đều đáng được lắng nghe.</h2><div className="review-grid">{reviews.map((review) => <article className="review-card" key={review.name}><div className="review-heading"><span className="review-avatar">{review.initials}</span><div><div className="review-stars" aria-label="5 sao">{Array.from({ length: 5 }, (_, index) => <img key={index} src={starIcon} alt="" />)}</div><strong>{review.name}</strong></div></div><p>{review.text}</p></article>)}</div></div>
+        <div className="reviews-inner"><h2>Mỗi lời chia sẻ đều đáng được lắng nghe.</h2><div className="review-grid">{guestReviewsLoading ? <p>Đang tải nhận xét…</p> : guestReviewError ? <p role="alert">Chưa tải được nhận xét.</p> : guestReviews.length ? guestReviews.map((review) => <article className="review-card" key={review.id}><div className="review-heading"><span className="review-avatar">{review.initials}</span><div><div className="review-stars" aria-label={`${review.rating} sao`}>{Array.from({ length: review.rating }, (_, index) => <img key={index} src={starIcon} alt="" />)}</div><strong>{review.name}</strong></div></div><p>{review.text}</p></article>) : <p>Chưa có nhận xét nào được gửi.</p>}</div></div>
       </section>
 
       <section className="landing-plan landing-section" id="plan">

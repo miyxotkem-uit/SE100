@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import RoomSearchForm from '../components/RoomSearchForm.jsx'
+import RoomReviews from '../components/RoomReviews.jsx'
+import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
 import roomNook1 from '../assets/room-nook1.png'
 import roomNook2 from '../assets/room-nook2.png'
 import gardenSide from '../assets/garden-side.png'
@@ -142,6 +144,7 @@ function RoomCard({ room, selected, recommended = false, onToggle, onDetails }) 
           <button className="room-details-link" type="button" onClick={() => onDetails(room)}>⊞ Xem tiện ích</button>
           {recommended && <span className="room-recommendation-tag">Đề xuất cho nhóm bạn</span>}
           <h2>{room.name}</h2>
+          <RoomReviews roomId={room.id} compact />
           <p>{room.type}</p>
           <p>{room.description}</p>
           <strong>{formatMoney(room.price_min ?? room.price)}{room.price_max > (room.price_min ?? room.price) ? `–${formatMoney(room.price_max)}` : ''} / đêm</strong>
@@ -176,11 +179,12 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
   const bookingActionRef = useRef(null)
 
   useEffect(() => {
+    if (!SUPABASE_URL || !SUPABASE_KEY) return
     // 1. Lấy danh sách phòng
-    fetch('https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/rooms?select=*&order=id', {
+    fetch(`${SUPABASE_URL}/rest/v1/rooms?select=*&order=id`, {
       headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`
       }
     })
       .then((res) => res.json())
@@ -208,10 +212,10 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
       .catch((err) => console.warn('Không tải được danh sách phòng từ Supabase:', err))
 
     // 2. Lấy danh sách các đơn đã đặt để loại trừ phòng bị trùng lịch
-    fetch('https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?select=*', {
+    fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, {
       headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`
       }
     })
       .then((res) => res.json())
@@ -391,6 +395,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
           <section className="room-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="detail-title" onClick={(event) => event.stopPropagation()}>
             <button className="dialog-close" type="button" aria-label="Đóng" onClick={() => setDetailRoom(null)}>×</button>
             <h2 id="detail-title">{detailRoom.name}</h2>
+            <RoomReviews roomId={detailRoom.id} />
             <p className="room-detail">Không gian riêng của bạn · Ảnh và thông tin chi tiết</p>
             <img className="drawer-main-image" src={detailRoom.image} alt={detailRoom.name} />
             <div className="drawer-thumbnails">
