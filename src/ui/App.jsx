@@ -18,6 +18,7 @@ import ManagerPortal from './pages/ManagerPortal.jsx'
 import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
+import { SUPABASE_URL, SUPABASE_KEY } from './staff-client.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
@@ -260,47 +261,6 @@ export default function App() {
     const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
     const code = reuseHold ? bookingCode : `KNOCK-${crypto.randomUUID()}`
     try {
-      const nights = Math.max(search?.nights ?? 1, 1)
-      const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
-      const primaryRoom = selectedRooms[0]
-
-      const totalPrice = total + (Number(guest?.surchargePerNight) || 0) * nights
-      const depositPaid = depositPercent === 100 ? totalPrice : Math.round(totalPrice * depositPercent / 100)
-
-      const record = {
-        booking_code: bookingCode || `KNOCK-${Date.now().toString().slice(-4)}`,
-        room_id: primaryRoom?.id || null,
-        room_ids: selectedRooms.map((r) => r.id),
-        guest_name: guest?.name || 'Khách',
-        guest_phone: guest?.phone || '',
-        guest_email: guest?.email || '',
-        guest_note: guest?.note || '',
-        check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
-        check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-        guests_count: (Number(search?.adults) || 1) + (Number(search?.children) || 0),
-        room_price: Number(primaryRoom?.price) || 0,
-        nights,
-        total_price: totalPrice,
-        // Biên nhận chuyển khoản còn chờ nhân viên đối chiếu nên chưa tính là đã trả.
-        deposit_paid: status === 'cho_thanh_toan' ? 0 : depositPaid,
-        payment_method: paymentMethod || 'vnpay',
-        receipt_url: receipt?.name || null,
-        status
-      }
-
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-      const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-      if (!supabaseUrl || !publishableKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
-      await fetch(`${supabaseUrl}/rest/v1/bookings`, {
-        method: 'POST',
-        headers: {
-          apikey: publishableKey,
-          Authorization: `Bearer ${publishableKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify(record)
-      })
       const saved = await saveBookingToDatabase('cho_thanh_toan', { code, details, create: !reuseHold })
       setGuest(details)
       setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
@@ -344,12 +304,13 @@ export default function App() {
       status
     }
 
-    const url = 'https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings'
+    if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
+    const url = `${SUPABASE_URL}/rest/v1/bookings`
     const response = await fetch(create ? url : `${url}?booking_code=eq.${encodeURIComponent(code)}&status=eq.cho_thanh_toan`, {
       method: create ? 'POST' : 'PATCH',
       headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
         'Content-Type': 'application/json',
         Prefer: 'return=representation'
       },
