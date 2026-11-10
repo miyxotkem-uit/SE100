@@ -55,7 +55,7 @@ Sơ đồ tuần tự: `diagrams/seq-dat-phong.mmd`
 
 ## 5. Luồng lỗi và duyệt vượt TD-02 đợt 1
 
-Truy vết: phiếu `dot1_N02_TD-02.md`, ADR-0002, yêu cầu #82 và tích hợp #115.
+Truy vết: phiếu `dot1_N02_TD-02.md`, ADR-0002, hạng mục #82 và PR tích hợp #116.
 
 | Điều kiện | Kết quả và cách xử lý |
 |---|---|

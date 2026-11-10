@@ -2,6 +2,8 @@
 
 Phụ trách: N02-A. Ngày: 2026-11-09 (UTC+07:00). Công cụ: Codex.
 
+**Cập nhật 10/11/2026:** hạng mục chính xử lý và nghiệm thu phiếu là #82 theo ADR-0002. Các tiêu chí tích hợp từ #115 được hợp nhất vào #82; các đoạn dưới phản ánh trạng thái lịch sử tại thời điểm kiểm ngày 09/11, không phải hướng dẫn hiện hành để đóng Issue hoặc lập PR.
+
 ## Phạm vi và trạng thái
 
 Thực hiện đến bước 3 theo yêu cầu người điều khiển: chuẩn bị Issue, ghép main vào nhánh riêng, hoàn thiện tích hợp và kiểm tra. Chưa tạo PR, chưa push nhánh, chưa merge vào main và chưa đóng Issue.
@@ -60,4 +62,4 @@ Vite có cảnh báo bundle chính lớn hơn 500 kB; các test Vite chạy song
 
 Chưa có review độc lập, nghiệm thu trình duyệt thật, JWT/RLS Supabase thật, kiểm toàn bộ schema/migrations cùng nhau hoặc cạnh tranh từ nhiều kết nối PostgreSQL. 11 ca SQL dùng bảng tối thiểu/JWT giả lập; không suy rằng đã đạt các điều kiện thực tế đó. Chưa xác minh migration `20261108_td02_kiem_chuoi_trang.sql` đã được người phụ trách áp lên dự án thật.
 
-Khi được giao bước 4: mở PR từ `ph4-ghep-TD-02` vào main, mô tả ghi đúng một `Đóng #115`, bổ sung số PR vào ADR-0002 và thêm `log-tac-tu/PR-<số PR mới>.md` trong chính PR. Log tầng cũ hoặc báo cáo này không thay log PR mới. Sau review/CI và người merge, nghiệm thu trên main theo #115/#82 rồi mới kết luận phiếu hoàn tất.
+Hiện hành: PR #116 từ `ph4-ghep-TD-02` vào main ghi một dòng `Đóng #82`, có `log-tac-tu/PR-116.md` và truy vết ADR-0002. Sau review/CI và người merge, nghiệm thu từng tiêu chí của #82 trên main rồi mới kết luận phiếu hoàn tất.

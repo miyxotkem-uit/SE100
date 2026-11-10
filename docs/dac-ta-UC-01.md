@@ -8,7 +8,7 @@ Phụ trách: N02-C
 | **Tác nhân phụ** | VNPAY / Ngân hàng, Chủ / Quản lý |
 | **Điều kiện trước** | Khách đã chọn ngày lưu trú và số khách. |
 | **Điều kiện sau** | VNPAY thành công hoặc chủ duyệt: da_dat. Tiếp nhận biên nhận: cho_duyet_coc, đã đặt và giữ lịch nhưng chưa duyệt. |
-| **Truy vết** | FR-01, FR-02, FR-03, FR-08, FR-15, BR-02, BR-03, BR-04, TD-02 đợt 1, ADR-0002, #82, #115 |
+| **Truy vết** | FR-01, FR-02, FR-03, FR-08, FR-15, BR-02, BR-03, BR-04, TD-02 đợt 1, ADR-0002, #82 |
 
 ## Luồng chính
 
