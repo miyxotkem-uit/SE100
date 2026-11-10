@@ -233,6 +233,14 @@ test('#98 AC5: quản lý chỉ cấp một mã; remount không hiện lại mã
   })
 })
 
+test('#98: RPC không trả trường code thì UI báo lỗi, không hiển thị mã thay thế', async () => {
+  await withPage({ manager: true, write: () => response([{ override_code: CODE }]) }, async ({ document, openOverride, submit }) => {
+    await submit(await openOverride())
+    assert.match(document.querySelector('[role="alert"]').textContent, /không trả về trường mã duyệt/)
+    assert.equal(document.querySelector('.override-result'), null)
+  })
+})
+
 for (const options of [{ manager: true, preview: true }, { manager: true, role: 'staff' }]) {
   test(`#98 AC6: ${options.preview ? 'manager-preview' : 'không phải manager'} không ghi và báo không có quyền`, async () => {
     await withPage(options, async ({ document, writes, openOverride, submit }) => {

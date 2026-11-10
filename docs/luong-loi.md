@@ -65,5 +65,6 @@ Truy vết: phiếu `dot1_N02_TD-02.md`, ADR-0002, yêu cầu #82 và tích hợ
 | Lỗi đọc số đơn hoặc lỗi ghi | Trả lỗi cho người gọi, không mặc định số đếm bằng 0 hoặc giả lập lưu thành công. |
 | Không phải manager hoặc chưa đăng nhập mà cấp mã | UI chặn chế độ preview/không đủ quyền; RPC kiểm JWT thực và trả `TD02_MANAGER_ONLY` hoặc lỗi quyền. |
 | Lý do duyệt rỗng hoặc chỉ ký tự trắng | RPC từ chối với `TD02_BAD_GRANT`; chưa cấp lượt duyệt. |
+| Khách quay lại sửa SĐT khi đơn đang được giữ và SĐT mới đã đủ 3 đơn mở | UI cập nhật đơn cũ bằng PATCH và không gửi mã duyệt kèm theo. CSDL kiểm lại hạn mức cho SĐT mới và từ chối; form không thể dùng mã duyệt cho lần đổi SĐT này. Giữ nguyên số cũ để tiếp tục hoặc bắt đầu luồng đặt mới theo quy trình hiện có; việc này chưa chứng minh đã hủy hold cũ. |
 
 Quản lý cấp mã cho SĐT và lý do; Use Case/UI chuyển mã đã trim, CSDL chỉ tiêu khi thực sự cần duyệt vượt và tạo được đơn. Trigger dọn hold quá hạn chưa có biên nhận của SĐT đó trước khi đếm, khóa theo SĐT và khóa mã chưa dùng; chỉ một giao dịch có thể tiêu một mã. Các đơn `cho_duyet_coc`, `da_dat`, `da_nhan_phong` và hold còn hạn được tính; trạng thái kết thúc không tính. Đổi SĐT hoặc đưa đơn kết thúc trở lại trạng thái mở cũng phải qua hạn mức. Kiểm chứng cạnh tranh thực tế cần môi trường PostgreSQL có nhiều kết nối; không suy từ mock UI.

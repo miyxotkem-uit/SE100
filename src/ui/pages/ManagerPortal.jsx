@@ -185,10 +185,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
       if (preview) throw new Error('Không có quyền cấp mã trong chế độ xem thử; không gọi RPC.')
       if (user?.app_metadata?.role !== 'manager') throw new Error('Bạn không có quyền cấp mã duyệt vượt hạn mức.')
       const response = await managerOperations.issueOverride(overridePhone, overrideReason)
-      const result = Array.isArray(response) ? response[0] : response
-      const code = typeof result === 'string'
-        ? result
-        : result?.admin_override_code || result?.override_code || result?.code
+      const code = Array.isArray(response) ? response[0]?.code : undefined
       if (!code) throw new Error('RPC đã chạy nhưng không trả về trường mã duyệt.')
       setIssuedOverride(String(code))
       setNotice('Đã cấp mã duyệt. Gửi mã cho khách theo đúng số điện thoại đã nhập.')

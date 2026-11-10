@@ -16,6 +16,14 @@ begin
   if exists (
     select 1 from public.bookings
     where status in ('cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong')
+      -- Hold đã hết hạn, chưa có biên nhận sẽ được dọn bởi trigger ở migration sau.
+      -- Giữ lại bản ghi thiếu created_at vì không thể xác định đã hết hạn.
+      and not (
+        status = 'cho_thanh_toan'
+        and created_at is not null
+        and created_at <= now() - interval '15 minutes'
+        and coalesce(receipt_url, '') !~ '\S'
+      )
     group by pg_catalog.regexp_replace(guest_phone, '\s+', '', 'g') having count(*) > 3
   ) then
     raise exception 'TD02_PREFLIGHT_LIMIT: Có số điện thoại đã vượt 3 đơn mở; cần đối chiếu dữ liệu trước khi áp dụng';
