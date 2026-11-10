@@ -19,6 +19,7 @@ import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
 import { SUPABASE_URL, SUPABASE_KEY } from './staff-client.js'
+import { chayMotLuot, kiemDonVuaLuu } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
@@ -140,6 +141,7 @@ export default function App() {
   const [holdStartedAt, setHoldStartedAt] = useState(null)
   const [bookingError, setBookingError] = useState('')
   const [saving, setSaving] = useState(false)
+  const confirmingRef = useRef(false)
   // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
   const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
@@ -254,24 +256,26 @@ export default function App() {
     navigate('booking')
   }
 
-  async function confirmBooking(details) {
-    if (saving) return
-    setSaving(true)
-    setBookingError('')
-    const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
-    const code = reuseHold ? bookingCode : `KNOCK-${crypto.randomUUID()}`
-    try {
-      const saved = await saveBookingToDatabase('cho_thanh_toan', { code, details, create: !reuseHold })
-      setGuest(details)
-      setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
-      setBookingCode(code)
-      setHoldStartedAt(reuseHold ? holdStartedAt : Date.parse(saved.created_at))
-      navigate('payment')
-    } catch (err) {
-      setBookingError(err.message)
-    } finally {
-      setSaving(false)
-    }
+  function confirmBooking(details) {
+    return chayMotLuot(confirmingRef, async () => {
+      setSaving(true)
+      setBookingError('')
+      const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
+      const code = reuseHold ? bookingCode : `KNOCK-${crypto.randomUUID()}`
+      try {
+        const saved = await saveBookingToDatabase('cho_thanh_toan', { code, details, create: !reuseHold })
+        const createdAt = kiemDonVuaLuu(saved, code)
+        setGuest(details)
+        setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
+        setBookingCode(saved.booking_code)
+        setHoldStartedAt(reuseHold ? holdStartedAt : createdAt)
+        navigate('payment')
+      } catch (err) {
+        setBookingError(err.message)
+      } finally {
+        setSaving(false)
+      }
+    })
   }
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
