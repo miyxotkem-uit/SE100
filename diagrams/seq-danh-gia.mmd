@@ -12,7 +12,7 @@ sequenceDiagram
     StaffPortal->>ReviewOperations: createInvitation(bookingId, accessToken)
     ReviewOperations->>ReviewRpcAdapter: createInvitation(bookingId, accessToken)
     ReviewRpcAdapter->>Supabase: RPC review_create_invitation
-    Supabase->>Supabase: Kiểm vai trò, trạng thái; lưu hash token
+    Supabase->>Supabase: Kiểm vai trò, trạng thái và lưu hash token
     Supabase-->>StaffPortal: Token một lần hiển thị trong link xem trước
     KH->>ReviewPage: Mở link bookingCode + token
     ReviewPage->>ReviewOperations: getContext(bookingCode, token)

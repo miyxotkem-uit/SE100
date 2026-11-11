@@ -31,6 +31,10 @@ function taoMockRepos() {
   };
 
   const datPhongRepo = {
+    async demDonMoTheoSoDienThoai(phone) {
+      return danhSachDon.filter(d => String(d.guestPhone || d.guest_phone || '').replace(/\s+/g, '') === phone
+        && ['cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong'].includes(d.status)).length;
+    },
     async docDatPhongTheoPhong(roomId) {
       return danhSachDon.filter((d) => d.room_id === String(roomId));
     },

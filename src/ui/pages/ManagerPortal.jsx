@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import './ManagerPortal.css'
 
 import { managerOperations } from '../manager-operations.js'
@@ -6,6 +6,7 @@ import { managerOperations } from '../manager-operations.js'
 const MANAGER_NAV = [
   ['overview', 'Tổng quan', '⌂'],
   ['payments', 'Duyệt thanh toán', '◉'],
+  ['overrides', 'Duyệt vượt hạn mức', '◇'],
   ['rooms', 'Danh sách phòng', '▣'],
   ['revenue', 'Báo cáo doanh thu', '▥'],
 ]
@@ -95,6 +96,10 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   const [notice, setNotice] = useState('')
   const [report, setReport] = useState(null)
   const [working, setWorking] = useState(false)
+  const [overridePhone, setOverridePhone] = useState('')
+  const [overrideReason, setOverrideReason] = useState('')
+  const [issuedOverride, setIssuedOverride] = useState('')
+  const overrideRequestInFlight = useRef(false)
 
   async function refresh() {
     setLoading(true)
@@ -166,6 +171,27 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
     } catch (err) {
       setError(`Không đổi được trạng thái phòng: ${err.message}`)
     } finally { setWorking(false) }
+  }
+
+  async function issueOverride(event) {
+    event.preventDefault()
+    if (working || overrideRequestInFlight.current) return
+    overrideRequestInFlight.current = true
+    setWorking(true)
+    setError('')
+    setNotice('')
+    setIssuedOverride('')
+    try {
+      if (preview) throw new Error('Không có quyền cấp mã trong chế độ xem thử; không gọi RPC.')
+      if (user?.app_metadata?.role !== 'manager') throw new Error('Bạn không có quyền cấp mã duyệt vượt hạn mức.')
+      const response = await managerOperations.issueOverride(overridePhone, overrideReason)
+      const code = Array.isArray(response) ? response[0]?.code : undefined
+      if (!code) throw new Error('RPC đã chạy nhưng không trả về trường mã duyệt.')
+      setIssuedOverride(String(code))
+      setNotice('Đã cấp mã duyệt. Gửi mã cho khách theo đúng số điện thoại đã nhập.')
+    } catch (err) {
+      setError(`Không cấp được mã duyệt: ${err.message}`)
+    } finally { overrideRequestInFlight.current = false; setWorking(false) }
   }
 
   function navigate(key) {
@@ -371,6 +397,34 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                       />
                     )}
                   </div>
+                </>
+              )}
+
+              {tab === 'overrides' && (
+                <>
+                  <div className="staff-page-heading">
+                    <div>
+                      <h1>Duyệt vượt hạn mức</h1>
+                      <p>Cấp mã một lần cho số điện thoại cụ thể khi khách cần tạo thêm đơn đang mở.</p>
+                    </div>
+                  </div>
+                  <section className="staff-panel override-panel">
+                    <PanelTitle eyebrow="CẤP MÃ DUYỆT TD-02" title="Thông tin yêu cầu" />
+                    <p className="staff-muted">Mã chỉ dành cho số điện thoại được ghi bên dưới. Hãy xác minh yêu cầu trước khi cấp.</p>
+                    <form className="override-form" onSubmit={issueOverride}>
+                      <label className="staff-form-field">
+                        <span>Số điện thoại khách · 10–11 chữ số</span>
+                        <input type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} required value={overridePhone} onChange={(event) => setOverridePhone(event.target.value)} placeholder="0901234567" />
+                      </label>
+                      <label className="staff-form-field">
+                        <span>Lý do duyệt thêm đơn</span>
+                        <textarea rows={4} required value={overrideReason} onChange={(event) => setOverrideReason(event.target.value)} placeholder="Ghi ngắn gọn lý do và thông tin đã xác minh" />
+                      </label>
+                      <button className="staff-button primary" type="submit" disabled={working}>{working ? 'Đang cấp mã…' : 'Cấp mã duyệt'}</button>
+                    </form>
+                    {issuedOverride && <div className="override-result" role="status"><span>MÃ DUYỆT · GỬI CHO KHÁCH</span><strong>{issuedOverride}</strong><button className="staff-button secondary" type="button" onClick={async () => { try { if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable'); await navigator.clipboard.writeText(issuedOverride); setNotice('Đã sao chép mã duyệt.') } catch { setError('Không sao chép được tự động. Hãy chọn và chép mã duyệt thủ công.') } }}>Sao chép mã</button></div>}
+                    <p className="override-note">Mã được tạo qua RPC của hệ thống và được ràng buộc với số điện thoại. Không chia sẻ mã qua kênh công khai.</p>
+                  </section>
                 </>
               )}
 
