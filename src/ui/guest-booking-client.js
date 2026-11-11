@@ -12,6 +12,15 @@ export function createGuestBookingClient({
   fetchImpl = (...args) => fetch(...args),
 } = {}) {
   return {
+    // Dùng khi thử lại sau lần gửi lỗi: biết đơn đã được lưu chưa để không POST thêm.
+    async exists(code) {
+      if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
+      const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/rest/v1/bookings?select=id&booking_code=eq.${encodeURIComponent(code)}`, {
+        headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
+      })
+      if (!response.ok) throw new Error('Không kiểm tra được đơn vừa gửi. Vui lòng thử lại.')
+      return (await response.json()).length > 0
+    },
     async save(record, { create = false } = {}) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
       // The database consumes the grant at INSERT. Updating the hold must not submit it again.

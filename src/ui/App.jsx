@@ -19,6 +19,7 @@ import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
 import { guestBookingClient } from './guest-booking-client.js'
+import { chayMotLuot, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
@@ -140,7 +141,8 @@ export default function App() {
   const [holdStartedAt, setHoldStartedAt] = useState(null)
   const [bookingError, setBookingError] = useState('')
   const [saving, setSaving] = useState(false)
-  const bookingRequestInFlight = useRef(false)
+  const confirmingRef = useRef(false)
+  const pendingCodeRef = useRef(null)
   // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
   const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
@@ -255,29 +257,28 @@ export default function App() {
     navigate('booking')
   }
 
-  async function confirmBooking(details) {
-    if (saving || bookingRequestInFlight.current) return
-    bookingRequestInFlight.current = true
-    setSaving(true)
-    setBookingError('')
-    const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
-    const code = reuseHold ? bookingCode : `KNOCK-${crypto.randomUUID()}`
-    try {
-      const saved = await saveBookingToDatabase('cho_thanh_toan', { code, details, create: !reuseHold })
-      if (typeof saved.booking_code !== 'string' || !saved.booking_code.trim() || !Number.isFinite(Date.parse(saved.created_at))) {
-        throw new Error('Phản hồi đơn đặt phòng chưa đầy đủ. Vui lòng tải lại thông tin đơn trước khi tiếp tục.')
+  function confirmBooking(details) {
+    return chayMotLuot(confirmingRef, async () => {
+      setSaving(true)
+      setBookingError('')
+      const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
+      try {
+        const luu = (code, create) => saveBookingToDatabase('cho_thanh_toan', { code, details, create })
+        const { saved, createdAt } = reuseHold
+          ? { saved: await luu(bookingCode, false), createdAt: holdStartedAt }
+          : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: guestBookingClient.exists, luu })
+        if (reuseHold) kiemDonVuaLuu(saved)
+        setGuest({ ...details, adminOverrideCode: '' })
+        setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
+        setBookingCode(saved.booking_code)
+        setHoldStartedAt(createdAt)
+        navigate('payment')
+      } catch (err) {
+        setBookingError(err.message)
+      } finally {
+        setSaving(false)
       }
-      setGuest({ ...details, adminOverrideCode: '' })
-      setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
-      setBookingCode(saved.booking_code)
-      setHoldStartedAt(reuseHold ? holdStartedAt : Date.parse(saved.created_at))
-      navigate('payment')
-    } catch (err) {
-      setBookingError(err.message)
-    } finally {
-      bookingRequestInFlight.current = false
-      setSaving(false)
-    }
+    })
   }
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
