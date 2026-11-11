@@ -19,7 +19,7 @@ import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
 import { SUPABASE_URL, SUPABASE_KEY } from './staff-client.js'
-import { chayMotLuot, kiemDonVuaLuu } from './booking-submit.js'
+import { chayMotLuot, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
@@ -142,6 +142,7 @@ export default function App() {
   const [bookingError, setBookingError] = useState('')
   const [saving, setSaving] = useState(false)
   const confirmingRef = useRef(false)
+  const pendingCodeRef = useRef(null)
   // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
   const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
@@ -261,14 +262,16 @@ export default function App() {
       setSaving(true)
       setBookingError('')
       const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
-      const code = reuseHold ? bookingCode : `KNOCK-${crypto.randomUUID()}`
       try {
-        const saved = await saveBookingToDatabase('cho_thanh_toan', { code, details, create: !reuseHold })
-        const createdAt = kiemDonVuaLuu(saved, code)
+        const luu = (code, create) => saveBookingToDatabase('cho_thanh_toan', { code, details, create })
+        const { saved, createdAt } = reuseHold
+          ? { saved: await luu(bookingCode, false), createdAt: holdStartedAt }
+          : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: bookingExists, luu })
+        if (reuseHold) kiemDonVuaLuu(saved, bookingCode)
         setGuest(details)
         setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
         setBookingCode(saved.booking_code)
-        setHoldStartedAt(reuseHold ? holdStartedAt : createdAt)
+        setHoldStartedAt(createdAt)
         navigate('payment')
       } catch (err) {
         setBookingError(err.message)
@@ -276,6 +279,15 @@ export default function App() {
         setSaving(false)
       }
     })
+  }
+
+  async function bookingExists(code) {
+    if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=id&booking_code=eq.${encodeURIComponent(code)}`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
+    })
+    if (!response.ok) throw new Error('Không kiểm tra được đơn vừa gửi. Vui lòng thử lại.')
+    return (await response.json()).length > 0
   }
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
