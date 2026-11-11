@@ -18,7 +18,7 @@ import ManagerPortal from './pages/ManagerPortal.jsx'
 import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
-import { SUPABASE_URL, SUPABASE_KEY } from './staff-client.js'
+import { guestBookingClient } from './guest-booking-client.js'
 import { chayMotLuot, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
@@ -266,9 +266,9 @@ export default function App() {
         const luu = (code, create) => saveBookingToDatabase('cho_thanh_toan', { code, details, create })
         const { saved, createdAt } = reuseHold
           ? { saved: await luu(bookingCode, false), createdAt: holdStartedAt }
-          : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: bookingExists, luu })
-        if (reuseHold) kiemDonVuaLuu(saved, bookingCode)
-        setGuest(details)
+          : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: guestBookingClient.exists, luu })
+        if (reuseHold) kiemDonVuaLuu(saved)
+        setGuest({ ...details, adminOverrideCode: '' })
         setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
         setBookingCode(saved.booking_code)
         setHoldStartedAt(createdAt)
@@ -279,15 +279,6 @@ export default function App() {
         setSaving(false)
       }
     })
-  }
-
-  async function bookingExists(code) {
-    if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/bookings?select=id&booking_code=eq.${encodeURIComponent(code)}`, {
-      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
-    })
-    if (!response.ok) throw new Error('Không kiểm tra được đơn vừa gửi. Vui lòng thử lại.')
-    return (await response.json()).length > 0
   }
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
@@ -305,6 +296,7 @@ export default function App() {
       guest_name: details?.name || '',
       guest_phone: details?.phone || '',
       guest_email: details?.email || '',
+      admin_override_code: details?.adminOverrideCode?.trim() || null,
       guest_note: details?.note || '',
       check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
       check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
@@ -320,22 +312,7 @@ export default function App() {
       status
     }
 
-    if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
-    const url = `${SUPABASE_URL}/rest/v1/bookings`
-    const response = await fetch(create ? url : `${url}?booking_code=eq.${encodeURIComponent(code)}&status=eq.cho_thanh_toan`, {
-      method: create ? 'POST' : 'PATCH',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=representation'
-      },
-      body: JSON.stringify(record)
-    })
-    if (!response.ok) throw new Error('Không lưu được đơn. Vui lòng kiểm tra lịch phòng và thử lại.')
-    const records = await response.json()
-    if (!records[0]) throw new Error('Đơn đã thay đổi trạng thái hoặc hết hạn. Vui lòng tải lại.')
-    return records[0]
+    return guestBookingClient.save(record, { create })
   }
 
   async function finishPayment() {

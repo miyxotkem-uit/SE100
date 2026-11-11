@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import roomNook1 from '../assets/room-nook1.png'
 import roomNook2 from '../assets/room-nook2.png'
 import { getGuestSurcharge, getRoomCapacity } from '../guest-pricing.js'
+import { isOverrideCodeValid } from '../guest-booking-client.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 
@@ -11,7 +12,7 @@ function InfoField({ label, value, onChange, type = 'text', required = false, pl
 
 export default function BookingPage({ rooms, search, initialGuest, onDraftChange, onBack, onContinue }) {
   const [details, setDetails] = useState(() => ({
-    name: '', phone: '', email: '', note: '', ...initialGuest,
+    name: '', phone: '', email: '', note: '', adminOverrideCode: '', ...initialGuest,
   }))
   const [fieldErrors, setFieldErrors] = useState({})
   const [accepted, setAccepted] = useState(false)
@@ -34,6 +35,10 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
   const total = roomTotal + surchargeTotal
 
   useEffect(() => {
+    onDraftChange?.(details)
+  }, [details, onDraftChange])
+
+  useEffect(() => {
     if (showLeaveDialog) {
       leaveDialogWasOpen.current = true
       leaveDialogRef.current?.focus()
@@ -50,11 +55,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
       delete next[field]
       return next
     })
-    setDetails((current) => {
-      const updated = { ...current, [field]: value }
-      onDraftChange?.(updated)
-      return updated
-    })
+    setDetails((current) => ({ ...current, [field]: value }))
   }
 
   function submit(event) {
@@ -63,21 +64,22 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
     const phoneClean = details.phone.trim().replace(/\s+/g, '')
     if (!phoneClean) {
       errors.phone = 'Vui lòng nhập số điện thoại.'
-    } else if (!/^0\d{9}$/.test(phoneClean)) {
-      errors.phone = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.'
+    } else if (!/^0\d{9,10}$/.test(phoneClean)) {
+      errors.phone = 'Số điện thoại phải có 10–11 chữ số và bắt đầu bằng số 0.'
     }
     if (!details.name.trim()) errors.name = 'Vui lòng nhập họ tên người đặt phòng.'
+    if (!isOverrideCodeValid(details.adminOverrideCode)) errors.adminOverrideCode = 'Mã duyệt không đúng định dạng. Hãy sao chép đầy đủ mã do quản lý cấp.'
     if (!details.email.trim()) errors.email = 'Vui lòng nhập email.'
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email.trim())) errors.email = 'Email cần có dạng ten@tenmien.com.'
     if (!hasCapacity) errors.capacity = `Nhóm có ${guestCount} khách, sức chứa tối đa của phòng đã chọn là ${capacity.maximum} khách.`
     setFieldErrors(errors)
-    const firstInvalidField = ['name', 'phone', 'email'].find((field) => errors[field] && inputRefs.current[field])
+    const firstInvalidField = ['name', 'phone', 'email', 'adminOverrideCode'].find((field) => errors[field] && inputRefs.current[field])
     if (firstInvalidField) {
       const input = inputRefs.current[firstInvalidField]
       input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       input?.focus({ preventScroll: true })
     }
-    if (Object.keys(errors).length === 0 && accepted) onContinue({ ...details, adultsCount, childrenCount, surchargePerNight: surcharge.total })
+    if (Object.keys(errors).length === 0 && accepted) onContinue({ ...details, phone: phoneClean, adultsCount, childrenCount, surchargePerNight: surcharge.total })
   }
 
   return (
@@ -94,9 +96,11 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
             <p className="form-hint">Các trường có dấu * là bắt buộc.</p>
             <InfoField label="Họ và tên người đặt" value={details.name} onChange={(value) => update('name', value)} autoComplete="name" maxLength={100} required placeholder="Nguyễn Minh Anh" error={fieldErrors.name} inputRef={(element) => { inputRefs.current.name = element }} />
             <div className="form-row">
-              <InfoField label="Số điện thoại" value={details.phone} onChange={(value) => update('phone', value)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={10} required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
+              <InfoField label="Số điện thoại" value={details.phone} onChange={(value) => update('phone', value)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
               <InfoField label="Email" value={details.email} onChange={(value) => update('email', value)} type="email" autoComplete="email" required placeholder="minhanh@example.com" error={fieldErrors.email} inputRef={(element) => { inputRefs.current.email = element }} />
             </div>
+            <InfoField label="Mã duyệt vượt hạn mức (nếu được quản lý cấp)" value={details.adminOverrideCode || ''} onChange={(value) => update('adminOverrideCode', value)} autoComplete="off" placeholder="Nhập mã duyệt" error={fieldErrors.adminOverrideCode} inputRef={(element) => { inputRefs.current.adminOverrideCode = element }} />
+            <p className="form-hint">Chỉ nhập mã nếu quản lý đã cấp mã cho đúng số điện thoại đặt phòng này.</p>
             <div className="traveler-section">
               <div><h3>Số lượng khách</h3><p>{guestCount} / {capacity.maximum} khách · tiêu chuẩn {capacity.standard} khách</p></div>
               <p className="form-hint">{adultsCount} người lớn · {childrenCount} trẻ em. Chỉ cần cung cấp thông tin người đặt phòng.</p>

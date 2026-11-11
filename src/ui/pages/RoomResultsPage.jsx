@@ -239,6 +239,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
     const checkOut = search?.checkOut || '2026-10-25'
 
     return rooms.filter((room) => {
+      if (room.is_active === false) return false
       const biTrungLich = existingBookings.some((don) => {
         const occupiedIds = [...(Array.isArray(don.room_ids) ? don.room_ids : []), don.room_id].filter(Boolean).map(String)
         const phongBiChiem = occupiedIds.includes(String(room.id))

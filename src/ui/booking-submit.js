@@ -17,16 +17,17 @@ export async function taoDonMotLan(pendingRef, taoMa, { coDon, luu }) {
   pendingRef.current = code
   const create = !(thuLai && await coDon(code))
   const saved = await luu(code, create)
-  const createdAt = kiemDonVuaLuu(saved, code)
+  const createdAt = kiemDonVuaLuu(saved)
   pendingRef.current = null
   return { saved, createdAt }
 }
 
-// Trả về thời điểm tạo đơn (ms); phản hồi thiếu hoặc lệch mã thì không cho sang thanh toán.
-export function kiemDonVuaLuu(saved, code) {
+// Trả về thời điểm tạo đơn (ms); phản hồi thiếu mã hoặc created_at thì không cho sang thanh toán.
+// Không bắt mã trùng mã đã gửi: #98 AC1 hiển thị mã CSDL trả về.
+export function kiemDonVuaLuu(saved) {
   const createdAt = Date.parse(saved?.created_at)
-  if (saved?.booking_code !== code || Number.isNaN(createdAt)) {
-    throw new Error('Phản hồi lưu đơn không hợp lệ. Vui lòng thử lại.')
+  if (typeof saved?.booking_code !== 'string' || !saved.booking_code.trim() || Number.isNaN(createdAt)) {
+    throw new Error('Phản hồi đơn đặt phòng chưa đầy đủ. Vui lòng tải lại thông tin đơn trước khi tiếp tục.')
   }
   return createdAt
 }

@@ -1,5 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+require('../support/supabase-memory.cjs')
 const { QuanLyRepository } = require('../../src/infra/quanLyRepository')
 
 const repo = new QuanLyRepository()

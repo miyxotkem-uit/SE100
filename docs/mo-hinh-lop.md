@@ -4,6 +4,7 @@ Sơ đồ lớp trong `diagrams/class.mmd` phản ánh các thành phần xử l
 
 - `DatPhongUseCase` điều phối tìm phòng, tạo đơn đặt phòng, ghi nhận thanh toán và duyệt cọc.
 - `LuatDatPhongService` kiểm tra ngày nhận/trả, sức chứa, thời hạn giữ phòng và trùng lịch.
+- `LuatHanMucDonTD02` trên sơ đồ là module hàm thuần `luat-han-muc-don.ts`, chuẩn hóa số điện thoại và cung cấp `kiemTraTaoDonTheoHanMuc(soDienThoai, soDonMo, adminOverrideCode?)`. Khi đã có ít nhất 3 đơn mở, hàm yêu cầu mã không rỗng và trả mã đã cắt khoảng trắng; CSDL xác minh, tiêu mã và lưu dấu duyệt trong giao dịch ghi đơn.
 - `IPhongRepository` và `IDatPhongRepository` là các interface mô tả các thao tác dữ liệu mà tầng use case cần.
 - `PhongRepository` đọc danh sách và chi tiết phòng từ cơ sở dữ liệu.
 - `DatPhongRepository` đọc, lưu, cập nhật trạng thái và xóa đơn đặt phòng.
@@ -22,3 +23,5 @@ Sơ đồ lớp trong `diagrams/class.mmd` phản ánh các thành phần xử l
 - `Supabase` lưu `rooms`, `bookings`, `reviews`, `review_invitations` và thực thi RPC đánh giá.
 
 Các lời gọi trong các sơ đồ tuần tự `diagrams/seq-dat-phong.mmd` và `diagrams/seq-huy-phong.mmd` sử dụng đúng tên lớp và các phương thức đã được định nghĩa trên sơ đồ lớp.
+
+TD-02: `DatPhongUseCase` nhận `adminOverrideCode`, chuẩn hóa số điện thoại, gọi `IDatPhongRepository.demDonMoTheoSoDienThoai(phone)` rồi kiểm hạn mức bằng `LuatHanMucDonTD02` trước khi lưu. `DatPhongRepository` loại hold `cho_thanh_toan` hết 15 phút chưa có biên nhận khỏi số đếm, chuyển mã duyệt tới CSDL. Lỗi đọc số đếm hoặc lỗi ghi được trả về, không mặc định cho phép. Hàm `laDonDangMo` chỉ xét trạng thái; repository và trigger xử lý thêm điều kiện thời gian/biên nhận. UI vẫn gọi REST trực tiếp qua `guest-booking-client.js`; trigger là điểm bảo vệ mọi đường ghi, gồm tạo mẫu, đổi số điện thoại và mở lại đơn kết thúc. Kiểm sớm ở Domain không thay thế khóa và đếm lại trong transaction CSDL.

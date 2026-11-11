@@ -9,6 +9,12 @@ classDiagram
     +coTrungLich(maPhong, ngayNhan, ngayTra, cacDon, hienTai)
   }
 
+  class LuatHanMucDonTD02 {
+    <<module>>
+    +chuanHoaSoDienThoai(soDienThoai)
+    +kiemTraTaoDonTheoHanMuc(soDienThoai, soDonMo, adminOverrideCode)
+  }
+
   class DatPhongUseCase {
     -anhXaDonHienCo(records)
     +timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
@@ -24,6 +30,7 @@ classDiagram
   <<interface>> IPhongRepository
 
   class IDatPhongRepository {
+    +demDonMoTheoSoDienThoai(phone)
     +docDatPhongTheoPhong(roomId)
     +luuDonDatPhong(don)
     +docDatPhongTheoMa(bookingCode)
@@ -37,6 +44,7 @@ classDiagram
   }
 
   class DatPhongRepository {
+    +demDonMoTheoSoDienThoai(phone)
     +luuDonDatPhong(don)
     +docDanhSachDatPhong()
     +docDatPhongTheoId(id)
@@ -114,6 +122,7 @@ classDiagram
 
   LuatDatPhongModule ..> LuatDatPhongService : đăng ký provider
   DatPhongUseCase --> LuatDatPhongService : kiểm tra luật
+  DatPhongUseCase --> LuatHanMucDonTD02 : kiểm hạn mức trước lưu
   DatPhongUseCase ..> IPhongRepository : đọc phòng
   DatPhongUseCase ..> IDatPhongRepository : đọc và lưu đơn
   PhongRepository ..|> IPhongRepository

@@ -84,7 +84,15 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
     return repo.updateManagerRoom(id, currentActive, result.is_active)
   }
 
-  return { load, summarize, approve: (id, paid) => transfer(id, true, paid), reject: (id) => transfer(id, false, 0), toggleRoom }
+  async function issueOverride(phone, reason) {
+    const normalizedPhone = String(phone ?? '').replace(/\s+/g, '')
+    if (!/^0\d{9,10}$/.test(normalizedPhone)) throw new RangeError('Số điện thoại phải có 10–11 chữ số và bắt đầu bằng 0.')
+    const normalizedReason = String(reason ?? '').trim()
+    if (!normalizedReason) throw new RangeError('Vui lòng nhập lý do cấp mã duyệt.')
+    return repo.issueBookingOverride(normalizedPhone, normalizedReason)
+  }
+
+  return { load, summarize, approve: (id, paid) => transfer(id, true, paid), reject: (id) => transfer(id, false, 0), toggleRoom, issueOverride }
 }
 
 export const managerOperations = createManagerOperations()

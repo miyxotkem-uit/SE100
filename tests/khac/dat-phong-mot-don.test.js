@@ -25,16 +25,16 @@ test('lượt lỗi vẫn mở khoá để khách thử lại', async () => {
 })
 
 test('phản hồi thiếu created_at thì không cho sang thanh toán', () => {
-  assert.throws(() => kiemDonVuaLuu({ booking_code: 'KNOCK-1' }, 'KNOCK-1'))
-  assert.throws(() => kiemDonVuaLuu(undefined, 'KNOCK-1'))
+  assert.throws(() => kiemDonVuaLuu({ booking_code: 'KNOCK-1' }))
+  assert.throws(() => kiemDonVuaLuu(undefined))
 })
 
-test('mã đơn CSDL trả về khác mã đã gửi thì không cho sang thanh toán', () => {
-  assert.throws(() => kiemDonVuaLuu({ booking_code: 'KNOCK-2', created_at: '2026-11-10T00:00:00Z' }, 'KNOCK-1'))
+test('phản hồi thiếu mã đơn thì không cho sang thanh toán', () => {
+  assert.throws(() => kiemDonVuaLuu({ booking_code: ' ', created_at: '2026-11-10T00:00:00Z' }))
 })
 
 test('phản hồi đủ thì trả về thời điểm tạo đơn', () => {
-  assert.equal(kiemDonVuaLuu({ booking_code: 'KNOCK-1', created_at: '2026-11-10T00:00:00Z' }, 'KNOCK-1'), Date.parse('2026-11-10T00:00:00Z'))
+  assert.equal(kiemDonVuaLuu({ booking_code: 'KNOCK-1', created_at: '2026-11-10T00:00:00Z' }), Date.parse('2026-11-10T00:00:00Z'))
 })
 
 // CSDL giả: lưu theo mã; `matPhanHoi` bỏ created_at như khi phản hồi bị mất/thiếu
