@@ -57,6 +57,7 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
         <p className="eyebrow">BƯỚC 3/4 · THANH TOÁN CỌC</p>
         <h1 id="payment-title">Chỉ còn một bước để nghỉ ngơi.</h1>
         <p className="intro-copy">Chọn phương thức thanh toán và hoàn tất trong thời gian giữ phòng. Khoảng nghỉ của bạn đang được giữ riêng.</p>
+        <p className="form-hint">Mã đơn đã lưu: <strong>{bookingCode}</strong></p>
       </section>
       <div className={`hold-status${secondsLeft <= 300 ? ' warning' : ''}`}><span aria-hidden="true">◷</span><strong>{secondsLeft <= 0 ? 'Thời gian giữ phòng đã hết' : `Phòng đang được giữ cho bạn – còn ${timer}`}</strong><button className="timer-demo" type="button" onClick={onExpire}>Mô phỏng hết hạn</button></div>
       {secondsLeft <= 300 && !warningDismissed && <aside className="payment-warning"><span>⚠</span><p>Chỉ còn 5 phút để hoàn tất thanh toán. Hoàn tất trước khi thời gian giữ phòng kết thúc.</p><button type="button" aria-label="Đóng cảnh báo" onClick={() => setWarningDismissed(true)}>×</button></aside>}

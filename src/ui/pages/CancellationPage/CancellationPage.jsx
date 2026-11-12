@@ -22,9 +22,10 @@ import RefundAccountForm from '../../components/cancellation/RefundAccountForm'
 import ReceivedAccountInfo from '../../components/cancellation/ReceivedAccountInfo'
 import RefundTimeline from '../../components/cancellation/RefundTimeline'
 import { getCancellationData } from '../../mock/cancellations'
-import { readLegacyRefundMeta, submitRefundAccount } from '../../refund-account'
+import { readLegacyRefundMeta, submitRefundAccount, tinhHoanKhiHuy } from '../../refund-account'
+import { SUPABASE_URL, SUPABASE_KEY } from '../../staff-client.js'
 import './CancellationPage.css'
-import { duocPhepHuy, tiLeHoanCoc, MO_TA_HOAN_COC } from '../../../domain/chinh-sach-dat-phong.ts'
+import { duocPhepHuy, MO_TA_HOAN_COC } from '../../../domain/chinh-sach-dat-phong.ts'
 
 const TITLES = {
   'confirm-cancel': {
@@ -78,10 +79,10 @@ export default function CancellationPage({
   useEffect(() => {
     if (!bookingCode) return
 
-    fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${bookingCode}&select=*`, {
+    fetch(`${SUPABASE_URL}/rest/v1/bookings?${new URLSearchParams({ booking_code: `eq.${bookingCode}`, select: '*' })}`, {
       headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`
       }
     })
       .then((res) => {
@@ -94,19 +95,13 @@ export default function CancellationPage({
         const legacy = readLegacyRefundMeta(b.guest_note)
         const receivedAccount = b.refund_bank || b.refund_account_number || b.refund_account_holder || b.refund_received_at
           || legacy.bank || legacy.accountNumber || legacy.accountHolder || legacy.receivedAt
-        const fallback = getCancellationData(bookingCode)
-        const depositPaid = Number(b.deposit_paid || b.total_price || fallback.depositPaid)
-
-        let tiLe = 100
-        if (b.check_in) {
-          const checkInTarget = new Date(`${b.check_in}T14:00:00+07:00`).getTime()
-          const hoursLeft = (checkInTarget - Date.now()) / 3600000
-          if (hoursLeft >= 72) tiLe = 100
-          else if (hoursLeft >= 24) tiLe = 50
-          else tiLe = 0
-        }
-        const refundAmount = b.refund_amount != null ? Number(b.refund_amount) : Math.round(depositPaid * tiLe / 100)
-        const deduction = b.refund_deduction ? Number(b.refund_deduction) : (depositPaid - refundAmount)
+        // refund_amount mặc định 0 trong CSDL nên chỉ tin số đã lưu khi đơn thật sự đã kết thúc.
+        const daKetThuc = ['da_huy', 'no_show'].includes(b.status)
+        const tinh = daKetThuc ? null : tinhHoanKhiHuy(b)
+        const depositPaid = Number(b.deposit_paid || 0)
+        const refundAmount = daKetThuc ? Number(b.refund_amount || 0) : tinh.refundAmount
+        const deduction = daKetThuc ? Number(b.refund_deduction || 0) : tinh.deduction
+        const tiLe = daKetThuc ? (depositPaid > 0 ? Math.round(refundAmount * 100 / depositPaid) : 0) : tinh.tiLe
 
 
         const rawIds = Array.isArray(b.room_ids) && b.room_ids.length > 0 ? b.room_ids : [b.room_id].filter(Boolean)
@@ -174,8 +169,8 @@ export default function CancellationPage({
     const saved = await submitRefundAccount({
       ...formData,
       bookingCode: data.bookingCode,
-      baseUrl: 'https://canlufoxuqllcbjquyjo.supabase.co',
-      key: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+      baseUrl: SUPABASE_URL,
+      key: SUPABASE_KEY,
     })
     const updatedAccountInfo = {
       bank: saved.refund_bank,
@@ -190,27 +185,40 @@ export default function CancellationPage({
   }
 
   async function handleCancellationConfirm(reason) {
-    const response = await fetch(`https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings?booking_code=eq.${data.bookingCode}&status=eq.da_dat&select=id`, {
+    const now = new Date()
+    if (!duocPhepHuy(data.bookingStatus, data.checkIn, now)) {
+      throw new Error('Chỉ được hủy trước 14:00 ngày nhận và khi chưa nhận phòng. Vui lòng tải lại trang.')
+    }
+    // Tính lại tại lúc bấm hủy để không dùng tỷ lệ đã cũ từ lúc mở trang.
+    const { refundAmount, deduction } = tinhHoanKhiHuy({ status: data.bookingStatus, deposit_paid: data.depositPaid, check_in: data.checkIn }, now)
+    const query = new URLSearchParams({ booking_code: `eq.${data.bookingCode}`, status: `eq.${data.bookingStatus}`, select: 'id' })
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/bookings?${query}`, {
       method: 'PATCH',
       headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
         'Content-Type': 'application/json',
         Prefer: 'return=representation'
       },
       body: JSON.stringify({
         status: 'da_huy',
-        cancelled_at: new Date().toISOString(),
+        cancelled_at: now.toISOString(),
         cancellation_reason: reason,
-        refund_amount: data.refundAmount,
-        refund_deduction: data.deduction,
-        refund_status: 'cho_cap_nhat_tai_khoan'
+        refund_amount: refundAmount,
+        refund_deduction: deduction,
+        refund_status: refundAmount > 0 ? 'cho_cap_nhat_tai_khoan' : 'khong_hoan'
       })
     })
     if (!response.ok) throw new Error('Không lưu được trạng thái hủy phòng.')
     const updated = await response.json()
     if (!Array.isArray(updated) || updated.length !== 1) throw new Error('Đơn đã thay đổi trạng thái. Vui lòng tải lại trang.')
+    setData((prev) => ({ ...prev, bookingStatus: 'da_huy', refundAmount, deduction }))
     setCancellationReason(reason)
+    if (refundAmount <= 0) {
+      setStatus('cancelled-no-refund')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
     setStatus('update-account')
 
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -255,8 +263,6 @@ export default function CancellationPage({
         </header>
 
         <AlertBanner status={status} />
-        {cancelError && <p role="alert">{cancelError}</p>}
-        {cancelling && <p role="status">Đang xác nhận hủy…</p>}
         {status === 'cancelled-no-refund' && <p>Đơn đã kết thúc. Không có khoản hoàn cọc cần cung cấp tài khoản.</p>}
 
         <div className="cancellation-grid-layout">

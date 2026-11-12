@@ -5,6 +5,20 @@ const { supabase } = require('./supabaseClient')
  * Thuần túy thao tác cơ sở dữ liệu, không chứa quy tắc nghiệp vụ.
  */
 class DatPhongRepository {
+  async demDonMoTheoSoDienThoai(phone) {
+    if (!supabase) throw new Error('Chưa kết nối CSDL Supabase')
+    const normalized = String(phone || '').replace(/\s+/g, '')
+    const { data, error } = await supabase.from('bookings').select('status, created_at, receipt_url')
+      .eq('guest_phone', normalized)
+      .in('status', ['cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong'])
+    if (error) throw new Error(`Không đọc được số đơn đang mở: ${error.message}`)
+    // Khớp trigger expire_holds_before_open_limit: đơn giữ chỗ quá hạn chưa biên nhận sẽ bị hủy khi tạo đơn.
+    const cutoff = Date.now() - 15 * 60 * 1000
+    return (data || []).filter((don) => don.status !== 'cho_thanh_toan'
+      || String(don.receipt_url || '').trim()
+      || !(Date.parse(don.created_at) <= cutoff)).length
+  }
+
   /**
    * LƯU: Lưu một đơn đặt phòng mới vào bảng bookings trên Supabase.
    * Hỗ trợ cả đặt đơn phòng và đặt combo nhiều phòng (multi-room).
@@ -22,7 +36,8 @@ class DatPhongRepository {
       room_id: primaryRoomId,
       room_ids: roomIds,
       guest_name: don.guestName || don.guest_name || '',
-      guest_phone: don.guestPhone || don.guest_phone || '',
+      guest_phone: String(don.guestPhone || don.guest_phone || '').replace(/\s+/g, ''),
+      admin_override_code: don.adminOverrideCode || don.admin_override_code || null,
       guest_email: don.guestEmail || don.guest_email || '',
       guest_note: don.guestNote || don.guest_note || '',
       check_in: don.checkIn || don.check_in,

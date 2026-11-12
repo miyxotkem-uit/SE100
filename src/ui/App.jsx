@@ -15,8 +15,11 @@ import StaffLoginPage from './pages/StaffLoginPage.jsx'
 import StaffPortal from './pages/StaffPortal.jsx'
 import ManagerLoginPage from './pages/ManagerLoginPage.jsx'
 import ManagerPortal from './pages/ManagerPortal.jsx'
+import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { getGuestSurcharge } from './guest-pricing.js'
+import { guestBookingClient } from './guest-booking-client.js'
+import { chayMotLuot, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
@@ -97,6 +100,13 @@ function parseCancellationRoute() {
   return { isCancellation: false, bookingCode: 'KN-261024-084', status: undefined }
 }
 
+function parseReviewRoute() {
+  const hash = window.location.hash || ''
+  if (!/^#review(?:\?|$)/.test(hash)) return { isReview: false, bookingCode: '' }
+  const params = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '')
+  return { isReview: true, bookingCode: params.get('booking') || '', token: params.get('token') || '', demoPreview: params.get('demo') === '1' }
+}
+
 function storedStaffUser() {
   try {
     const raw = localStorage.getItem('knock_staff_session') || sessionStorage.getItem('knock_staff_session')
@@ -131,6 +141,8 @@ export default function App() {
   const [holdStartedAt, setHoldStartedAt] = useState(null)
   const [bookingError, setBookingError] = useState('')
   const [saving, setSaving] = useState(false)
+  const confirmingRef = useRef(false)
+  const pendingCodeRef = useRef(null)
   // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
   const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
@@ -196,6 +208,19 @@ export default function App() {
   }, [screen])
 
   useEffect(() => {
+    if (!['#home', '#stay', '#reviews', '#plan'].includes(staffRoute)) return undefined
+    // A retained section hash must not override a later Find rooms action.
+    if (currentScreen.current !== 'home') {
+      navigate('home', { replace: true })
+    }
+    // Hash navigation can mount the landing page after the browser tried to scroll.
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(staffRoute.slice(1))?.scrollIntoView({ behavior: 'instant' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [staffRoute])
+
+  useEffect(() => {
     if (screen !== 'redirect' && redirectTimer.current !== null) {
       window.clearTimeout(redirectTimer.current)
       redirectTimer.current = null
@@ -232,65 +257,28 @@ export default function App() {
     navigate('booking')
   }
 
-  async function confirmBooking(details) {
-    if (saving) return
-    setSaving(true)
-    setBookingError('')
-    const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
-    const code = reuseHold ? bookingCode : `KNOCK-${crypto.randomUUID()}`
-    try {
-      const nights = Math.max(search?.nights ?? 1, 1)
-      const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
-      const primaryRoom = selectedRooms[0]
-
-      const totalPrice = total + (Number(guest?.surchargePerNight) || 0) * nights
-      const depositPaid = depositPercent === 100 ? totalPrice : Math.round(totalPrice * depositPercent / 100)
-
-      const record = {
-        booking_code: bookingCode || `KNOCK-${Date.now().toString().slice(-4)}`,
-        room_id: primaryRoom?.id || null,
-        room_ids: selectedRooms.map((r) => r.id),
-        guest_name: guest?.name || 'Khách',
-        guest_phone: guest?.phone || '',
-        guest_email: guest?.email || '',
-        guest_note: guest?.note || '',
-        check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
-        check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-        guests_count: (Number(search?.adults) || 1) + (Number(search?.children) || 0),
-        room_price: Number(primaryRoom?.price) || 0,
-        nights,
-        total_price: totalPrice,
-        // Biên nhận chuyển khoản còn chờ nhân viên đối chiếu nên chưa tính là đã trả.
-        deposit_paid: status === 'cho_thanh_toan' ? 0 : depositPaid,
-        payment_method: paymentMethod || 'vnpay',
-        receipt_url: receipt?.name || null,
-        status
+  function confirmBooking(details) {
+    return chayMotLuot(confirmingRef, async () => {
+      setSaving(true)
+      setBookingError('')
+      const reuseHold = holdStartedAt && Date.now() < holdStartedAt + THOI_GIAN_GIU_MS
+      try {
+        const luu = (code, create) => saveBookingToDatabase('cho_thanh_toan', { code, details, create })
+        const { saved, createdAt } = reuseHold
+          ? { saved: await luu(bookingCode, false), createdAt: holdStartedAt }
+          : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: guestBookingClient.exists, luu })
+        if (reuseHold) kiemDonVuaLuu(saved)
+        setGuest({ ...details, adminOverrideCode: '' })
+        setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
+        setBookingCode(saved.booking_code)
+        setHoldStartedAt(createdAt)
+        navigate('payment')
+      } catch (err) {
+        setBookingError(err.message)
+      } finally {
+        setSaving(false)
       }
-
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-      const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-      if (!supabaseUrl || !publishableKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
-      await fetch(`${supabaseUrl}/rest/v1/bookings`, {
-        method: 'POST',
-        headers: {
-          apikey: publishableKey,
-          Authorization: `Bearer ${publishableKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=representation'
-        },
-        body: JSON.stringify(record)
-      })
-      const saved = await saveBookingToDatabase('cho_thanh_toan', { code, details, create: !reuseHold })
-      setGuest(details)
-      setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
-      setBookingCode(code)
-      setHoldStartedAt(reuseHold ? holdStartedAt : Date.parse(saved.created_at))
-      navigate('payment')
-    } catch (err) {
-      setBookingError(err.message)
-    } finally {
-      setSaving(false)
-    }
+    })
   }
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
@@ -308,6 +296,7 @@ export default function App() {
       guest_name: details?.name || '',
       guest_phone: details?.phone || '',
       guest_email: details?.email || '',
+      admin_override_code: details?.adminOverrideCode?.trim() || null,
       guest_note: details?.note || '',
       check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
       check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
@@ -323,21 +312,7 @@ export default function App() {
       status
     }
 
-    const url = 'https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/bookings'
-    const response = await fetch(create ? url : `${url}?booking_code=eq.${encodeURIComponent(code)}&status=eq.cho_thanh_toan`, {
-      method: create ? 'POST' : 'PATCH',
-      headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        'Content-Type': 'application/json',
-        Prefer: 'return=representation'
-      },
-      body: JSON.stringify(record)
-    })
-    if (!response.ok) throw new Error('Không lưu được đơn. Vui lòng kiểm tra lịch phòng và thử lại.')
-    const records = await response.json()
-    if (!records[0]) throw new Error('Đơn đã thay đổi trạng thái hoặc hết hạn. Vui lòng tải lại.')
-    return records[0]
+    return guestBookingClient.save(record, { create })
   }
 
   async function finishPayment() {
@@ -367,6 +342,9 @@ export default function App() {
       navigate('success', { replace: true })
     }, 1400)
   }
+
+  const reviewRoute = parseReviewRoute()
+  if (reviewRoute.isReview) return <ReviewPage key={`${reviewRoute.bookingCode}:${reviewRoute.token}:${reviewRoute.demoPreview}`} bookingCode={reviewRoute.bookingCode} token={reviewRoute.token} demoPreview={reviewRoute.demoPreview} />
 
   if (['#manager-login', '#manager-portal', '#manager-preview'].includes(managerRoute)) {
     if (managerRoute === '#manager-preview') {

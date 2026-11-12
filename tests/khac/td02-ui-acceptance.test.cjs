@@ -1,0 +1,252 @@
+const { before, after, test } = require('node:test')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { createRequire } = require('node:module')
+const uiRoot = path.resolve(__dirname, '../../src/ui')
+const uiRequire = createRequire(path.join(uiRoot, 'package.json'))
+const { JSDOM } = uiRequire('jsdom')
+const { act, createElement } = uiRequire('react')
+const NOW = Date.parse('2026-10-24T03:00:00Z')
+const NativeDate = Date
+class FixedDate extends NativeDate { constructor(...args) { super(...(args.length ? args : [NOW])) } static now() { return NOW } }
+const CODE = '123e4567-e89b-42d3-a456-426614174000'
+const ROOM = { id: 'nook-test', name: 'Phòng kiểm thử', price: 1000000, standard_guests: 2, max_guests: 4, photos: [], amenities: [], is_active: true }
+let server, App, ManagerPortal
+const response = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) })
+const savedBooking = (body = {}) => ({ ...body, id: 'booking-test', booking_code: 'DB-TD02-001', created_at: new NativeDate(NOW).toISOString(), admin_override_code: null })
+const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done }); return { promise, resolve } }
+
+before(async () => {
+  const { createServer } = await import(pathToFileURL(uiRequire.resolve('vite')).href)
+  const { default: react } = await import(pathToFileURL(uiRequire.resolve('@vitejs/plugin-react')).href)
+  server = await createServer({ root: uiRoot, configFile: false, plugins: [react()], logLevel: 'error', server: { middlewareMode: true, hmr: false }, define: { 'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: 'https://td02.example.test', VITE_SUPABASE_ANON_KEY: 'public-test-key' }) } })
+  ;({ default: App } = await server.ssrLoadModule('/App.jsx'))
+  ;({ default: ManagerPortal } = await server.ssrLoadModule('/pages/ManagerPortal.jsx'))
+})
+after(async () => server?.close())
+
+async function withPage({ manager = false, role = 'manager', preview = false, write = () => assert.fail('unexpected write') } = {}, check) {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
+  const { window } = dom
+  const writes = []
+  const globals = { window, document: window.document, navigator: window.navigator, localStorage: window.localStorage, sessionStorage: window.sessionStorage, Date: FixedDate, IS_REACT_ACT_ENVIRONMENT: true, IntersectionObserver: class { observe() {} disconnect() {} }, fetch: async (url, options = {}) => {
+    const parsed = new URL(url)
+    const method = options.method || 'GET'
+    // Luồng đánh giá trên main đọc qua POST RPC; đây không phải ghi đơn/mã duyệt.
+    if (parsed.pathname === '/rest/v1/rpc/review_list') {
+      assert.equal(method, 'POST')
+      return response({ items: [], total: 0, summary: { count: 0, average: 0 } })
+    }
+    if (method !== 'GET') { const call = { url: parsed, method, body: JSON.parse(options.body) }; writes.push(call); return write(call) }
+    if (parsed.pathname === '/auth/v1/user') return response({ app_metadata: { role } })
+    if (parsed.pathname === '/rest/v1/rooms') return response([ROOM])
+    if (parsed.pathname === '/rest/v1/bookings') return response([])
+    assert.fail(`unexpected mocked request: ${parsed.pathname}`)
+  } }
+  const saved = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
+  window.Date = FixedDate
+  window.scrollTo = () => {}
+  window.HTMLElement.prototype.scrollIntoView = () => {}
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
+  const delayedSearch = []
+  const originalTimeout = window.setTimeout.bind(window)
+  window.setTimeout = (callback, ms, ...args) => ms === 650 ? (delayedSearch.push(() => callback(...args)), -1) : originalTimeout(callback, ms, ...args)
+  if (manager) window.localStorage.setItem('knock_manager_session', JSON.stringify({ access_token: 'mock-session-token', expires_at: NOW + 3600000, user: { app_metadata: { role } } }))
+  const { createRoot } = uiRequire('react-dom/client')
+  const container = window.document.getElementById('root')
+  let root = createRoot(container)
+  const element = manager ? createElement(ManagerPortal, { user: { app_metadata: { role } }, preview }) : createElement(App)
+  const click = async (node) => { assert.ok(node, 'expected clickable element'); await act(async () => node.click()) }
+  const submit = async (form, times = 1) => { assert.ok(form); await act(async () => { for (let i = 0; i < times; i++) form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })) }) }
+  const fill = async (node, value) => {
+    assert.ok(node, 'expected editable element')
+    const prototype = node.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(node, value)
+      node.dispatchEvent(new window.Event('input', { bubbles: true }))
+    })
+  }
+  const fillBatch = async (entries) => {
+    await act(async () => {
+      for (const [node, value] of entries) {
+        assert.ok(node, 'expected autofill field')
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(node, value)
+        node.dispatchEvent(new window.Event('input', { bubbles: true }))
+      }
+    })
+  }
+  const button = (text, scope = window.document) => [...scope.querySelectorAll('button')].find((node) => node.textContent.includes(text))
+  const field = (text) => [...window.document.querySelectorAll('.checkout-page label')].find((node) => node.textContent.startsWith(text))?.querySelector('input')
+  async function openBooking(overrideCode = '') {
+    await click(button('Tìm phòng', window.document.querySelector('.landing-header')))
+    await submit(window.document.querySelector('.search-page form'))
+    await act(async () => delayedSearch.splice(0).forEach((callback) => callback()))
+    assert.ok(window.document.querySelector('.room-results-page') || window.document.querySelector('.selection-summary'))
+    await click(window.document.querySelector('.selection-summary button'))
+    await click(button('Tiếp tục nhập thông tin', window.document.querySelector('[role="dialog"]')))
+    await fill(field('Họ và tên'), 'KH-UI-TD02')
+    await fill(field('Số điện thoại'), '0901234567')
+    await fill(field('Email'), 'guest@example.test')
+    if (overrideCode) await fill(field('Mã duyệt'), overrideCode)
+    await click(window.document.querySelector('.policy-check input'))
+    return window.document.querySelector('.checkout-page form')
+  }
+  async function openOverride() {
+    await click(button('Duyệt vượt hạn mức'))
+    await fill(window.document.querySelector('.override-form input'), '0901234567')
+    await fill(window.document.querySelector('.override-form textarea'), 'Cần thêm một phòng')
+    return window.document.querySelector('.override-form')
+  }
+  try {
+    await act(async () => root.render(element))
+    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openBooking, openOverride, remount: async () => {
+      await act(async () => root.unmount())
+      root = createRoot(container)
+      await act(async () => root.render(element))
+    } })
+  } finally {
+    await act(async () => root.unmount())
+    window.close()
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+  }
+}
+
+test('#98: nhập liên tiếp tên, SĐT, email giữ đủ dữ liệu khi quay lại form và gửi đơn', async () => {
+  await withPage({ write: ({ body }) => response([savedBooking(body)]) }, async ({ document, window, writes, field, fillBatch, button, click, openBooking, submit }) => {
+    await openBooking()
+    await fillBatch([[field('Họ và tên'), 'KH-AUTOFILL'], [field('Số điện thoại'), '0907654321'], [field('Email'), 'autofill@example.test']])
+    const assertContact = () => {
+      assert.equal(field('Họ và tên').value, 'KH-AUTOFILL')
+      assert.equal(field('Số điện thoại').value, '0907654321')
+      assert.equal(field('Email').value, 'autofill@example.test')
+    }
+    assertContact()
+    await click(button('Trở lại chọn phòng'))
+    await act(async () => {
+      const navigated = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      button('Trở lại chọn phòng', document.querySelector('[role="dialog"]')).click()
+      await navigated
+    })
+    await click(document.querySelector('.selection-summary button'))
+    await click(button('Tiếp tục nhập thông tin', document.querySelector('[role="dialog"]')))
+    assertContact()
+    await click(document.querySelector('.policy-check input'))
+    await submit(document.querySelector('.checkout-page form'))
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].body.guest_name, 'KH-AUTOFILL')
+    assert.equal(writes[0].body.guest_phone, '0907654321')
+    assert.equal(writes[0].body.guest_email, 'autofill@example.test')
+  })
+})
+
+test('#98 AC1: một POST, chờ DB xác nhận và hiển thị mã đơn DB trả về', async () => {
+  const pending = deferred()
+  await withPage({ write: () => pending.promise }, async ({ document, writes, openBooking, submit }) => {
+    const form = await openBooking()
+    await submit(form, 2)
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].method, 'POST')
+    assert.equal(writes[0].body.admin_override_code, null)
+    assert.ok(document.querySelector('.checkout-page'))
+    assert.equal(document.querySelector('.payment-page'), null)
+    await act(async () => pending.resolve(response([savedBooking(writes[0].body)])))
+    assert.ok(document.querySelector('.payment-page'))
+    assert.match(document.querySelector('.payment-page').textContent, /DB-TD02-001/)
+  })
+})
+
+test('#98 AC2: lỗi 3 đơn giữ form, không chuyển màn thanh toán hoặc báo thành công', async () => {
+  await withPage({ write: () => response({ message: 'TD02_LIMIT_3: Tối đa 3 đơn đang mở' }, 400) }, async ({ document, writes, field, openBooking, submit }) => {
+    await submit(await openBooking())
+    assert.equal(writes.length, 1)
+    assert.ok(document.querySelector('.checkout-page'))
+    assert.equal(document.querySelector('.payment-page'), null)
+    assert.match(document.querySelector('[role="alert"]').textContent, /tối đa 3 đơn/)
+    assert.equal(field('Họ và tên').value, 'KH-UI-TD02')
+    assert.equal(field('Số điện thoại').value, '0901234567')
+  })
+})
+
+test('#98 AC3: mã được trim và gửi cùng SĐT; chưa xác nhận thì chưa chuyển màn', async () => {
+  const pending = deferred()
+  await withPage({ write: () => pending.promise }, async ({ document, writes, openBooking, submit }) => {
+    await submit(await openBooking(`  ${CODE}  `))
+    assert.equal(writes[0].body.admin_override_code, CODE)
+    assert.equal(writes[0].body.guest_phone, '0901234567')
+    assert.equal(document.querySelector('.payment-page'), null)
+    await act(async () => pending.resolve(response([savedBooking(writes[0].body)])))
+    assert.ok(document.querySelector('.payment-page'))
+  })
+})
+
+for (const reason of ['Mã sai', 'Mã đã dùng', 'Sai số điện thoại']) {
+  test(`#98 AC4: ${reason} giữ nguyên thông tin và mã trên form`, async () => {
+    await withPage({ write: () => response({ message: `TD02_INVALID_CODE: ${reason}` }, 400) }, async ({ document, writes, field, openBooking, submit }) => {
+      await submit(await openBooking(` ${CODE} `))
+      assert.equal(writes.length, 1)
+      assert.ok(document.querySelector('.checkout-page'))
+      assert.equal(document.querySelector('.payment-page'), null)
+      assert.match(document.querySelector('[role="alert"]').textContent, /Mã duyệt vượt hạn mức/)
+      assert.equal(field('Họ và tên').value, 'KH-UI-TD02')
+      assert.equal(field('Email').value, 'guest@example.test')
+      assert.equal(field('Mã duyệt').value, ` ${CODE} `)
+    })
+  })
+}
+
+test('#98: mã UUID sai định dạng được báo trên form mà không POST', async () => {
+  await withPage({}, async ({ document, writes, openBooking, submit }) => {
+    await submit(await openBooking('ma-sai'))
+    assert.equal(writes.length, 0)
+    assert.match(document.querySelector('.checkout-page').textContent, /Mã duyệt không đúng định dạng/)
+  })
+})
+
+test('#98: phản hồi thiếu thông tin đơn không chuyển sang thanh toán', async () => {
+  await withPage({ write: () => response([{ id: 'booking-test' }]) }, async ({ document, openBooking, submit }) => {
+    await submit(await openBooking())
+    assert.ok(document.querySelector('.checkout-page'))
+    assert.equal(document.querySelector('.payment-page'), null)
+    assert.match(document.querySelector('[role="alert"]').textContent, /chưa đầy đủ/)
+  })
+})
+
+test('#98 AC5: quản lý chỉ cấp một mã; remount không hiện lại mã cũ', async () => {
+  const pending = deferred()
+  await withPage({ manager: true, write: () => pending.promise }, async ({ document, writes, openOverride, submit, remount, click, button }) => {
+    await submit(await openOverride(), 2)
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0].url.pathname, '/rest/v1/rpc/issue_booking_override')
+    assert.deepEqual(writes[0].body, { p_guest_phone: '0901234567', p_reason: 'Cần thêm một phòng' })
+    await act(async () => pending.resolve(response([{ code: CODE }])))
+    assert.equal(document.querySelectorAll('.override-result strong').length, 1)
+    assert.equal(document.querySelector('.override-result strong').textContent, CODE)
+    await remount()
+    await click(button('Duyệt vượt hạn mức'))
+    assert.equal(document.querySelector('.override-result'), null)
+    assert.equal(writes.length, 1)
+  })
+})
+
+test('#98: RPC không trả trường code thì UI báo lỗi, không hiển thị mã thay thế', async () => {
+  await withPage({ manager: true, write: () => response([{ override_code: CODE }]) }, async ({ document, openOverride, submit }) => {
+    await submit(await openOverride())
+    assert.match(document.querySelector('[role="alert"]').textContent, /không trả về trường mã duyệt/)
+    assert.equal(document.querySelector('.override-result'), null)
+  })
+})
+
+for (const options of [{ manager: true, preview: true }, { manager: true, role: 'staff' }]) {
+  test(`#98 AC6: ${options.preview ? 'manager-preview' : 'không phải manager'} không ghi và báo không có quyền`, async () => {
+    await withPage(options, async ({ document, writes, openOverride, submit }) => {
+      await submit(await openOverride())
+      assert.equal(writes.length, 0)
+      assert.match(document.querySelector('[role="alert"]').textContent, /không có quyền/i)
+    })
+  })
+}

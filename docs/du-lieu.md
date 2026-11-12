@@ -1,18 +1,29 @@
-# Thiết kế dữ liệu
+# Thiết kế dữ liệu — Gói 5
 
-Tài liệu mô tả dữ liệu đúng theo mã trên nhánh `main`: `src/infra/schema.sql`, các tệp trong `src/infra/migrations/`, repository ở `src/infra/` và chỗ UI ghi thẳng vào Supabase (`src/ui/`). Chính sách nghiệp vụ chi tiết nằm ở `docs/chinh-sach-dat-phong.md`.
+Phụ trách: N02-C
+
+Đối chiếu tích hợp: N02-A, ngày 12/11/2026, theo main `3f4121e`.
+
+Tài liệu đối chiếu dữ liệu với mã trên nhánh `main`; các chỗ mã/schema chưa khớp được ghi riêng ở mục 8: `src/infra/schema.sql`, các tệp trong `src/infra/migrations/`, repository ở `src/infra/` và chỗ UI ghi thẳng vào Supabase (`src/ui/`). Chính sách nghiệp vụ chi tiết nằm ở `docs/chinh-sach-dat-phong.md`.
 
 ## 1. Nơi lưu trữ
+
+Supabase PostgreSQL lưu `rooms`, `bookings`, `reviews` (mỗi đơn một đánh giá) và `review_invitations` (lời mời/token được RPC xác minh), xem migrations `20261106_reviews.sql` và `20261107_review_rpc.sql`. Đối tượng trung tâm của sơ đồ trạng thái là một bản ghi `bookings`; combo phòng dùng `room_ids`, phòng chính là `room_id`.
+
+TD-02 bổ sung bảng `booking_override_grants`: một mã UUID gắn với số điện thoại đã chuẩn hóa, lý do, ID tài khoản quản lý và thời điểm duyệt; `used_booking_id`/`used_at` ghi lần sử dụng. Bảng này không mở quyền đọc/ghi trực tiếp cho khách. `bookings` nhận mã ở `admin_override_code` trong yêu cầu tạo, trigger xóa mã sau khi kiểm và lưu `admin_override_by`, `admin_override_reason`, `admin_override_at` cho đơn được duyệt vượt.
+
 
 | Nơi lưu | Nội dung | Ai đọc/ghi |
 |---|---|---|
 | Supabase PostgreSQL, bảng `rooms` | 9 phòng Nook 1–9 (dữ liệu mẫu trong `schema.sql`) | Khách đọc; quản lý cập nhật |
 | Supabase PostgreSQL, bảng `bookings` | Đơn đặt phòng, vòng đời, hoàn tiền, phụ thu | Khách tạo/đọc; nhân viên, quản lý cập nhật |
+| Supabase PostgreSQL, bảng `reviews` / `review_invitations` | Đánh giá và hash token lời mời | Khách/staff/manager gọi RPC theo quyền, không mở trực tiếp hai bảng |
+| Supabase PostgreSQL, bảng `booking_override_grants` | Mã duyệt vượt hạn mức dùng một lần | RPC quản lý cấp mã; trigger kiểm và tiêu mã khi ghi đơn |
 | Supabase Storage, bucket `guest-identification` | Ảnh CCCD/hộ chiếu lúc check-in | Chỉ tài khoản Auth có `app_metadata.role` là `staff` hoặc `manager` |
 | Supabase Auth | Tài khoản nhân viên, quản lý; vai trò ở `app_metadata.role` | Đăng nhập ở `StaffLoginPage`, `ManagerLoginPage` |
 | Trình duyệt (`localStorage`/`sessionStorage`) | Phiên đăng nhập `knock_staff_session`, `knock_manager_session` | `staff-client.js`, `manager-repository.js`; vai trò luôn xác minh lại qua `/auth/v1/user`, không tin bản lưu cục bộ |
 
-Kết nối: phía Node dùng `src/infra/supabaseClient.js` (`SUPABASE_URL`, `SUPABASE_KEY` hoặc `SUPABASE_ANON_KEY` trong `.env`); phía trình duyệt dùng `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (`src/ui/staff-client.js`). Không có biến cấu hình thì `supabase = null` và repository ném lỗi "Chưa kết nối CSDL Supabase".
+Kết nối: phía Node dùng `src/infra/supabaseClient.js` (`SUPABASE_URL`, `SUPABASE_KEY` hoặc `SUPABASE_ANON_KEY` trong `.env`); phía trình duyệt dùng `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (`src/ui/guest-booking-client.js`, `staff-client.js`, `manager-repository.js`, `review-rpc.js` và `refund-account.js`). PR #114 đã bỏ URL/key ghi cứng trong `App.jsx`. Không có biến cấu hình thì `supabase = null` và repository ném lỗi "Chưa kết nối CSDL Supabase".
 
 ## 2. Bảng `rooms`
 
@@ -82,6 +93,27 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | refund_received_at | TIMESTAMPTZ | | Lúc tiếp nhận tài khoản (trigger tự đặt) |
 | refund_completed_at, refund_transaction_code | TIMESTAMPTZ, TEXT | | Lúc chuyển hoàn xong và mã giao dịch |
 
+### Đánh giá, lời mời và duyệt vượt hạn mức
+
+| Bảng / cột | Cấu trúc và ràng buộc | Chỗ bảo vệ |
+|---|---|---|
+| `reviews` | `id` UUID PK; `booking_id` UUID UNIQUE FK → bookings; `room_id` TEXT FK → rooms; `rating` INT CHECK 1–5; `title`, `comment`, `detail_ratings`, `author_name`, `created_at` | DDL `20261106_reviews.sql`; quyền đọc/ghi chuyển sang RPC ở `20261107_review_rpc.sql`; `20261109_kiem_chuoi_trang.sql` từ chối bình luận chỉ ký tự trắng |
+| `review_invitations` | `booking_id` UUID PK/FK → bookings; `token_hash` TEXT; `created_by` UUID FK → auth.users; `created_at` TIMESTAMPTZ | RPC tạo lời mời kiểm staff/manager và đơn đã trả phòng; RPC đọc/gửi xác minh hash token; không mở quyền trực tiếp cho anon/authenticated |
+| `booking_override_grants` | `code` UUID PK; `guest_phone` TEXT chuẩn hóa; `reason` có nội dung; `approved_by` UUID FK → auth.users; `approved_at`; `used_booking_id` UNIQUE FK → bookings; `used_at` | RPC `issue_booking_override` chỉ manager; trigger `guard_booking_open_limit` khóa và tiêu mã trong giao dịch, không tin dấu duyệt từ client |
+| `bookings.admin_override_*` | `admin_override_code` UUID là đầu vào tạm, trigger đặt NULL sau khi kiểm; `admin_override_by`, `admin_override_reason`, `admin_override_at` lưu dấu duyệt | Migration TD-02; không cho client sửa dấu duyệt cũ |
+
+### Ánh xạ mô hình sang nơi lưu
+
+| Mô hình / trách nhiệm | Nơi lưu | Lý do |
+|---|---|---|
+| Phòng và các repository phòng | `rooms` | Thuộc tính danh mục, giá và trạng thái mở bán tồn tại qua các phiên |
+| Đơn do `DatPhongUseCase`, `HuyPhongUseCase` điều phối | `bookings` | Một bản ghi cho vòng đời đơn; trạng thái hoàn tiền theo dõi riêng trong cùng bản ghi |
+| Đánh giá do `LuatDanhGiaService` / `DanhGiaRepository` xử lý | `reviews`, liên kết đơn và phòng chính | Mỗi đơn tối đa một đánh giá; combo không nhân bản đánh giá |
+| Lời mời đánh giá | `review_invitations` | Hash token tách khỏi dữ liệu đánh giá công khai, cấp lại thay token cũ |
+| Lượt duyệt TD-02 | `booking_override_grants` và dấu duyệt trong bookings | Cần chứng minh cấp/tiêu một lần và truy vết người quyết |
+| Khoảng ngày, lựa chọn trả tiền, quyền lợi | Cột trong `bookings`, không tạo bảng cho từng giá trị | Giá trị thuộc một đơn, không cần định danh độc lập |
+| Ảnh giấy tờ | Storage `guest-identification`; đơn giữ tham chiếu | Không lưu bản sao ảnh trong frontend hoặc thêm bảng cho nội dung nhị phân |
+
 ## 4. Giá trị trạng thái
 
 `status` (kiểu `TrangThaiDatPhong` trong `src/domain/chinh-sach-dat-phong.ts`):
@@ -109,6 +141,8 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | Tài khoản nhận hoàn ghi đúng một lần, chỉ cho đơn `da_huy` có `refund_amount > 0`; số tài khoản 6–20 chữ số | Trigger `guard_refund_account_once` (`20261029_refund_account_once.sql`), đồng thời kiểm ở UI `refund-account.js` |
 | Ảnh CCCD chỉ JPG/PNG/WEBP, đặt tên `<booking id>/<uuid>.<đuôi>`, không ghi đè | `luat-nhan-vien.service.ts`, `staff-client.js`, policy Storage `20261028_staff_identity_storage.sql` |
 | `no_show` lưu riêng, không xóa bản ghi; đơn trả đủ không bị chuyển no-show | `DatPhongUseCase.xuLyDonQuaHan()` |
+| Hạn mức TD-02: tối đa 3 đơn mở cho SĐT, vượt từng lần bằng mã đúng SĐT chưa dùng | `LuatHanMucDonTD02`/use case kiểm sớm; trigger `guard_booking_open_limit` khóa theo SĐT và kiểm lại khi ghi; RPC `issue_booking_override` cấp mã |
+| Hold quá hạn chưa có biên nhận không chặn oan hạn mức TD-02 | `expire_holds_before_open_limit` chạy trước trigger hạn mức, dọn cho SĐT giao dịch đang chạm; chưa thay scheduler toàn hệ thống |
 | Cập nhật đơn có điều kiện trạng thái cũ (tránh hai người sửa cùng lúc) | `conditionalBookingUpdate` (`staff-client.js`), tham số `expectedStatus` của `DatPhongRepository.capNhatTrangThai` |
 
 Dữ liệu hủy kiểu cũ: một số đơn lưu JSON (`bank`, `accountNumber`, `accountHolder`, `receivedAt`, `refundStatus`…) sau chuỗi `[CANCEL_META]:` trong `guest_note`. `huyPhongRepository.js`, `refund-account.js` và trigger hoàn tiền vẫn đọc phần này; đơn mới ghi vào các cột `refund_*`.
@@ -119,9 +153,11 @@ Dữ liệu hủy kiểu cũ: một số đơn lưu JSON (`bank`, `accountNumber
 |---|---|
 | `rooms` | SELECT công khai; UPDATE chỉ `authenticated` có vai trò `manager` (sau migration manager) |
 | `bookings` | SELECT, INSERT, UPDATE, DELETE đều `USING (true)` cho mọi người |
+| `reviews`, `review_invitations` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; đọc/gửi qua RPC xác minh lời mời, tạo lời mời yêu cầu staff/manager |
+| `booking_override_grants` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; chỉ RPC quản lý và trigger truy cập theo thiết kế |
 | `storage.objects` bucket `guest-identification` | INSERT, SELECT, DELETE cho `staff`/`manager`; không có UPDATE |
 
-Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng khách ghi trực tiếp qua REST. Các trigger chỉ chặn những thao tác quản lý và hoàn tiền nêu trên, không thay việc siết quyền toàn bảng.
+Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng khách ghi trực tiếp qua REST. Các trigger bảo vệ các thao tác quản lý, hoàn tiền và hạn mức TD-02 nêu trên, không thay việc siết quyền toàn bảng. Bảng quyền này mô tả SQL trong kho, không xác nhận cấu hình CSDL thật; ghi chú lịch sử ở mục 10 có trường hợp policy DELETE khác schema.
 
 ## 7. Truy cập dữ liệu trong mã
 
@@ -132,15 +168,19 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 | `src/infra/huyPhongRepository.js` | Hủy đơn, tính hoàn, tiếp nhận tài khoản, ghi hoàn xong; đọc cả `[CANCEL_META]` |
 | `src/infra/nhanVienRepository.js` | Nghiệp vụ lễ tân, upload/đọc ảnh CCCD (signed URL 300 giây) |
 | `src/infra/quanLyRepository.js` | Quản lý phòng, danh sách đơn, báo cáo doanh thu/lấp đầy, smart lock |
+| `src/infra/danhGiaRepository.js`, `src/ui/review-rpc.js` | Gọi RPC tạo lời mời, đọc ngữ cảnh, gửi/đọc đánh giá; không INSERT trực tiếp bảng reviews |
+| `src/ui/guest-booking-client.js`, `src/ui/booking-submit.js` | Ghi đơn khách, chuyển mã duyệt đúng lúc INSERT, dùng lại mã đơn khi thử lại và kiểm phản hồi trước chuyển bước |
 | `src/infra/xuLyDonQuaHan.js` | Điểm vào cho scheduler: chạy `xuLyDonQuaHan()` để ghi hết hạn, no-show, hoàn thành đơn trả đủ không đến. Cần `dist/` đã build; chưa có scheduler nối vào |
 | `src/ui/App.jsx`, `staff-client.js`, `staff-operations.js`, `manager-operations.js`, `refund-account.js` | UI gọi thẳng Supabase REST bằng publishable key |
 | `tests/support/supabase-memory.cjs` | Bộ đôi Supabase trong bộ nhớ cho test; không kiểm chứng PostgreSQL, RLS hay trigger |
 
 ## 8. Lệch giữa mã và schema (cần xử lý)
 
+- `App.jsx`/use case tiếp nhận biên nhận thành `cho_duyet_coc`, trong khi luật quản lý/nhân viên và trigger duyệt còn yêu cầu `cho_thanh_toan`. `20261109_kiem_chuoi_trang.sql` chỉ sửa kiểm chuỗi trắng, chưa sửa sự lệch trạng thái này.
+- `completed_at` được mã dùng để kết thúc đơn trả đủ không đến, nhưng schema/migrations chưa khai báo; không coi bảng mô tả trường ở trên là bằng chứng DDL đã đủ.
 - `staff-operations.js` ghi các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid` nhưng `schema.sql` và migrations **chưa tạo** các cột này. Trên CSDL dựng từ kho, check-in/check-out qua cổng nhân viên sẽ bị PostgREST từ chối. Cần thêm migration hoặc sửa mã; nhóm quyết định.
 - `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
-- `src/ui/App.jsx` có URL Supabase viết cứng thay cho `VITE_SUPABASE_URL`.
+- PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
 - Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` sẽ vào thẳng `da_dat`.
 
 ## 9. Di trú
@@ -152,5 +192,25 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 3. `migrations/20261028_staff_identity_storage.sql` (migration chỉ tạo policy, không tạo bucket `guest-identification`)
 4. `migrations/20261029_manager_access.sql`
 5. `migrations/20261029_refund_account_once.sql`
+6. `migrations/20261103_booking_open_limit.sql` (đọc preflight trước)
+7. `migrations/20261104_booking_expire_holds.sql`
+8. `migrations/20261106_reviews.sql`
+9. `migrations/20261107_review_rpc.sql`
+10. `migrations/20261108_td02_kiem_chuoi_trang.sql`
+11. `migrations/20261109_kiem_chuoi_trang.sql` (sau manager access và review RPC)
 
 Đơn đã thanh toán mà `deposit_percent` không phải 30 hoặc 100 (dữ liệu tạo trước khi có cột) bị `xuLyDonQuaHan()` bỏ qua kèm cảnh báo "Thiếu tỷ lệ thanh toán, cần quản lý xác minh"; mã không suy tỷ lệ từ số tiền.
+
+## 10. Lưu ý preflight và hồ sơ môi trường từ main
+
+Chủ dự án xem phần ALTER TABLE của `src/infra/schema.sql` và các migration riêng trước khi dùng UI cập nhật. Không chạy lại dữ liệu mẫu để nâng cấp bảng đang có. Agent không thực thi trên CSDL thật; test repository dùng bộ đôi trong bộ nhớ. Kiểm SQL TD-02 bằng PostgreSQL WASM trong bộ nhớ chỉ xác nhận trên bảng tối thiểu/JWT giả lập, chưa thay nghiệm thu toàn bộ schema/RLS của Supabase.
+
+Dữ liệu cũ thiếu deposit_percent cần người quản lý xác minh, không suy đoán tỷ lệ chỉ từ số tiền. Scheduler cần nối vào `DatPhongUseCase.xuLyDonQuaHan()` để ghi hết hạn, no-show và hoàn thành đơn trả đủ không đến.
+
+Migration TD-02 ở `src/infra/migrations/20261103_booking_open_limit.sql` có bước kiểm trước: nếu số điện thoại cũ sai định dạng hoặc đã có hơn 3 đơn mở trên một số thì dừng toàn bộ transaction để người phụ trách CSDL đối chiếu dữ liệu. Kiểm hạn mức bỏ qua hold `cho_thanh_toan` đã đủ 15 phút chưa có biên nhận, kể cả biên nhận chỉ có ký tự trắng; hold thiếu `created_at`, còn hạn hoặc có biên nhận vẫn được tính. Bước này không tự thay đổi trạng thái dữ liệu cũ. Các số hợp lệ có khoảng trắng được chuẩn hóa trước khi tạo chỉ mục.
+
+Người phụ trách CSDL cần áp lần lượt `20261103_booking_open_limit.sql` → `20261104_booking_expire_holds.sql` → `20261108_td02_kiem_chuoi_trang.sql` trước khi bật luồng tạo/cập nhật đơn; trigger chỉ dọn hold quá hạn cho SĐT được giao dịch liên quan chạm tới. Tệp cuối thống nhất cách kiểm biên nhận chứa tab hoặc xuống dòng với repository/UI. Nếu các migration đầu đã áp, việc sửa preflight trong kho không tự cập nhật CSDL và không yêu cầu chạy lại migration cũ; người phụ trách đối chiếu trạng thái từng môi trường và áp phần còn thiếu theo quy trình của nhóm. Hạng mục #82 chưa xác nhận migration 20261108 đã được áp trên dự án thật.
+
+Ngày 2026-11-08, N02-C đã áp hai migration TD-02 lên project SE100, sau khi hủy 166 đơn thử vượt hạn mức. Trạng thái cũ của các đơn đó lưu ở bảng `td02_bookings_truoc_don`, bảng này không thuộc thiết kế và sẽ xóa khi nhóm không cần đối chiếu nữa. CSDL SE100 không có policy DELETE trên `bookings` dù `schema.sql` có khai báo, nên khóa anon không xóa được đơn.
+
+Đoạn ghi ngày 08/11 là hồ sơ của nhóm được giữ từ main, không phải thao tác đã thực hiện trong phiên ghép tài liệu ngày 12/11. Không chạy lại migration đã áp chỉ vì nhánh tài liệu được cập nhật.

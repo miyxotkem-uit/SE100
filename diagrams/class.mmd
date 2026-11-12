@@ -9,6 +9,12 @@ classDiagram
     +coTrungLich(maPhong, ngayNhan, ngayTra, cacDon, hienTai)
   }
 
+  class LuatHanMucDonTD02 {
+    <<module>>
+    +chuanHoaSoDienThoai(soDienThoai)
+    +kiemTraTaoDonTheoHanMuc(soDienThoai, soDonMo, adminOverrideCode)
+  }
+
   class DatPhongUseCase {
     -anhXaDonHienCo(records)
     +timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
@@ -24,6 +30,7 @@ classDiagram
   <<interface>> IPhongRepository
 
   class IDatPhongRepository {
+    +demDonMoTheoSoDienThoai(phone)
     +docDatPhongTheoPhong(roomId)
     +luuDonDatPhong(don)
     +docDatPhongTheoMa(bookingCode)
@@ -37,6 +44,7 @@ classDiagram
   }
 
   class DatPhongRepository {
+    +demDonMoTheoSoDienThoai(phone)
     +luuDonDatPhong(don)
     +docDanhSachDatPhong()
     +docDatPhongTheoId(id)
@@ -51,6 +59,12 @@ classDiagram
     +tinhTiLeHoanCoc(ngayNhan, thoiDiem)
     +huyDon(don, lyDo, thoiDiem)
     +kiemTraTaiKhoanHoan(thongTinTK)
+  }
+
+  class LuatDanhGiaService {
+    +kiemTraDuocPhepDanhGia(trangThai, daCoDanhGia)
+    +kiemTraHopLeYeuCau(yeuCau)
+    +tinhThongKeDanhGia(danhSachDanhGia)
   }
 
   class HuyPhongUseCase {
@@ -73,6 +87,29 @@ classDiagram
     +capNhatTaiKhoanHoanTien(bookingCode, thongTinTK)
   }
 
+  class DanhGiaRepository {
+    +luuDanhGia(bookingCode, token, rating, comment)
+    +docDanhGiaTheoPhong(roomId, trang, boLoc)
+  }
+
+  class ReviewRpcAdapter {
+    +getContext(bookingCode, token)
+    +list(roomId, boLoc, trang)
+    +submit(bookingCode, token, rating, comment)
+    +createInvitation(bookingId, accessToken)
+  }
+
+  class ReviewOperations {
+    +getContext(bookingCode, token)
+    +list(roomId, boLoc, trang)
+    +submit(bookingCode, token, rating, comment)
+    +createInvitation(bookingId, accessToken)
+  }
+
+  class ReviewPage
+  class RoomReviews
+  class StaffPortal
+
   class CancellationPage {
     +guiThongTinTaiKhoan(bookingCode, thongTinTK)
   }
@@ -85,6 +122,7 @@ classDiagram
 
   LuatDatPhongModule ..> LuatDatPhongService : đăng ký provider
   DatPhongUseCase --> LuatDatPhongService : kiểm tra luật
+  DatPhongUseCase --> LuatHanMucDonTD02 : kiểm hạn mức trước lưu
   DatPhongUseCase ..> IPhongRepository : đọc phòng
   DatPhongUseCase ..> IDatPhongRepository : đọc và lưu đơn
   PhongRepository ..|> IPhongRepository
@@ -97,3 +135,11 @@ classDiagram
   HuyPhongRepository ..|> IHuyPhongRepository
   HuyPhongRepository --> Supabase : truy vấn CSDL
   CancellationPage --> Supabase : cập nhật tài khoản hoàn
+
+  DanhGiaRepository --> Supabase : truy vấn CSDL
+  ReviewPage --> ReviewOperations : xem và gửi đánh giá
+  RoomReviews --> ReviewOperations : đọc đánh giá theo phòng
+  StaffPortal --> ReviewOperations : cấp lời mời
+  ReviewOperations --> LuatDanhGiaService : kiểm tra sớm
+  ReviewOperations --> ReviewRpcAdapter : truy cập dữ liệu
+  ReviewRpcAdapter --> Supabase : RPC xác minh và ghi
