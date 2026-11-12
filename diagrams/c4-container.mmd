@@ -8,7 +8,7 @@ Person(nhan_vien, "Nhân viên lễ tân", "Quản lý lưu trú và tạo lời
 Person(quan_ly, "Chủ homestay / Quản lý", "Quản lý phòng và duyệt chuyển khoản")
 
 System_Boundary(homestay, "Hệ thống Homestay vài phòng") {
-    Container(web, "Website chính", "React + Vite / trình duyệt", "Trang khách, cổng nhân viên, cổng quản lý và tuyến đánh giá; build mặc định")
+    Container(web, "Website chính", "React + Vite / trình duyệt", "Tìm/đặt, hủy phòng và hoàn cọc; nhân viên/quản lý; đánh giá tích hợp")
     Container(review_web, "Website đánh giá riêng", "React + Vite / trình duyệt", "Bản build tùy chọn từ review-main.jsx; có thể triển khai riêng")
 }
 
@@ -27,6 +27,8 @@ Rel(review_web, supabase, "RPC đánh giá", "HTTPS / JSON")
 %% PostgreSQL giữ rooms, bookings, reviews, review_invitations, booking_override_grants; Storage giữ ảnh giấy tờ.
 %% Main 3f4121e: App gọi guest-booking-client; quản lý cấp mã qua issue_booking_override.
 %% Hai frontend cùng dùng một nguồn dữ liệu; review_web là đầu ra triển khai tùy chọn.
+%% CancellationPage dùng chung main.jsx/App.jsx và build mặc định; các tuyến #/dat-phong/<ma>/huy hoặc #cancellation.
+%% Hủy/hoàn cọc gọi Supabase qua CancellationPage/refund-account.js; hiện không có build hủy phòng độc lập trong main.
 %% domain/app/infra là module mã, không phải container hay server chạy độc lập.
 %% xuLyDonQuaHan.js mới là điểm vào cho tác vụ; chưa có scheduler được cấu hình trong kho.
 UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
