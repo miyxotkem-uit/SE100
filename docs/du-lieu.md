@@ -4,7 +4,7 @@ Phụ trách: N02-C
 
 Đối chiếu tích hợp: N02-A, ngày 12/11/2026, theo main `3f4121e`.
 
-Tài liệu đối chiếu dữ liệu với mã trên nhánh `main`; các chỗ mã/schema chưa khớp được ghi riêng ở mục 8: `src/infra/schema.sql`, các tệp trong `src/infra/migrations/`, repository ở `src/infra/` và chỗ UI ghi thẳng vào Supabase (`src/ui/`). Chính sách nghiệp vụ chi tiết nằm ở `docs/chinh-sach-dat-phong.md`.
+Tài liệu đối chiếu dữ liệu với `src/infra/schema.sql`, các migration, repository ở `src/infra/` và các adapter Supabase ở `src/ui/` trên main. Các chỗ mã/schema chưa khớp được ghi riêng ở mục 8. Chính sách nghiệp vụ chi tiết nằm ở `docs/chinh-sach-dat-phong.md`.
 
 ## 1. Nơi lưu trữ
 
