@@ -1,5 +1,6 @@
 import gardenSide from '../assets/garden-side.png'
 import { useEffect, useState } from 'react'
+import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
 
 const policySections = [
   ['Đặt phòng & thanh toán', 'Khi xác nhận đặt phòng, lịch được giữ trong 15 phút. Trong thời gian này, vui lòng thanh toán cọc 30% hoặc toàn bộ 100%. Đúng 15 phút chưa thanh toán hoặc gửi biên nhận thì nhả lịch. Gửi biên nhận trong hạn: đã đặt, chờ duyệt và không áp dụng hạn 15 phút nữa; biên nhận sai hủy ngay.'],
@@ -15,10 +16,11 @@ export default function PolicyPage({ onBackToSearch, onContact }) {
   const [rooms, setRooms] = useState([])
 
   useEffect(() => {
-    fetch('https://canlufoxuqllcbjquyjo.supabase.co/rest/v1/rooms?select=id,name,type,price,max_guests&order=id', {
+    if (!SUPABASE_URL || !SUPABASE_KEY) return
+    fetch(`${SUPABASE_URL}/rest/v1/rooms?select=id,name,type,price,max_guests&order=id`, {
       headers: {
-        apikey: 'sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU',
-        Authorization: 'Bearer sb_publishable_ASDCll3Lt8K67o_tbRyuRg_8kwGLXwU'
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`
       }
     })
       .then((response) => {
