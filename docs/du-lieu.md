@@ -2,7 +2,7 @@
 
 Phụ trách: N02-C
 
-Đối chiếu tích hợp: N02-A, ngày 12/11/2026, theo main `3f4121e`.
+Đối chiếu tích hợp: N02-A; đối chiếu schema, migrations và các đường gọi trong mã.
 
 Tài liệu đối chiếu dữ liệu với `src/infra/schema.sql`, các migration, repository ở `src/infra/` và các adapter Supabase ở `src/ui/` trên main. Các chỗ mã/schema chưa khớp được ghi riêng ở mục 8. Chính sách nghiệp vụ chi tiết nằm ở `docs/chinh-sach-dat-phong.md`.
 
@@ -141,7 +141,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | Tài khoản nhận hoàn ghi đúng một lần, chỉ cho đơn `da_huy` có `refund_amount > 0`; số tài khoản 6–20 chữ số | Trigger `guard_refund_account_once` (`20261029_refund_account_once.sql`), đồng thời kiểm ở UI `refund-account.js` |
 | Ảnh CCCD chỉ JPG/PNG/WEBP, đặt tên `<booking id>/<uuid>.<đuôi>`, không ghi đè | `luat-nhan-vien.service.ts`, `staff-client.js`, policy Storage `20261028_staff_identity_storage.sql` |
 | `no_show` lưu riêng, không xóa bản ghi; đơn trả đủ không bị chuyển no-show | `DatPhongUseCase.xuLyDonQuaHan()` |
-| Hạn mức TD-02: tối đa 3 đơn mở cho SĐT, vượt từng lần bằng mã đúng SĐT chưa dùng | `LuatHanMucDonTD02`/use case kiểm sớm; trigger `guard_booking_open_limit` khóa theo SĐT và kiểm lại khi ghi; RPC `issue_booking_override` cấp mã |
+| Hạn mức TD-02: tối đa 3 đơn mở cho SĐT, vượt từng lần bằng mã đúng SĐT chưa dùng | `kiemTraTaoDonTheoHanMuc` trong `src/domain/luat-han-muc-don.ts` và use case kiểm sớm; trigger `guard_booking_open_limit` khóa theo SĐT và kiểm lại khi ghi; RPC `issue_booking_override` cấp mã |
 | Hold quá hạn chưa có biên nhận không chặn oan hạn mức TD-02 | `expire_holds_before_open_limit` chạy trước trigger hạn mức, dọn cho SĐT giao dịch đang chạm; chưa thay scheduler toàn hệ thống |
 | Cập nhật đơn có điều kiện trạng thái cũ (tránh hai người sửa cùng lúc) | `conditionalBookingUpdate` (`staff-client.js`), tham số `expectedStatus` của `DatPhongRepository.capNhatTrangThai` |
 
@@ -169,15 +169,18 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 | `src/infra/nhanVienRepository.js` | Nghiệp vụ lễ tân, upload/đọc ảnh CCCD (signed URL 300 giây) |
 | `src/infra/quanLyRepository.js` | Quản lý phòng, danh sách đơn, báo cáo doanh thu/lấp đầy, smart lock |
 | `src/infra/danhGiaRepository.js`, `src/ui/review-rpc.js` | Gọi RPC tạo lời mời, đọc ngữ cảnh, gửi/đọc đánh giá; không INSERT trực tiếp bảng reviews |
-| `src/ui/guest-booking-client.js`, `src/ui/booking-submit.js` | Ghi đơn khách, chuyển mã duyệt đúng lúc INSERT, dùng lại mã đơn khi thử lại và kiểm phản hồi trước chuyển bước |
+| `src/ui/booking-submit.js` | Điều phối gửi đơn một lần, dùng lại mã đơn khi thử lại và chỉ chuyển bước sau phản hồi ghi thành công |
 | `src/infra/xuLyDonQuaHan.js` | Điểm vào cho scheduler: chạy `xuLyDonQuaHan()` để ghi hết hạn, no-show, hoàn thành đơn trả đủ không đến. Cần `dist/` đã build; chưa có scheduler nối vào |
-| `src/ui/App.jsx`, `staff-client.js`, `staff-operations.js`, `manager-operations.js`, `refund-account.js` | UI gọi thẳng Supabase REST bằng publishable key |
+| `src/ui/App.jsx`, `src/ui/guest-booking-client.js` | `App.jsx` điều phối đặt phòng qua `guestBookingClient`; adapter gọi REST để đọc/tạo đơn và chuyển mã duyệt đúng lúc INSERT, `App.jsx` không tự gọi REST |
+| `src/ui/pages/CancellationPage/CancellationPage.jsx`, `src/ui/refund-account.js` | `CancellationPage` hiện gọi REST trực tiếp để đọc đơn và PATCH hủy; `refund-account.js` gọi REST để tiếp nhận tài khoản hoàn |
+| `src/ui/staff-operations.js`, `src/ui/staff-client.js` | Operations điều phối nghiệp vụ nhân viên; client gọi Auth/REST và Storage |
+| `src/ui/manager-operations.js`, `src/ui/manager-repository.js` | Operations điều phối nghiệp vụ quản lý; repository trình duyệt gọi Auth/REST/RPC |
 | `tests/support/supabase-memory.cjs` | Bộ đôi Supabase trong bộ nhớ cho test; không kiểm chứng PostgreSQL, RLS hay trigger |
 
 ## 8. Lệch giữa mã và schema (cần xử lý)
 
 - `App.jsx`/use case tiếp nhận biên nhận thành `cho_duyet_coc`, trong khi luật quản lý/nhân viên và trigger duyệt còn yêu cầu `cho_thanh_toan`. `20261109_kiem_chuoi_trang.sql` chỉ sửa kiểm chuỗi trắng, chưa sửa sự lệch trạng thái này.
-- `completed_at` được mã dùng để kết thúc đơn trả đủ không đến, nhưng schema/migrations chưa khai báo; không coi bảng mô tả trường ở trên là bằng chứng DDL đã đủ.
+- `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`, nhưng khối `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS` ở cuối tệp và các migration chưa bổ sung cột này cho bảng được dựng từ trước. Chỉ chạy khối `ALTER TABLE` hiện tại sẽ không thêm `completed_at` cho bảng cũ; cần migration bổ sung riêng sau khi nhóm review.
 - `staff-operations.js` ghi các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid` nhưng `schema.sql` và migrations **chưa tạo** các cột này. Trên CSDL dựng từ kho, check-in/check-out qua cổng nhân viên sẽ bị PostgREST từ chối. Cần thêm migration hoặc sửa mã; nhóm quyết định.
 - `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
