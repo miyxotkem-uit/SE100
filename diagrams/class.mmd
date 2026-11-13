@@ -2,6 +2,22 @@ classDiagram
 %% Phụ trách: N02-A
   class LuatDatPhongModule
 
+  class bookings {
+    +id
+    +room_id
+    +room_ids
+    +check_in
+    +check_out
+    +status
+  }
+
+  class rooms {
+    +id
+    +name
+    +price
+    +is_active
+  }
+
   class LuatDatPhongService {
     +kiemTraNgay(ngayNhan, ngayTra, homNay)
     +kiemTraSucChua(soKhach, sucChuaToiDa)
@@ -119,6 +135,9 @@ classDiagram
     +insert(bang, banGhi)
     +update(bang, duLieu, dieuKien)
   }
+
+  bookings "0..*" --> "0..1" rooms : room_id (phong chinh)
+  bookings "0..*" --> "0..*" rooms : room_ids (to hop)
 
   LuatDatPhongModule ..> LuatDatPhongService : đăng ký provider
   DatPhongUseCase --> LuatDatPhongService : kiểm tra luật
