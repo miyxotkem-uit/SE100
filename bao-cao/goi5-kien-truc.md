@@ -5,7 +5,7 @@
 ## 1. Đã làm gì
 
 - Hoàn thiện [C4 mức ngữ cảnh](../diagrams/c4-context.mmd) và [mức container](../diagrams/c4-container.mmd): website chính, bản build đánh giá tùy chọn và Supabase (PostgreSQL, Auth, Storage). Các thư mục domain/app/infra/ui là tầng mã, không phải bốn tiến trình. [Thiết kế dữ liệu](../docs/du-lieu.md) đối chiếu bảng, quan hệ, quyền và migration; [AGENTS.md](../AGENTS.md) ghi ranh giới để agent tuân theo. [ADR-0001](../adr/0001-monolith-phan-tang-tren-supabase.md) mô tả kiến trúc đang có nhưng vẫn mang trạng thái **đề xuất**. Nền sơ đồ rooms/bookings được kiểm và ghép qua PR #119.
-- Phiếu đợt 1 TD-02 đã có mã ghép qua PR #116; [ADR-0002](../adr/0002-xu-ly-TD-02.md) ghi tác động thực tế. Phiếu đợt 2 TD-07 và ADR-0003 vào main qua PR #120. TD-07 **chưa có mã tích hợp API ngoài**; đây là quyết định thiết kế cho Gói 6. Danh sách sai lệch mã/schema hiện tại được duy trì tại [docs/du-lieu.md mục 8](../docs/du-lieu.md#8-lệch-giữa-mã-và-schema-cần-xử-lý); test giả không phải nghiệm thu CSDL thật.
+- Phiếu đợt 1 TD-02 đã có mã ghép qua PR #116; [ADR-0002](../adr/0002-xu-ly-TD-02.md) ghi tác động thực tế. Phiếu đợt 2 TD-07 và ADR-0003 vào main qua PR #120. TD-07 **chưa có mã tích hợp API ngoài**; đây là quyết định thiết kế cho Gói 6. Các giới hạn chưa giải quyết là thiếu bảo vệ giao dịch chống trùng lịch [BR-04](../docs/du-lieu.md#5-bất-biến-và-chỗ-thực-thi), policy `bookings` còn rộng [mục 6](../docs/du-lieu.md#6-quyền-truy-cập-rls) và chưa có scheduler toàn hệ thống [mục 7](../docs/du-lieu.md#7-truy-cập-dữ-liệu-trong-mã). [Mục 8](../docs/du-lieu.md#8-lệch-giữa-mã-và-schema-cần-xử-lý) giữ danh sách sai lệch mã/schema; test giả không phải nghiệm thu CSDL thật.
 
 ## 2. Ba quyết định thiết kế lớn nhất
 
