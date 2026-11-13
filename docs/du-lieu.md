@@ -2,40 +2,209 @@
 
 Phụ trách: N02-C
 
-## Lưu trữ hiện có
+Đối chiếu tích hợp: N02-A; đối chiếu schema, migrations và các đường gọi trong mã.
+
+Tài liệu đối chiếu dữ liệu với `src/infra/schema.sql`, các migration, repository ở `src/infra/` và các adapter Supabase ở `src/ui/` trên main. Các chỗ mã/schema chưa khớp được ghi riêng ở mục 8. Chính sách nghiệp vụ chi tiết nằm ở `docs/chinh-sach-dat-phong.md`.
+
+## 1. Nơi lưu trữ
 
 Supabase PostgreSQL lưu `rooms`, `bookings`, `reviews` (mỗi đơn một đánh giá) và `review_invitations` (lời mời/token được RPC xác minh), xem migrations `20261106_reviews.sql` và `20261107_review_rpc.sql`. Đối tượng trung tâm của sơ đồ trạng thái là một bản ghi `bookings`; combo phòng dùng `room_ids`, phòng chính là `room_id`.
 
 TD-02 bổ sung bảng `booking_override_grants`: một mã UUID gắn với số điện thoại đã chuẩn hóa, lý do, ID tài khoản quản lý và thời điểm duyệt; `used_booking_id`/`used_at` ghi lần sử dụng. Bảng này không mở quyền đọc/ghi trực tiếp cho khách. `bookings` nhận mã ở `admin_override_code` trong yêu cầu tạo, trigger xóa mã sau khi kiểm và lưu `admin_override_by`, `admin_override_reason`, `admin_override_at` cho đơn được duyệt vượt.
 
-## Trường vòng đời đơn
 
-| Trường | Ý nghĩa |
+| Nơi lưu | Nội dung | Ai đọc/ghi |
+|---|---|---|
+| Supabase PostgreSQL, bảng `rooms` | 9 phòng Nook 1–9 (dữ liệu mẫu trong `schema.sql`) | Khách đọc; quản lý cập nhật |
+| Supabase PostgreSQL, bảng `bookings` | Đơn đặt phòng, vòng đời, hoàn tiền, phụ thu | Khách tạo/đọc; nhân viên, quản lý cập nhật |
+| Supabase PostgreSQL, bảng `reviews` / `review_invitations` | Đánh giá và hash token lời mời | Khách/staff/manager gọi RPC theo quyền, không mở trực tiếp hai bảng |
+| Supabase PostgreSQL, bảng `booking_override_grants` | Mã duyệt vượt hạn mức dùng một lần | RPC quản lý cấp mã; trigger kiểm và tiêu mã khi ghi đơn |
+| Supabase Storage, bucket `guest-identification` | Ảnh CCCD/hộ chiếu lúc check-in | Chỉ tài khoản Auth có `app_metadata.role` là `staff` hoặc `manager` |
+| Supabase Auth | Tài khoản nhân viên, quản lý; vai trò ở `app_metadata.role` | Đăng nhập ở `StaffLoginPage`, `ManagerLoginPage` |
+| Trình duyệt (`localStorage`/`sessionStorage`) | Phiên đăng nhập `knock_staff_session`, `knock_manager_session` | `staff-client.js`, `manager-repository.js`; vai trò luôn xác minh lại qua `/auth/v1/user`, không tin bản lưu cục bộ |
+
+Kết nối: phía Node dùng `src/infra/supabaseClient.js` (`SUPABASE_URL`, `SUPABASE_KEY` hoặc `SUPABASE_ANON_KEY` trong `.env`); phía trình duyệt dùng `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (`src/ui/guest-booking-client.js`, `staff-client.js`, `manager-repository.js`, `review-rpc.js` và `refund-account.js`). PR #114 đã bỏ URL/key ghi cứng trong `App.jsx`. Không có biến cấu hình thì `supabase = null` và repository ném lỗi "Chưa kết nối CSDL Supabase".
+
+## 2. Bảng `rooms`
+
+| Cột | Kiểu | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| id | TEXT, khóa chính | | Mã phòng, `nook1` … `nook9` |
+| name, type, description | TEXT | | Tên, nhãn loại, mô tả hiển thị |
+| price | NUMERIC, bắt buộc | | Giá mỗi đêm dùng để tính tiền |
+| price_min, price_max | NUMERIC | | Khoảng giá hiển thị |
+| standard_guests | INT | 2 | Số khách tiêu chuẩn; vượt thì tính phụ thu khách |
+| max_guests | INT | 3 | Sức chứa tối đa |
+| amenities, photos | TEXT[] | `'{}'` | Tiện nghi, ảnh |
+| image, area, bed | TEXT | | Ảnh chính, diện tích, giường |
+| is_active | BOOLEAN | TRUE (migration manager đổi thành NOT NULL) | Phòng đang mở bán; `false` là quản lý khóa phòng |
+| created_at | TIMESTAMPTZ | NOW() | |
+
+## 3. Bảng `bookings`
+
+Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ trạng thái. Combo nhiều phòng lưu trong `room_ids`; `room_id` là phòng chính (phần tử đầu).
+
+### Định danh và khách
+
+| Cột | Kiểu | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| id | UUID, khóa chính | `gen_random_uuid()` | |
+| booking_code | TEXT | | Mã đơn cho khách, dạng `KNOCK-xxxx`; tra cứu đơn và trang hủy dùng mã này |
+| room_id | TEXT → `rooms(id)` | | Phòng chính |
+| room_ids | TEXT[] | `'{}'` | Mọi phòng của đơn (combo) |
+| guest_name, guest_phone | TEXT, bắt buộc | | |
+| guest_email | TEXT | | |
+| guest_note | TEXT | | Ghi chú khách; dữ liệu cũ còn nhúng JSON hủy sau `[CANCEL_META]:` (xem mục 5) |
+| guests_count | INT | 2 | |
+
+### Lưu trú và tiền
+
+| Cột | Kiểu | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| check_in, check_out | DATE, bắt buộc | | Ngày lưu trú; mốc chính sách 14:00 ngày nhận theo UTC+07:00 |
+| nights | INT | 1 | |
+| room_price | NUMERIC | 0 | Giá mỗi đêm lúc đặt |
+| total_price | NUMERIC | 0 | Tổng tiền đơn |
+| payment_method | TEXT | `'vnpay'` | `vnpay`, `bank`, `chuyen_khoan` |
+| receipt_url | TEXT | | Biên nhận chuyển khoản; bản UI hiện tại chỉ lưu tên tệp minh họa |
+| deposit_percent | INT | NULL | 30 hoặc 100 do khách chọn; repository ghi 100 nếu không truyền; NULL ở dữ liệu cũ chưa xác minh |
+| deposit_paid | NUMERIC | 0 | Tiền đã trả; 0 khi chờ thanh toán/chờ duyệt |
+| benefit | TEXT | NULL | `nhan_som` hoặc `tra_muon`, chỉ một giá trị, chỉ với đơn trả đủ 100% |
+| additional_fee | NUMERIC NOT NULL | 0 | Phụ thu phát sinh khi quyết toán check-out (migration `20261028_booking_additional_fee.sql`) |
+| smart_lock_code | TEXT | | Mã khóa cửa do quản lý cấp (`QuanLyRepository.capPhatSmartLock`) |
+
+### Vòng đời
+
+| Cột | Kiểu | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| status | TEXT | `'da_dat'` (repository ghi `cho_thanh_toan` khi tạo) | Xem mục 4 |
+| created_at | TIMESTAMPTZ | NOW() | Bắt đầu hạn giữ 15 phút của đơn chờ thanh toán |
+| actual_check_in, actual_check_out | TIMESTAMPTZ | | Thời điểm thực tế do lễ tân xác nhận |
+| completed_at | TIMESTAMPTZ | | Kết thúc giữ phòng của đơn trả đủ mà khách không đến; không giả tạo `actual_check_in` |
+| cancelled_at, cancellation_reason | TIMESTAMPTZ, TEXT | | Thời điểm, lý do hủy / hết hạn / no-show / quản lý từ chối chuyển khoản |
+
+### Hoàn tiền
+
+| Cột | Kiểu | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| refund_amount, refund_deduction | NUMERIC | 0 | Tiền hoàn và phần giữ lại |
+| refund_status | TEXT | `'chua_yeu_cau'` | Theo dõi hoàn tiền tách khỏi `status` (mục 4) |
+| refund_bank, refund_account_number, refund_account_holder | TEXT | | Tài khoản khách nhận hoàn; chỉ ghi được **một lần** |
+| refund_received_at | TIMESTAMPTZ | | Lúc tiếp nhận tài khoản (trigger tự đặt) |
+| refund_completed_at, refund_transaction_code | TIMESTAMPTZ, TEXT | | Lúc chuyển hoàn xong và mã giao dịch |
+
+### Đánh giá, lời mời và duyệt vượt hạn mức
+
+| Bảng / cột | Cấu trúc và ràng buộc | Chỗ bảo vệ |
+|---|---|---|
+| `reviews` | `id` UUID PK; `booking_id` UUID UNIQUE FK → bookings; `room_id` TEXT FK → rooms; `rating` INT CHECK 1–5; `title`, `comment`, `detail_ratings`, `author_name`, `created_at` | DDL `20261106_reviews.sql`; quyền đọc/ghi chuyển sang RPC ở `20261107_review_rpc.sql`; `20261109_kiem_chuoi_trang.sql` từ chối bình luận chỉ ký tự trắng |
+| `review_invitations` | `booking_id` UUID PK/FK → bookings; `token_hash` TEXT; `created_by` UUID FK → auth.users; `created_at` TIMESTAMPTZ | RPC tạo lời mời kiểm staff/manager và đơn đã trả phòng; RPC đọc/gửi xác minh hash token; không mở quyền trực tiếp cho anon/authenticated |
+| `booking_override_grants` | `code` UUID PK; `guest_phone` TEXT chuẩn hóa; `reason` có nội dung; `approved_by` UUID FK → auth.users; `approved_at`; `used_booking_id` UNIQUE FK → bookings; `used_at` | RPC `issue_booking_override` chỉ manager; trigger `guard_booking_open_limit` khóa và tiêu mã trong giao dịch, không tin dấu duyệt từ client |
+| `bookings.admin_override_*` | `admin_override_code` UUID là đầu vào tạm, trigger đặt NULL sau khi kiểm; `admin_override_by`, `admin_override_reason`, `admin_override_at` lưu dấu duyệt | Migration TD-02; không cho client sửa dấu duyệt cũ |
+
+### Ánh xạ mô hình sang nơi lưu
+
+| Mô hình / trách nhiệm | Nơi lưu | Lý do |
+|---|---|---|
+| Phòng và các repository phòng | `rooms` | Thuộc tính danh mục, giá và trạng thái mở bán tồn tại qua các phiên |
+| Đơn do `DatPhongUseCase`, `HuyPhongUseCase` điều phối | `bookings` | Một bản ghi cho vòng đời đơn; trạng thái hoàn tiền theo dõi riêng trong cùng bản ghi |
+| Đánh giá do `LuatDanhGiaService` / `DanhGiaRepository` xử lý | `reviews`, liên kết đơn và phòng chính | Mỗi đơn tối đa một đánh giá; combo không nhân bản đánh giá |
+| Lời mời đánh giá | `review_invitations` | Hash token tách khỏi dữ liệu đánh giá công khai, cấp lại thay token cũ |
+| Lượt duyệt TD-02 | `booking_override_grants` và dấu duyệt trong bookings | Cần chứng minh cấp/tiêu một lần và truy vết người quyết |
+| Khoảng ngày, lựa chọn trả tiền, quyền lợi | Cột trong `bookings`, không tạo bảng cho từng giá trị | Giá trị thuộc một đơn, không cần định danh độc lập |
+| Ảnh giấy tờ | Storage `guest-identification`; đơn giữ tham chiếu | Không lưu bản sao ảnh trong frontend hoặc thêm bảng cho nội dung nhị phân |
+
+## 4. Giá trị trạng thái
+
+`status` (kiểu `TrangThaiDatPhong` trong `src/domain/chinh-sach-dat-phong.ts`):
+
+| Giá trị | Ý nghĩa | Chiếm lịch phòng |
+|---|---|---|
+| cho_thanh_toan | Vừa tạo, chờ trả tiền/biên nhận, giữ 15 phút | Có, khi còn hạn |
+| cho_duyet_coc | Khách chuyển khoản, chờ chủ xác minh | Có |
+| da_dat | Đã xác nhận thanh toán/cọc | Có |
+| da_nhan_phong | Đã check-in | Có |
+| da_tra_phong | Đã check-out, hoặc đơn trả đủ không đến (kèm `completed_at`) | Không |
+| da_huy | Đã hủy hoặc hết hạn giữ | Không |
+| no_show | Đơn cọc 30% không đến sau 18:00 ngày nhận | Không |
+
+`refund_status`: `chua_yeu_cau` → `cho_cap_nhat_tai_khoan` (đơn hủy có tiền hoàn) → `da_tiep_nhan_tai_khoan` → `da_hoan_tien`; `khong_hoan` khi không có tiền hoàn. Mã còn đọc giá trị cũ `da_nhan_tai_khoan` và `refunded` để tương thích dữ liệu trước đây.
+
+## 5. Bất biến và chỗ thực thi
+
+| Bất biến | Thực thi ở |
 |---|---|
-| status | cho_thanh_toan, cho_duyet_coc, da_dat, da_nhan_phong, da_tra_phong, da_huy, no_show |
-| created_at | Bắt đầu hạn giữ 15 phút, chỉ sau khi tạo đơn thành công |
-| check_in, check_out | Ngày lưu trú; mốc chính sách 14:00 ngày nhận theo UTC+07:00 |
-| deposit_percent | 30 hoặc 100, tỷ lệ khách chọn; NULL cho dữ liệu cũ chưa xác minh |
-| deposit_paid | Số tiền đã trả/khách khai đã chuyển; 0 khi chờ thanh toán, biên nhận chờ chủ xác minh |
-| receipt_url | Tham chiếu biên nhận; bản UI hiện tại chỉ lưu tên tệp minh họa |
-| benefit | NULL, nhan_som hoặc tra_muon; chỉ một giá trị, chỉ trả đủ 100% |
-| actual_check_in, actual_check_out | Thời điểm thực tế do lễ tân xác nhận |
-| completed_at | Kết thúc thời gian giữ của đơn trả đủ nhưng khách không đến; không giả tạo actual_check_in |
-| cancelled_at, cancellation_reason | Thời điểm và lý do hủy hoặc no_show |
-| refund_amount, refund_deduction | Tiền hoàn và phần giữ lại |
-| refund_status | Theo dõi hoàn tiền riêng với status của đơn |
+| Đơn chờ thanh toán còn hạn, chờ duyệt, đã đặt, đã nhận phòng đều chiếm lịch; không giao ngày cho cả combo (BR-04) | Tầng domain/app (`dat-phong.service.ts`, `chinh-sach-dat-phong.ts`). **Không có trigger CSDL** bảo vệ việc trùng lịch; hai yêu cầu đặt cùng lúc vẫn có thể cùng ghi |
+| Chỉ quản lý đổi `rooms.is_active`; không khóa phòng đang có đơn hiệu lực chưa trả | Trigger `guard_manager_room_status` + policy `manager_rooms_update` (`20261029_manager_access.sql`) |
+| Chỉ quản lý duyệt chuyển khoản `cho_thanh_toan` → `da_dat`, đơn phải có biên nhận, `deposit_paid` cũ là 0, tiền cọc mới bằng 30% (làm tròn) hoặc 100% tổng; ngoài thao tác này không ai sửa `deposit_paid` | Trigger `guard_manager_transfer` |
+| Từ chối chuyển khoản chỉ khi đơn đang `cho_thanh_toan`, chưa trả cọc, và chuyển sang `da_huy` | Trigger `guard_manager_transfer` |
+| Tài khoản nhận hoàn ghi đúng một lần, chỉ cho đơn `da_huy` có `refund_amount > 0`; số tài khoản 6–20 chữ số | Trigger `guard_refund_account_once` (`20261029_refund_account_once.sql`), đồng thời kiểm ở UI `refund-account.js` |
+| Ảnh CCCD chỉ JPG/PNG/WEBP, đặt tên `<booking id>/<uuid>.<đuôi>`, không ghi đè | `luat-nhan-vien.service.ts`, `staff-client.js`, policy Storage `20261028_staff_identity_storage.sql` |
+| `no_show` lưu riêng, không xóa bản ghi; đơn trả đủ không bị chuyển no-show | `DatPhongUseCase.xuLyDonQuaHan()` |
+| Hạn mức TD-02: tối đa 3 đơn mở cho SĐT, vượt từng lần bằng mã đúng SĐT chưa dùng | `kiemTraTaoDonTheoHanMuc` trong `src/domain/luat-han-muc-don.ts` và use case kiểm sớm; trigger `guard_booking_open_limit` khóa theo SĐT và kiểm lại khi ghi; RPC `issue_booking_override` cấp mã |
+| Hold quá hạn chưa có biên nhận không chặn oan hạn mức TD-02 | `expire_holds_before_open_limit` chạy trước trigger hạn mức, dọn cho SĐT giao dịch đang chạm; chưa thay scheduler toàn hệ thống |
+| Cập nhật đơn có điều kiện trạng thái cũ (tránh hai người sửa cùng lúc) | `conditionalBookingUpdate` (`staff-client.js`), tham số `expectedStatus` của `DatPhongRepository.capNhatTrangThai` |
 
-## Bất biến
+Dữ liệu hủy kiểu cũ: một số đơn lưu JSON (`bank`, `accountNumber`, `accountHolder`, `receivedAt`, `refundStatus`…) sau chuỗi `[CANCEL_META]:` trong `guest_note`. `huyPhongRepository.js`, `refund-account.js` và trigger hoàn tiền vẫn đọc phần này; đơn mới ghi vào các cột `refund_*`.
 
-- Giữ phòng: trạng thái chờ thanh toán còn hạn, chờ duyệt, đã xác nhận và đã nhận phòng đều chiếm lịch.
-- Use Case/Domain kiểm tra trùng lịch BR-04 trước khi ghi. `schema.sql` trong kho chưa có hàm `bao_ve_vong_doi_dat_phong()` hoặc trigger khóa phòng để bảo vệ giao ngày trong transaction; chưa thể coi kiểm ở ứng dụng là bảo vệ cạnh tranh ở CSDL.
-- Use Case kiểm tra hạn thanh toán, mốc hủy 14:00 và quyền lợi trả đủ; migration `20261029_manager_access.sql` bảo vệ thao tác duyệt chuyển khoản. Không suy từ mô tả nghiệp vụ rằng mọi ràng buộc đều đã có trong schema.
-- `no_show` lưu riêng, không xóa bản ghi; đơn trả đủ không bị chuyển no-show.
-- Chính sách chi tiết và mã thực thi: `docs/chinh-sach-dat-phong.md`.
-- TD-02: trigger khóa theo số điện thoại trong giao dịch tạo/chuyển đơn sang trạng thái mở, đếm bốn trạng thái mở và chỉ dùng một mã duyệt chưa sử dụng nếu đã có 3 đơn. Mọi đường `INSERT` đều đi qua trigger, kể cả REST trực tiếp từ UI; quyền cấp mã nằm ở RPC chỉ nhận JWT vai trò `manager`.
-- TD-02: trigger `expire_holds_before_open_limit` chạy trước trigger hạn mức, chuyển đơn `cho_thanh_toan` quá 15 phút chưa có biên nhận của đúng số điện thoại đó sang `da_huy`. Đơn quá hạn của số khác vẫn giữ nguyên tới khi có scheduler.
+## 6. Quyền truy cập (RLS)
 
-## Di trú và giới hạn
+| Đối tượng | Quyền |
+|---|---|
+| `rooms` | SELECT công khai; UPDATE chỉ `authenticated` có vai trò `manager` (sau migration manager) |
+| `bookings` | SELECT, INSERT, UPDATE, DELETE đều `USING (true)` cho mọi người |
+| `reviews`, `review_invitations` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; đọc/gửi qua RPC xác minh lời mời, tạo lời mời yêu cầu staff/manager |
+| `booking_override_grants` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; chỉ RPC quản lý và trigger truy cập theo thiết kế |
+| `storage.objects` bucket `guest-identification` | INSERT, SELECT, DELETE cho `staff`/`manager`; không có UPDATE |
+
+Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng khách ghi trực tiếp qua REST. Các trigger bảo vệ các thao tác quản lý, hoàn tiền và hạn mức TD-02 nêu trên, không thay việc siết quyền toàn bảng. Bảng quyền này mô tả SQL trong kho, không xác nhận cấu hình CSDL thật; ghi chú lịch sử ở mục 10 có trường hợp policy DELETE khác schema.
+
+## 7. Truy cập dữ liệu trong mã
+
+| Tệp | Vai trò |
+|---|---|
+| `src/infra/phongRepository.js` | Đọc phòng |
+| `src/infra/datPhongRepository.js` | Tạo, đọc (theo id, mã, phòng), cập nhật trạng thái, check-in/out, xóa đơn |
+| `src/infra/huyPhongRepository.js` | Hủy đơn, tính hoàn, tiếp nhận tài khoản, ghi hoàn xong; đọc cả `[CANCEL_META]` |
+| `src/infra/nhanVienRepository.js` | Nghiệp vụ lễ tân, upload/đọc ảnh CCCD (signed URL 300 giây) |
+| `src/infra/quanLyRepository.js` | Quản lý phòng, danh sách đơn, báo cáo doanh thu/lấp đầy, smart lock |
+| `src/infra/danhGiaRepository.js`, `src/ui/review-rpc.js` | Gọi RPC tạo lời mời, đọc ngữ cảnh, gửi/đọc đánh giá; không INSERT trực tiếp bảng reviews |
+| `src/ui/booking-submit.js` | Điều phối gửi đơn một lần, dùng lại mã đơn khi thử lại và chỉ chuyển bước sau phản hồi ghi thành công |
+| `src/infra/xuLyDonQuaHan.js` | Điểm vào cho scheduler: chạy `xuLyDonQuaHan()` để ghi hết hạn, no-show, hoàn thành đơn trả đủ không đến. Cần `dist/` đã build; chưa có scheduler nối vào |
+| `src/ui/App.jsx`, `src/ui/guest-booking-client.js` | `App.jsx` điều phối đặt phòng qua `guestBookingClient`; adapter gọi REST để đọc/tạo đơn và chuyển mã duyệt đúng lúc INSERT, `App.jsx` không tự gọi REST |
+| `src/ui/pages/CancellationPage/CancellationPage.jsx`, `src/ui/refund-account.js` | `CancellationPage` hiện gọi REST trực tiếp để đọc đơn và PATCH hủy; `refund-account.js` gọi REST để tiếp nhận tài khoản hoàn |
+| `src/ui/staff-operations.js`, `src/ui/staff-client.js` | Operations điều phối nghiệp vụ nhân viên; client gọi Auth/REST và Storage |
+| `src/ui/manager-operations.js`, `src/ui/manager-repository.js` | Operations điều phối nghiệp vụ quản lý; repository trình duyệt gọi Auth/REST/RPC |
+| `tests/support/supabase-memory.cjs` | Bộ đôi Supabase trong bộ nhớ cho test; không kiểm chứng PostgreSQL, RLS hay trigger |
+
+## 8. Lệch giữa mã và schema (cần xử lý)
+
+- `App.jsx`/use case tiếp nhận biên nhận thành `cho_duyet_coc`, trong khi luật quản lý/nhân viên và trigger duyệt còn yêu cầu `cho_thanh_toan`. `20261109_kiem_chuoi_trang.sql` chỉ sửa kiểm chuỗi trắng, chưa sửa sự lệch trạng thái này.
+- `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`, nhưng khối `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS` ở cuối tệp và các migration chưa bổ sung cột này cho bảng được dựng từ trước. Chỉ chạy khối `ALTER TABLE` hiện tại sẽ không thêm `completed_at` cho bảng cũ; cần migration bổ sung riêng sau khi nhóm review.
+- `staff-operations.js` ghi các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid` nhưng `schema.sql` và migrations **chưa tạo** các cột này. Trên CSDL dựng từ kho, check-in/check-out qua cổng nhân viên sẽ bị PostgREST từ chối. Cần thêm migration hoặc sửa mã; nhóm quyết định.
+- `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
+- PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
+- Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` sẽ vào thẳng `da_dat`.
+
+## 9. Di trú
+
+Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong SQL Editor sau khi review, agent không chạy):
+
+1. `src/infra/schema.sql` — chỉ phần CREATE TABLE và RLS khi dựng mới; với bảng đang có thì chỉ chạy khối `ALTER TABLE … ADD COLUMN IF NOT EXISTS` ở cuối, không chạy lại phần nạp dữ liệu mẫu.
+2. `migrations/20261028_booking_additional_fee.sql`
+3. `migrations/20261028_staff_identity_storage.sql` (migration chỉ tạo policy, không tạo bucket `guest-identification`)
+4. `migrations/20261029_manager_access.sql`
+5. `migrations/20261029_refund_account_once.sql`
+6. `migrations/20261103_booking_open_limit.sql` (đọc preflight trước)
+7. `migrations/20261104_booking_expire_holds.sql`
+8. `migrations/20261106_reviews.sql`
+9. `migrations/20261107_review_rpc.sql`
+10. `migrations/20261108_td02_kiem_chuoi_trang.sql`
+11. `migrations/20261109_kiem_chuoi_trang.sql` (sau manager access và review RPC)
+
+Đơn đã thanh toán mà `deposit_percent` không phải 30 hoặc 100 (dữ liệu tạo trước khi có cột) bị `xuLyDonQuaHan()` bỏ qua kèm cảnh báo "Thiếu tỷ lệ thanh toán, cần quản lý xác minh"; mã không suy tỷ lệ từ số tiền.
+
+## 10. Lưu ý preflight và hồ sơ môi trường từ main
 
 Chủ dự án xem phần ALTER TABLE của `src/infra/schema.sql` và các migration riêng trước khi dùng UI cập nhật. Không chạy lại dữ liệu mẫu để nâng cấp bảng đang có. Agent không thực thi trên CSDL thật; test repository dùng bộ đôi trong bộ nhớ. Kiểm SQL TD-02 bằng PostgreSQL WASM trong bộ nhớ chỉ xác nhận trên bảng tối thiểu/JWT giả lập, chưa thay nghiệm thu toàn bộ schema/RLS của Supabase.
 
@@ -46,3 +215,5 @@ Migration TD-02 ở `src/infra/migrations/20261103_booking_open_limit.sql` có b
 Người phụ trách CSDL cần áp lần lượt `20261103_booking_open_limit.sql` → `20261104_booking_expire_holds.sql` → `20261108_td02_kiem_chuoi_trang.sql` trước khi bật luồng tạo/cập nhật đơn; trigger chỉ dọn hold quá hạn cho SĐT được giao dịch liên quan chạm tới. Tệp cuối thống nhất cách kiểm biên nhận chứa tab hoặc xuống dòng với repository/UI. Nếu các migration đầu đã áp, việc sửa preflight trong kho không tự cập nhật CSDL và không yêu cầu chạy lại migration cũ; người phụ trách đối chiếu trạng thái từng môi trường và áp phần còn thiếu theo quy trình của nhóm. Hạng mục #82 chưa xác nhận migration 20261108 đã được áp trên dự án thật.
 
 Ngày 2026-11-08, N02-C đã áp hai migration TD-02 lên project SE100, sau khi hủy 166 đơn thử vượt hạn mức. Trạng thái cũ của các đơn đó lưu ở bảng `td02_bookings_truoc_don`, bảng này không thuộc thiết kế và sẽ xóa khi nhóm không cần đối chiếu nữa. CSDL SE100 không có policy DELETE trên `bookings` dù `schema.sql` có khai báo, nên khóa anon không xóa được đơn.
+
+Đoạn ghi ngày 08/11 là hồ sơ của nhóm được giữ từ main, không phải thao tác đã thực hiện trong phiên ghép tài liệu ngày 12/11. Không chạy lại migration đã áp chỉ vì nhánh tài liệu được cập nhật.

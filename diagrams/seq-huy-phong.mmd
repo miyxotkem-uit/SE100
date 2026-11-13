@@ -16,12 +16,12 @@ HuyPhongRepository-->>HuyPhongUseCase: Trạng thái đơn, checkIn, checkOut, s
 HuyPhongUseCase->>LuatHuyPhongService: kiemTraDuocPhepHuy(status, thoiDiem, checkIn)
 alt Từ 14h ngày nhận hoặc đã nhận phòng hoặc đơn đã kết thúc
     LuatHuyPhongService-->>HuyPhongUseCase: false
-    HuyPhongUseCase-->>KhachHang: Không được hủy; hoàn 0%
+    HuyPhongUseCase-->>KhachHang: Không được hủy, hoàn 0%
 else Chờ thanh toán, chờ duyệt hoặc đã đặt và trước 14h ngày nhận
     LuatHuyPhongService-->>HuyPhongUseCase: true
     HuyPhongUseCase->>LuatHuyPhongService: tinhTiLeHoanCoc(checkIn, thoiDiem)
-    Note over LuatHuyPhongService: Áp dụng luật BR-01: ≥72h: 100%, 24h-72h: 50%, <24h: 0%
-    LuatHuyPhongService-->>HuyPhongUseCase: Tỷ lệ hoàn cọc (100% / 50% / 0%)
+    Note over LuatHuyPhongService: BR-01 so với 14h ngày nhận (UTC+07): trên 72h hoàn 100%, từ 24h đến 72h hoàn 50%, trên 0h đến dưới 24h hoàn 30%
+    LuatHuyPhongService-->>HuyPhongUseCase: Tỷ lệ hoàn cọc (100% / 50% / 30%)
     HuyPhongUseCase-->>KhachHang: Hiển thị tóm tắt hủy phòng và tiền hoàn ước tính
 end
 
@@ -34,7 +34,7 @@ Supabase-->>HuyPhongRepository: Cập nhật thành công
 HuyPhongRepository-->>HuyPhongUseCase: Trạng thái đơn đã hủy (da_huy)
 HuyPhongUseCase-->>KhachHang: Thông báo hủy thành công, chuyển sang form nhập số tài khoản
 
-Note over KhachHang,Supabase: Giao diện hiện gọi Supabase trực tiếp; Use Case và Repository phục vụ đường App riêng
+Note over KhachHang,Supabase: Giao diện hiện gọi Supabase trực tiếp, Use Case và Repository phục vụ đường App riêng
 KhachHang->>CancellationPage: Gửi ngân hàng, số tài khoản, chủ tài khoản
 CancellationPage->>Supabase: SELECT booking theo booking_code để đọc trạng thái mới nhất
 Supabase-->>CancellationPage: id, status, refund_amount, refund_status, tài khoản đã lưu
