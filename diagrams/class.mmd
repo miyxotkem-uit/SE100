@@ -2,6 +2,24 @@ classDiagram
 %% Phụ trách: N02-A
   class LuatDatPhongModule
 
+  class bookings {
+    +id
+    +room_id
+    +room_ids
+    +check_in
+    +check_out
+    +status
+  }
+
+  class rooms {
+    +id
+    +name
+    +price
+    +standard_guests
+    +max_guests
+    +is_active
+  }
+
   class LuatDatPhongService {
     +kiemTraNgay(ngayNhan, ngayTra, homNay)
     +kiemTraSucChua(soKhach, sucChuaToiDa)
@@ -120,6 +138,9 @@ classDiagram
     +update(bang, duLieu, dieuKien)
   }
 
+  bookings "0..*" --> "0..1" rooms : room_id (phong chinh)
+  bookings "0..*" --> "0..*" rooms : room_ids (to hop)
+
   LuatDatPhongModule ..> LuatDatPhongService : đăng ký provider
   DatPhongUseCase --> LuatDatPhongService : kiểm tra luật
   DatPhongUseCase --> LuatHanMucDonTD02 : kiểm hạn mức trước lưu
@@ -129,6 +150,8 @@ classDiagram
   DatPhongRepository ..|> IDatPhongRepository
   PhongRepository --> Supabase : truy vấn CSDL
   DatPhongRepository --> Supabase : truy vấn CSDL
+  PhongRepository ..> rooms : đọc
+  DatPhongRepository ..> bookings : đọc và ghi
 
   HuyPhongUseCase --> LuatHuyPhongService : kiểm tra luật hủy
   HuyPhongUseCase ..> IHuyPhongRepository : thao tác đơn hủy

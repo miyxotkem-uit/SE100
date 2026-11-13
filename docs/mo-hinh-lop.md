@@ -3,6 +3,8 @@
 Sơ đồ lớp trong `diagrams/class.mmd` phản ánh các thành phần xử lý nghiệp vụ hiện có trong hệ thống:
 
 - `DatPhongUseCase` điều phối tìm phòng, tạo đơn đặt phòng, ghi nhận thanh toán và duyệt cọc.
+- `bookings` là bản ghi đơn có `room_id` cho phòng chính và `room_ids` cho tổ hợp phòng; `room_id` hiện là khóa ngoại có thể rỗng tới `rooms.id`, còn các phần tử `room_ids` chưa có khóa ngoại SQL riêng.
+- `rooms` là bản ghi danh mục phòng với mã, tên, giá, sức chứa tiêu chuẩn (`standard_guests`), sức chứa tối đa (`max_guests`) và trạng thái hoạt động; hiện vẫn do bảng `rooms` của Supabase lưu, trước khi hiện thực TD-07.
 - `LuatDatPhongService` kiểm tra ngày nhận/trả, sức chứa, thời hạn giữ phòng và trùng lịch.
 - `LuatHanMucDonTD02` trên sơ đồ là module hàm thuần `luat-han-muc-don.ts`, chuẩn hóa số điện thoại và cung cấp `kiemTraTaoDonTheoHanMuc(soDienThoai, soDonMo, adminOverrideCode?)`. Khi đã có ít nhất 3 đơn mở, hàm yêu cầu mã không rỗng và trả mã đã cắt khoảng trắng; CSDL xác minh, tiêu mã và lưu dấu duyệt trong giao dịch ghi đơn.
 - `IPhongRepository` và `IDatPhongRepository` là các interface mô tả các thao tác dữ liệu mà tầng use case cần.
