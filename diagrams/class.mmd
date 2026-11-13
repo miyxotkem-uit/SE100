@@ -15,6 +15,8 @@ classDiagram
     +id
     +name
     +price
+    +standard_guests
+    +max_guests
     +is_active
   }
 
@@ -148,6 +150,8 @@ classDiagram
   DatPhongRepository ..|> IDatPhongRepository
   PhongRepository --> Supabase : truy vấn CSDL
   DatPhongRepository --> Supabase : truy vấn CSDL
+  PhongRepository ..> rooms : đọc
+  DatPhongRepository ..> bookings : đọc và ghi
 
   HuyPhongUseCase --> LuatHuyPhongService : kiểm tra luật hủy
   HuyPhongUseCase ..> IHuyPhongRepository : thao tác đơn hủy
