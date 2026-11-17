@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import roomNook1 from '../assets/room-nook1.png'
 import roomNook2 from '../assets/room-nook2.png'
-import { getGuestSurcharge, getRoomCapacity } from '../guest-pricing.js'
+import { calculateBookingPrice, getRoomCapacity, suggestRoomGuests } from '../guest-pricing.js'
 import { isOverrideCodeValid } from '../guest-booking-client.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
@@ -13,6 +13,7 @@ function InfoField({ label, value, onChange, type = 'text', required = false, pl
 export default function BookingPage({ rooms, search, initialGuest, onDraftChange, onBack, onContinue }) {
   const [details, setDetails] = useState(() => ({
     name: '', phone: '', email: '', note: '', adminOverrideCode: '', ...initialGuest,
+    roomGuests: initialGuest?.roomGuests?.length === rooms.length && initialGuest.roomGuests.every((entry, index) => entry.roomId === rooms[index].id) ? initialGuest.roomGuests : suggestRoomGuests(rooms, Math.max(1, Number(search?.adults) || 1), Math.max(0, Number(search?.children) || 0)),
   }))
   const [fieldErrors, setFieldErrors] = useState({})
   const [accepted, setAccepted] = useState(false)
@@ -24,15 +25,21 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
   const leaveTriggerRef = useRef(null)
   const leaveDialogWasOpen = useRef(false)
   const nights = Math.max(search?.nights ?? 1, 1)
-  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
   const adultsCount = Math.max(1, Number(search?.adults) || 1)
   const childrenCount = Math.max(0, Number(search?.children) || 0)
   const guestCount = adultsCount + childrenCount
   const capacity = getRoomCapacity(rooms)
-  const hasCapacity = rooms.length > 0 && guestCount <= capacity.maximum
-  const surcharge = getGuestSurcharge(rooms, adultsCount, [])
-  const surchargeTotal = surcharge.total * nights
-  const total = roomTotal + surchargeTotal
+  let pricing
+  let allocationError = ''
+  try {
+    pricing = calculateBookingPrice(rooms, details.roomGuests, adultsCount, childrenCount, nights)
+  } catch (error) {
+    allocationError = error.message
+  }
+  const hasCapacity = Boolean(pricing)
+  const roomTotal = pricing?.roomTotal ?? 0
+  const surchargeTotal = pricing?.surchargeTotal ?? 0
+  const total = pricing?.total ?? roomTotal
 
   useEffect(() => {
     onDraftChange?.(details)
@@ -71,7 +78,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
     if (!isOverrideCodeValid(details.adminOverrideCode)) errors.adminOverrideCode = 'Mã duyệt không đúng định dạng. Hãy sao chép đầy đủ mã do quản lý cấp.'
     if (!details.email.trim()) errors.email = 'Vui lòng nhập email.'
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email.trim())) errors.email = 'Email cần có dạng ten@tenmien.com.'
-    if (!hasCapacity) errors.capacity = `Nhóm có ${guestCount} khách, sức chứa tối đa của phòng đã chọn là ${capacity.maximum} khách.`
+    if (!hasCapacity) errors.capacity = allocationError
     setFieldErrors(errors)
     const firstInvalidField = ['name', 'phone', 'email', 'adminOverrideCode'].find((field) => errors[field] && inputRefs.current[field])
     if (firstInvalidField) {
@@ -79,7 +86,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
       input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       input?.focus({ preventScroll: true })
     }
-    if (Object.keys(errors).length === 0 && accepted) onContinue({ ...details, phone: phoneClean, adultsCount, childrenCount, surchargePerNight: surcharge.total })
+    if (Object.keys(errors).length === 0 && accepted) onContinue({ ...details, phone: phoneClean, adultsCount, childrenCount })
   }
 
   return (
@@ -105,11 +112,20 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
               <div><h3>Số lượng khách</h3><p>{guestCount} / {capacity.maximum} khách · tiêu chuẩn {capacity.standard} khách</p></div>
               <p className="form-hint">{adultsCount} người lớn · {childrenCount} trẻ em. Chỉ cần cung cấp thông tin người đặt phòng.</p>
             </div>
-            {!hasCapacity && <p className="booking-capacity-error" role="alert">{fieldErrors.capacity || `Đã chọn phòng có sức chứa tối đa ${capacity.maximum} khách, nhưng nhóm có ${guestCount} khách. Vui lòng quay lại chọn thêm phòng.`}</p>}
+            <div className="room-guest-allocation" role="group" aria-label="Phân bổ khách theo phòng">
+              <h3>Phân bổ khách vào từng phòng</h3>
+              {rooms.map((room, index) => <div className="room-guest-row" key={room.id}>
+                <strong>{room.name} · tối đa {room.max_guests ?? room.capacity} khách</strong>
+                <InfoField label="Người lớn" type="number" value={details.roomGuests?.[index]?.adults ?? 0} onChange={(value) => update('roomGuests', details.roomGuests.map((entry, at) => at === index ? { ...entry, adults: value === '' ? '' : Number(value) } : entry))} />
+                <InfoField label="Trẻ em" type="number" value={details.roomGuests?.[index]?.children ?? 0} onChange={(value) => update('roomGuests', details.roomGuests.map((entry, at) => at === index ? { ...entry, children: value === '' ? '' : Number(value) } : entry))} />
+              </div>)}
+              <p className="form-hint">Tổng phải đủ {adultsCount} người lớn và {childrenCount} trẻ em; mỗi phòng không vượt sức chứa.</p>
+            </div>
+            {!hasCapacity && <p className="booking-capacity-error" role="alert">{fieldErrors.capacity || allocationError}</p>}
             <div className="guest-charge-panel">
-              <strong>Phụ thu dự kiến: {formatMoney(surcharge.total)} / đêm</strong>
-              <span>Phụ thu người lớn vượt tiêu chuẩn: {formatMoney(surcharge.adultFee)} / đêm.</span>
-              <p>Phụ thu trẻ em được xác định theo độ tuổi trong chính sách lưu trú (dưới 6 tuổi, 6–11 tuổi, từ 12 tuổi). Vì bước này chỉ khai báo số lượng, phần phụ thu trẻ em sẽ được xác nhận theo độ tuổi.</p>
+              <strong>Phụ thu dự kiến: {formatMoney(pricing?.surchargePerNight ?? 0)} / đêm</strong>
+              <span>Phụ thu người lớn vượt tiêu chuẩn: {formatMoney(pricing?.surchargePerNight ?? 0)} / đêm.</span>
+              <p>Trẻ em được tính vào sức chứa từng phòng; hiện chưa áp dụng phụ thu trẻ em.</p>
             </div>
             <label className="special-request-field"><span>Yêu cầu đặc biệt (không bắt buộc)</span><textarea value={details.note} maxLength={1000} rows="4" placeholder="Ví dụ: giờ đến dự kiến, chuẩn bị nôi em bé, dị ứng thực phẩm..." onChange={(event) => update('note', event.target.value)} /></label>
             <p className="form-hint">Thông tin liên hệ chỉ dùng để phục vụ đặt phòng và gửi xác nhận.</p>
@@ -118,7 +134,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
           <section className="checkout-card policy-card">
             <h2>Chính sách lưu trú</h2>
             <p>Tính theo 14:00 ngày nhận: trên 72 giờ hoàn 100%; 24–72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc.</p>
-            <p>Giữ phòng 15 phút, cọc 30% hoặc thanh toán đủ. Khách thêm: 200.000đ/người/đêm; trẻ em và thú cưng tính theo chính sách.</p>
+            <p>Giữ phòng 15 phút, cọc 30% hoặc thanh toán đủ. Người lớn vượt chuẩn: 100.000đ/người/đêm; hiện chưa áp dụng phụ thu trẻ em và thú cưng.</p>
             <button className="text-button" type="button" onClick={() => setShowPolicyDialog(true)}>Xem đầy đủ chính sách ↗</button>
           </section>
 
@@ -140,7 +156,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
             <p>{nights} đêm · {adultsCount} người lớn · {childrenCount} trẻ em</p>
           </div>
           <div className="summary-costs"><p>Tiền phòng: {formatMoney(roomTotal)}</p><p>Phụ thu {nights} đêm: {formatMoney(surchargeTotal)}</p><strong>Tổng tạm tính: {formatMoney(total)}</strong></div>
-          <p className="summary-footnote">{adultsCount} người lớn · {childrenCount} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
+          <p className="summary-footnote">{adultsCount} người lớn · {childrenCount} trẻ em. Phụ thu chỉ tính cho người lớn vượt chuẩn theo từng phòng.</p>
         </aside>
       </div>
 
@@ -157,13 +173,13 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
         <section className="small-dialog policy-dialog" role="dialog" aria-modal="true" aria-labelledby="policy-title" onClick={(event) => event.stopPropagation()}>
           <button className="dialog-close" type="button" aria-label="Đóng" onClick={() => setShowPolicyDialog(false)}>×</button>
           <h2 id="policy-title">Chính sách lưu trú</h2>
-          <p>Tính theo 14:00 ngày nhận: trên 72 giờ hoàn 100%; 24–72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc. Tiền hoàn được xử lý trong tối đa 72 giờ.</p>
+          <p>Tính theo 14:00 ngày nhận: trên 72 giờ hoàn 100%; 24–72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc.</p>
           <p>Phòng giữ đến 18:00 ngày nhận. Đơn đã đặt cọc 30% chưa check-in chuyển no_show và nhả lịch sau giờ này; đơn trả đủ 100% giữ đến checkout.</p>
           <p>Giữ phòng 15 phút. Thanh toán cọc 30% hoặc đủ 100% trong thời gian này, nếu chưa thanh toán hoặc gửi biên nhận thì nhả lịch. Tiếp nhận biên nhận trong hạn: đã đặt, chờ duyệt và không tính hạn 15 phút nữa.</p>
           <p>Nhận 14:00, trả 12:00. Trả đủ 100% chọn một quyền lợi lúc thanh toán: nhận 13:00 hoặc trả 13:00; cọc 30% không có quyền lợi. Mốc hủy luôn là 14:00.</p>
-          <p>Khách vượt mức tiêu chuẩn: 200.000đ/người/đêm, gồm giường phụ và đồ dùng. Tối đa theo từng hạng phòng.</p>
-          <p>Trẻ dưới 6 tuổi: miễn phí cho 1 trẻ ngủ chung giường; từ 6 đến dưới 12 tuổi: 100.000đ/đêm; từ 12 tuổi: tính như người lớn, phụ thu 200.000đ/đêm kèm giường phụ.</p>
-          <p>Thú cưng: 200.000đ/con, tối đa 2 con; gồm vệ sinh đặc biệt và nệm cho thú dưới 8kg.</p>
+          <p>Người lớn vượt tiêu chuẩn: 100.000đ/người/đêm. Mỗi phòng không vượt sức chứa tối đa.</p>
+          <p>Hiện chưa áp dụng phụ thu trẻ em; vẫn tính trẻ em vào sức chứa phòng.</p>
+          <p>Hiện chưa áp dụng phụ thu thú cưng.</p>
           <button className="primary-button wide-button" type="button" onClick={() => setShowPolicyDialog(false)}>Đã hiểu</button>
         </section>
       </div>}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import decorativeCode from '../assets/decorative-code.svg'
-import { getGuestSurcharge } from '../guest-pricing.js'
+import { calculateBookingPrice } from '../guest-pricing.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 
@@ -13,12 +13,9 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
   const [warningDismissed, setWarningDismissed] = useState(false)
   const [receiptError, setReceiptError] = useState('')
   const nights = Math.max(search?.nights ?? 1, 1)
-  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
   const adults = Number(guest?.adultsCount ?? search?.adults) || 1
   const children = Number(guest?.childrenCount ?? search?.children) || 0
-  const surcharge = getGuestSurcharge(rooms, adults, [])
-  const surchargeTotal = surcharge.total * nights
-  const total = roomTotal + surchargeTotal
+  const { roomTotal, surchargeTotal, total } = calculateBookingPrice(rooms, guest.roomGuests, adults, children, nights)
   const depositAmount = Math.round(total * depositPercent / 100)
   const remainingAmount = total - depositAmount
   const timer = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`
@@ -123,8 +120,8 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
               <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p><p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
               <p>{nights} đêm · {adults} người lớn · {children} trẻ em</p>
             </div>
-            <div className="summary-costs"><p>Tiền phòng tạm tính: {formatMoney(roomTotal)}</p><p>Phụ thu người lớn vượt chuẩn: {formatMoney(surcharge.adultFee * nights)}</p><strong>Tổng tạm tính: {formatMoney(total)}</strong></div>
-            <p className="summary-footnote">Giá chưa gồm phụ thu trẻ em. Chính sách tính theo độ tuổi: miễn phí / 100.000đ / 200.000đ mỗi đêm tùy nhóm tuổi; homestay sẽ xác nhận.</p>
+            <div className="summary-costs"><p>Tiền phòng tạm tính: {formatMoney(roomTotal)}</p><p>Phụ thu người lớn vượt chuẩn: {formatMoney(surchargeTotal)}</p><strong>Tổng tạm tính: {formatMoney(total)}</strong></div>
+            <p className="summary-footnote">Trẻ em được tính vào sức chứa từng phòng; hiện chưa áp dụng phụ thu trẻ em.</p>
           </aside>
           <p className="guest-caption">{guest?.name} · {guest?.phone}<br />{guest?.email} · Thông tin người đặt</p>
         </aside>

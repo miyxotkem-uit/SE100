@@ -25,6 +25,10 @@ TD-02 bổ sung bảng `booking_override_grants`: một mã UUID gắn với s�
 
 Kết nối: phía Node dùng `src/infra/supabaseClient.js` (`SUPABASE_URL`, `SUPABASE_KEY` hoặc `SUPABASE_ANON_KEY` trong `.env`); phía trình duyệt dùng `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (`src/ui/guest-booking-client.js`, `staff-client.js`, `manager-repository.js`, `review-rpc.js` và `refund-account.js`). PR #114 đã bỏ URL/key ghi cứng trong `App.jsx`. Không có biến cấu hình thì `supabase = null` và repository ném lỗi "Chưa kết nối CSDL Supabase".
 
+### TD-07 — bản sao phòng dự kiến, chưa triển khai
+
+Theo ADR-0003 cập nhật T1–T4, hệ thống ngoài sẽ sở hữu danh mục, giá và khóa phòng; `rooms` ở Supabase N02 chỉ là bản sao **đọc** với cột `fetched_at` của lần đồng bộ thành công. `dongBoPhong.js` dự kiến đồng bộ qua giới hạn dùng chung 60 yêu cầu/phút; chỗ kích hoạt chưa chốt. Giữ nguyên `rooms.id`, FK của `bookings.room_id`/`reviews.room_id`; phòng biến mất ở nguồn sẽ thành `is_active=false` thay vì xóa. Từng ID trong `bookings.room_ids` cần được xác minh lúc ghi. Bản sao rỗng báo lỗi; quá một giờ chỉ cho xem kèm cảnh báo và chặn xác nhận đơn mới. Migration/quyền đọc và đường chặn ghi này **chưa áp dụng**; bảng dưới mô tả schema hiện tại.
+
 ## 2. Bảng `rooms`
 
 | Cột | Kiểu | Mặc định | Ý nghĩa |
@@ -39,6 +43,8 @@ Kết nối: phía Node dùng `src/infra/supabaseClient.js` (`SUPABASE_URL`, `SU
 | image, area, bed | TEXT | | Ảnh chính, diện tích, giường |
 | is_active | BOOLEAN | TRUE (migration manager đổi thành NOT NULL) | Phòng đang mở bán; `false` là quản lý khóa phòng |
 | created_at | TIMESTAMPTZ | NOW() | |
+
+`fetched_at` là **cột đề xuất TD-07**, chưa có trong schema/migration hiện tại; không dùng `created_at` để suy ra tuổi dữ liệu phòng.
 
 ## 3. Bảng `bookings`
 

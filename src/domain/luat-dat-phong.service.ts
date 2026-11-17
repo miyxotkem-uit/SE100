@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { THOI_GIAN_GIU_MS } from './chinh-sach-dat-phong';
+import { tinhPhuThuNguoiLonTheoPhong } from './gia-phong.core';
 
 // Bên gọi ánh xạ trạng thái đơn sang loại kiểm tra này.
 // "khac" gom các đơn không còn chiếm phòng.
@@ -47,7 +48,6 @@ export interface BangGiaDatPhong {
 }
 
 const MUOI_LAM_PHUT = THOI_GIAN_GIU_MS;
-const PHU_THU_NGUOI_LON_MOI_DEM = 100_000;
 
 function laNgayISO(ngay: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay)) return false;
@@ -219,9 +219,7 @@ export class LuatDatPhongService {
     const soDem = (Date.parse(`${ngayTra}T00:00:00.000Z`)
       - Date.parse(`${ngayNhan}T00:00:00.000Z`)) / 86_400_000;
     const tienPhong = cacPhong.reduce((tong, phong) => tong + phong.giaMoiDem * soDem, 0);
-    const phuThuNguoiLon = cacPhong.reduce((tong, phong) =>
-      tong + Math.max(0, phong.soNguoiLon - phong.sucChuaTieuChuan)
-        * PHU_THU_NGUOI_LON_MOI_DEM * soDem, 0);
+    const phuThuNguoiLon = tinhPhuThuNguoiLonTheoPhong(cacPhong) * soDem;
     const tongTien = tienPhong + phuThuNguoiLon;
     const thanhToanNgay = Math.round(tongTien * tyLeThanhToan / 100);
     if (![tienPhong, phuThuNguoiLon, tongTien, thanhToanNgay].every(Number.isSafeInteger)) {

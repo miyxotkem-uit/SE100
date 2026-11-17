@@ -9,15 +9,19 @@ Person(quan_ly, "Chủ homestay / Quản lý", "Quản lý phòng, duyệt chuy�
 
 System(homestay, "Hệ thống Homestay vài phòng", "Website cho khách, nhân viên và quản lý; có bản build đánh giá riêng")
 System_Ext(supabase, "Supabase", "Dịch vụ dữ liệu, xác thực nhân viên/quản lý và lưu ảnh giấy tờ")
+System_Ext(phong_ngoai, "Hệ thống phòng ngoài (TD-07 dự kiến)", "Nguồn sở hữu danh mục, giá và trạng thái phòng")
 
 Rel(khach, homestay, "Tìm, đặt, hủy; đánh giá", "HTTPS")
 Rel(nhan_vien, homestay, "Lưu trú; lời mời", "HTTPS")
 Rel(quan_ly, homestay, "Quản lý")
 Rel(homestay, supabase, "Dữ liệu, phiên và ảnh", "HTTPS / JSON")
+Rel(quan_ly, phong_ngoai, "Quản lý danh mục và khóa phòng", "Theo hệ thống ngoài")
+Rel(homestay, phong_ngoai, "Đồng bộ bản sao phòng (dự kiến)", "API / JSON")
 
 %% Phạm vi: kiến trúc đang mô tả trong ADR-0001; ngày đối chiếu ghi tại ADR.
 %% TD-02 đã ghép qua PR 116: quản lý cấp mã duyệt, CSDL kiểm hạn mức khi ghi đơn.
 %% Chuyển khoản được quản lý đối chiếu thủ công; VNPAY là mô phỏng.
+%% TD-07 mới là thiết kế: chưa có tác vụ đồng bộ/API phòng ngoài đang chạy.
 %% Chưa có kết nối API ngân hàng, VNPAY, email/SMS hoặc thiết bị Smart Lock.
 UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
 UpdateRelStyle(khach, homestay, $offsetX="-170", $offsetY="0")

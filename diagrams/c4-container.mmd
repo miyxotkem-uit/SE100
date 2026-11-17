@@ -10,10 +10,12 @@ Person(quan_ly, "Chủ homestay / Quản lý", "Quản lý phòng và duyệt ch
 System_Boundary(homestay, "Hệ thống Homestay vài phòng") {
     Container(web, "Website chính", "React + Vite / trình duyệt", "Tìm/đặt, hủy phòng và hoàn cọc; nhân viên/quản lý; đánh giá tích hợp")
     Container(review_web, "Website đánh giá riêng", "React + Vite / trình duyệt", "Bản build tùy chọn từ review-main.jsx; có thể triển khai riêng")
+    Container(sync_phong, "Đồng bộ phòng TD-07 (dự kiến)", "dongBoPhong.js + giới hạn chung", "Đọc API ngoài, cập nhật rooms.fetched_at; chỗ kích hoạt chưa chốt")
 }
 
 Boundary(ngoai, "Hệ thống ngoài") {
     System_Ext(supabase, "Supabase", "Data API và RPC cho PostgreSQL; Auth cho phiên; Storage cho ảnh giấy tờ")
+    System_Ext(phong_ngoai, "Hệ thống phòng ngoài (dự kiến)", "Sở hữu danh mục, giá và khóa phòng")
 }
 
 Rel(khach, web, "Đặt, hủy và đánh giá", "HTTPS")
@@ -22,6 +24,9 @@ Rel(quan_ly, web, "Quản lý và duyệt đơn", "HTTPS")
 Rel(khach, review_web, "Mở lời mời; đánh giá", "HTTPS")
 Rel(web, supabase, "REST, RPC, Auth, Storage", "HTTPS / JSON")
 Rel(review_web, supabase, "RPC đánh giá", "HTTPS / JSON")
+Rel(quan_ly, phong_ngoai, "Quản lý danh mục/khóa phòng", "Theo hệ thống ngoài")
+Rel(sync_phong, phong_ngoai, "Đọc phòng tối đa 60 yêu cầu/phút", "API / JSON")
+Rel(sync_phong, supabase, "Upsert bản sao rooms, fetched_at", "HTTPS / JSON")
 
 %% Cùng ranh giới với C4 context: Supabase là hệ thống ngoài, không tách nội bộ nhà cung cấp.
 %% PostgreSQL giữ rooms, bookings, reviews, review_invitations, booking_override_grants; Storage giữ ảnh giấy tờ.
@@ -29,6 +34,7 @@ Rel(review_web, supabase, "RPC đánh giá", "HTTPS / JSON")
 %% Hai frontend cùng dùng một nguồn dữ liệu; review_web là đầu ra triển khai tùy chọn.
 %% CancellationPage dùng chung main.jsx/App.jsx và build mặc định; các tuyến #/dat-phong/<ma>/huy hoặc #cancellation.
 %% Hủy/hoàn cọc gọi Supabase qua CancellationPage/refund-account.js; hiện không có build hủy phòng độc lập trong main.
+%% sync_phong là thành phần TD-07 dự kiến, chưa chạy; điểm kích hoạt chưa chốt.
 %% domain/app/infra là module mã, không phải container hay server chạy độc lập.
 %% xuLyDonQuaHan.js mới là điểm vào cho tác vụ; chưa có scheduler được cấu hình trong kho.
 UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")

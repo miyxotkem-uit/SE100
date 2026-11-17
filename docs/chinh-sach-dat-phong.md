@@ -25,6 +25,12 @@ Mốc cố định **14:00 ngày nhận phòng**. Chỉ hủy trước mốc nà
 
 Đơn chờ thanh toán chưa trả tiền: không phát sinh hoàn. Hủy nhả lịch ngay; theo dõi hoàn tiền riêng qua `refund_status`, không đổi trạng thái đơn khi chuyển khoản hoàn tất.
 
+## Phụ thu và cam kết chưa áp dụng (quyết định nhóm 17/11/2026)
+
+- BR-03: phụ thu **100.000đ/người lớn vượt tiêu chuẩn/đêm**, tính riêng từng phòng của tổ hợp. Người lớn và trẻ em phải được phân bổ vào từng phòng; cả hai nhóm đều tính vào sức chứa tối đa của phòng. Trẻ em chưa có phụ thu đã chốt nên không cộng vào tổng giá.
+- Chưa áp dụng mức phí trẻ em hoặc thú cưng. Giao diện không công bố mức tiền hay điều kiện thu cho hai nhóm này khi chưa có luật được nhóm chốt.
+- Chưa có cam kết thời hạn xử lý hoàn tiền 72 giờ. Các mốc **trên 72 giờ / 24–72 giờ** trong BR-01 chỉ quyết định **tỷ lệ hoàn cọc theo thời điểm hủy**, không phải thời hạn chuyển tiền hoàn.
+
 ## Nhận, trả và vắng mặt
 
 - Chuẩn nhận 14:00, trả 12:00.

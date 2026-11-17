@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import SiteHeader from './components/layout/SiteHeader.jsx'
 import SiteFooter from './components/layout/SiteFooter.jsx'
 import LandingHeader from './components/layout/LandingHeader.jsx'
@@ -17,8 +17,9 @@ import ManagerLoginPage from './pages/ManagerLoginPage.jsx'
 import ManagerPortal from './pages/ManagerPortal.jsx'
 import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
-import { getGuestSurcharge } from './guest-pricing.js'
+import { calculateBookingPrice } from './guest-pricing.js'
 import { guestBookingClient } from './guest-booking-client.js'
+import { createBookingRecord } from './booking-record.js'
 import { chayMotLuot, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
@@ -42,12 +43,9 @@ function Progress({ step }) {
 
 function BookingSummary({ rooms, search, guest }) {
   const nights = Math.max(search?.nights ?? 1, 1)
-  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
   const adults = Number(guest?.adultsCount ?? search?.adults) || 1
   const children = Number(guest?.childrenCount ?? search?.children) || 0
-  const surcharge = getGuestSurcharge(rooms, adults, [])
-  const surchargeTotal = surcharge.total * nights
-  const total = roomTotal + surchargeTotal
+  const { roomTotal, surchargeTotal, total } = calculateBookingPrice(rooms, guest.roomGuests, adults, children, nights)
   const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
   return (
     <aside className="summary-card" aria-label="Tóm tắt khoảng nghỉ">
@@ -64,10 +62,10 @@ function BookingSummary({ rooms, search, guest }) {
       <div className="summary-costs">
         <p>Tiền phòng: {money(roomTotal)}</p>
         <p>Phụ thu theo số khách: {money(surchargeTotal)}</p>
-        <p>Người lớn vượt chuẩn: {money(surcharge.adultFee * nights)}</p>
+        <p>Người lớn vượt chuẩn: {money(surchargeTotal)}</p>
         <strong>Tổng cộng: {money(total)}</strong>
       </div>
-      <p className="summary-footnote">{adults} người lớn · {children} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
+      <p className="summary-footnote">{adults} người lớn · {children} trẻ em. Phụ thu chỉ tính cho người lớn vượt chuẩn theo từng phòng.</p>
     </aside>
   )
 }
@@ -133,7 +131,17 @@ export default function App() {
   const redirectTimer = useRef(null)
   const [search, setSearch] = useState(null)
   const [selectedRooms, setSelectedRooms] = useState([])
+  const searchRef = useRef(search)
+  const selectedRoomsRef = useRef(selectedRooms)
+  const confirmedBookingRef = useRef(null)
   const [guest, setGuest] = useState({ name: '', phone: '', email: '', note: '' })
+  const [bookingDraft, setBookingDraft] = useState(guest)
+  const confirmedGuestRef = useRef(guest)
+  const bookingDraftRef = useRef(guest)
+  const handleBookingDraftChange = useCallback((details) => {
+    bookingDraftRef.current = details
+    setBookingDraft(details)
+  }, [])
   const [bookingCode, setBookingCode] = useState('DEMO-KNOCK-2410')
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
   const [depositPercent, setDepositPercent] = useState(30)
@@ -151,6 +159,9 @@ export default function App() {
     return { bookingCode: route.bookingCode, status: route.status }
   })
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
+
+  useEffect(() => { searchRef.current = search }, [search])
+  useEffect(() => { selectedRoomsRef.current = selectedRooms }, [selectedRooms])
 
   useEffect(() => {
     const syncHash = () => { setStaffRoute(window.location.hash); setManagerRoute(window.location.hash) }
@@ -182,7 +193,32 @@ export default function App() {
     window.history.replaceState({ ...window.history.state, knockScreen: initialScreen, knockPath: [initialScreen] }, '', window.location.href)
 
     function restoreScreen(event) {
-      const nextScreen = event.state?.knockScreen ?? 'home'
+      let nextScreen = event.state?.knockScreen ?? 'home'
+      const paymentScreen = ['payment', 'redirect'].includes(nextScreen)
+      if (paymentScreen || ['success', 'pending', 'failed', 'expired'].includes(nextScreen)) {
+        const confirmed = confirmedBookingRef.current
+        const currentSearch = searchRef.current
+        const currentRooms = selectedRoomsRef.current
+        const sameSearch = confirmed && currentSearch
+          && ['checkIn', 'checkOut', 'nights'].every((key) => currentSearch[key] === confirmed.search[key])
+        const sameRooms = confirmed && currentRooms.length === confirmed.roomIds.length
+          && currentRooms.every((room, index) => room.id === confirmed.roomIds[index])
+        let validPrice = false
+        if (sameSearch && sameRooms) {
+          try {
+            calculateBookingPrice(currentRooms, confirmedGuestRef.current.roomGuests,
+              confirmedGuestRef.current.adultsCount, confirmedGuestRef.current.childrenCount, currentSearch.nights)
+            validPrice = true
+          } catch { /* Đơn cũ không còn đủ dữ liệu để hiển thị giá. */ }
+        }
+        if (!validPrice || (paymentScreen
+          && JSON.stringify(bookingDraftRef.current) !== JSON.stringify(confirmedGuestRef.current))) {
+          nextScreen = validPrice ? 'booking' : currentSearch ? 'results' : 'search'
+          const path = event.state?.knockPath ?? [nextScreen]
+          window.history.replaceState({ ...event.state, knockScreen: nextScreen,
+            knockPath: [...path.slice(0, -1), nextScreen] }, '', window.location.href)
+        }
+      }
       currentScreen.current = nextScreen
       setScreen(nextScreen)
     }
@@ -268,7 +304,13 @@ export default function App() {
           ? { saved: await luu(bookingCode, false), createdAt: holdStartedAt }
           : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: guestBookingClient.exists, luu })
         if (reuseHold) kiemDonVuaLuu(saved)
-        setGuest({ ...details, adminOverrideCode: '' })
+        const confirmed = { ...details, adminOverrideCode: '' }
+        confirmedGuestRef.current = confirmed
+        bookingDraftRef.current = confirmed
+        confirmedBookingRef.current = { roomIds: selectedRooms.map((room) => room.id),
+          search: { ...search, adults: details.adultsCount, children: details.childrenCount } }
+        setGuest(confirmed)
+        setBookingDraft(confirmed)
         setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
         setBookingCode(saved.booking_code)
         setHoldStartedAt(createdAt)
@@ -282,36 +324,8 @@ export default function App() {
   }
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
-    const nights = Math.max(search?.nights ?? 1, 1)
-    const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
-    const primaryRoom = selectedRooms[0]
-
-    const totalPrice = total + (Number(details?.surchargePerNight) || 0) * nights
-    const depositPaid = status === 'cho_thanh_toan' ? 0 : Math.round(totalPrice * depositPercent / 100)
-
-    const record = {
-      booking_code: code,
-      room_id: primaryRoom?.id || null,
-      room_ids: selectedRooms.map((r) => r.id),
-      guest_name: details?.name || '',
-      guest_phone: details?.phone || '',
-      guest_email: details?.email || '',
-      admin_override_code: details?.adminOverrideCode?.trim() || null,
-      guest_note: details?.note || '',
-      check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
-      check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-      guests_count: (Number(details?.adultsCount) || 1) + (Number(details?.childrenCount) || 0),
-      room_price: Number(primaryRoom?.price) || 0,
-      nights,
-      total_price: totalPrice,
-      deposit_paid: depositPaid,
-      deposit_percent: depositPercent,
-      benefit: depositPercent === 100 ? benefit : null,
-      payment_method: paymentMethod || 'vnpay',
-      receipt_url: status === 'cho_duyet_coc' ? receipt?.name : null,
-      status
-    }
-
+    const record = createBookingRecord({ rooms: selectedRooms, search, details, code, status,
+      depositPercent, benefit, paymentMethod, receipt })
     return guestBookingClient.save(record, { create })
   }
 
@@ -422,7 +436,7 @@ export default function App() {
 
         {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); navigate('results') }} />}
 
-        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={guest} onDraftChange={setGuest} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
+        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={bookingDraft} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
           <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
