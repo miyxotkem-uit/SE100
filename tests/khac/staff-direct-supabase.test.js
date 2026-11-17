@@ -1,17 +1,37 @@
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 let vite
 let operations
+let envDir
+const envNames = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_ANON_KEY']
+const savedEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]))
+const savedGlobals = {
+  fetch: global.fetch,
+  localStorage: global.localStorage,
+  sessionStorage: global.sessionStorage,
+  window: global.window,
+}
 
 before(async () => {
+  // Vite không đọc src/ui/.env.local thật; mọi yêu cầu mạng ngoài mock đều bị chặn.
+  envDir = fs.mkdtempSync(path.join(os.tmpdir(), 'se100-staff-env-'))
+  process.env.VITE_SUPABASE_URL = 'https://staff-test.invalid'
+  process.env.VITE_SUPABASE_ANON_KEY = 'staff-test-publishable-key'
+  process.env.SUPABASE_URL = 'https://staff-test.invalid'
+  process.env.SUPABASE_KEY = 'staff-test-publishable-key'
+  process.env.SUPABASE_ANON_KEY = 'staff-test-publishable-key'
+  global.fetch = async () => { throw new Error('Test không được gọi mạng thật') }
   const vitePath = path.resolve(__dirname, '../../src/ui/node_modules/vite/dist/node/index.js')
   const { createServer } = await import(pathToFileURL(vitePath).href)
   vite = await createServer({
     configFile: false,
     root: path.resolve(__dirname, '../../src/ui'),
+    envDir,
     optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true },
     appType: 'custom',
@@ -19,7 +39,18 @@ before(async () => {
   operations = await vite.ssrLoadModule('/staff-operations.js')
 })
 
-after(async () => { await vite?.close() })
+after(async () => {
+  await vite?.close()
+  if (envDir) fs.rmSync(envDir, { recursive: true, force: true })
+  for (const name of envNames) {
+    if (savedEnv[name] === undefined) delete process.env[name]
+    else process.env[name] = savedEnv[name]
+  }
+  for (const [name, value] of Object.entries(savedGlobals)) {
+    if (value === undefined) delete global[name]
+    else global[name] = value
+  }
+})
 
 function storage() {
   const values = new Map()
