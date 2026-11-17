@@ -18,7 +18,21 @@ classDiagram
     +standard_guests
     +max_guests
     +is_active
+    +fetched_at : TD-07 dự kiến
   }
+
+  class DongBoPhongTD07 {
+    <<dự kiến>>
+    +dongBoPhong()
+  }
+
+  class BoGioiHanTD07 {
+    <<dự kiến>>
+    +kiemTra60YeuCauMoiPhut()
+  }
+
+  DongBoPhongTD07 ..> BoGioiHanTD07 : dùng chung
+  DongBoPhongTD07 ..> rooms : cập nhật bản sao
 
   class LuatDatPhongService {
     +kiemTraNgay(ngayNhan, ngayTra, homNay)

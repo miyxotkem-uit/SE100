@@ -27,3 +27,9 @@ Sơ đồ lớp trong `diagrams/class.mmd` phản ánh các thành phần xử l
 Các lời gọi trong các sơ đồ tuần tự `diagrams/seq-dat-phong.mmd` và `diagrams/seq-huy-phong.mmd` sử dụng đúng tên lớp và các phương thức đã được định nghĩa trên sơ đồ lớp.
 
 TD-02: `DatPhongUseCase` nhận `adminOverrideCode`, chuẩn hóa số điện thoại, gọi `IDatPhongRepository.demDonMoTheoSoDienThoai(phone)` rồi kiểm hạn mức bằng `LuatHanMucDonTD02` trước khi lưu. `DatPhongRepository` loại hold `cho_thanh_toan` hết 15 phút chưa có biên nhận khỏi số đếm, chuyển mã duyệt tới CSDL. Lỗi đọc số đếm hoặc lỗi ghi được trả về, không mặc định cho phép. Hàm `laDonDangMo` chỉ xét trạng thái; repository và trigger xử lý thêm điều kiện thời gian/biên nhận. UI vẫn gọi REST trực tiếp qua `guest-booking-client.js`; trigger là điểm bảo vệ mọi đường ghi, gồm tạo mẫu, đổi số điện thoại và mở lại đơn kết thúc. Kiểm sớm ở Domain không thay thế khóa và đếm lại trong transaction CSDL.
+
+## TD-07 — lớp dự kiến, chưa hiện thực
+
+- `DongBoPhongTD07` biểu diễn tác vụ `dongBoPhong.js` sẽ đọc API ngoài rồi cập nhật bản sao `rooms` và `fetched_at`; điểm kích hoạt chưa chốt.
+- `BoGioiHanTD07` biểu diễn giới hạn 60 yêu cầu/phút dùng chung cho tác vụ đồng bộ, không đặt trong trình duyệt.
+- `rooms.fetched_at` là thuộc tính dự kiến; schema và mã hiện tại chưa có cột này.
