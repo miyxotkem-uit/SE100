@@ -33,6 +33,11 @@ classDiagram
     +kiemTraTaoDonTheoHanMuc(soDienThoai, soDonMo, adminOverrideCode)
   }
 
+  class LuatTuoiDuLieuPhong {
+    <<module>>
+    +danhGiaTuoiDuLieuPhong(fetchedAt, now)
+  }
+
   class DatPhongUseCase {
     -anhXaDonHienCo(records)
     +timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
