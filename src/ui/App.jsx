@@ -194,7 +194,8 @@ export default function App() {
 
     function restoreScreen(event) {
       let nextScreen = event.state?.knockScreen ?? 'home'
-      if (['payment', 'redirect'].includes(nextScreen)) {
+      const paymentScreen = ['payment', 'redirect'].includes(nextScreen)
+      if (paymentScreen || ['success', 'pending', 'failed', 'expired'].includes(nextScreen)) {
         const confirmed = confirmedBookingRef.current
         const currentSearch = searchRef.current
         const currentRooms = selectedRoomsRef.current
@@ -208,9 +209,10 @@ export default function App() {
             calculateBookingPrice(currentRooms, confirmedGuestRef.current.roomGuests,
               confirmedGuestRef.current.adultsCount, confirmedGuestRef.current.childrenCount, currentSearch.nights)
             validPrice = true
-          } catch { /* Đơn cũ không còn đủ dữ liệu để hiển thị thanh toán. */ }
+          } catch { /* Đơn cũ không còn đủ dữ liệu để hiển thị giá. */ }
         }
-        if (!validPrice || JSON.stringify(bookingDraftRef.current) !== JSON.stringify(confirmedGuestRef.current)) {
+        if (!validPrice || (paymentScreen
+          && JSON.stringify(bookingDraftRef.current) !== JSON.stringify(confirmedGuestRef.current))) {
           nextScreen = validPrice ? 'booking' : currentSearch ? 'results' : 'search'
           const path = event.state?.knockPath ?? [nextScreen]
           window.history.replaceState({ ...event.state, knockScreen: nextScreen,
