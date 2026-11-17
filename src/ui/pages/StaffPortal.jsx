@@ -314,7 +314,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
 
                   <div className="staff-grid-two room-status-layout">
                     <section className="staff-panel">
-                        <PanelTitle eyebrow="TRẠNG THÁI PHÒNG" title={`${activeRooms.length} phòng`} />
+                      <PanelTitle eyebrow="TRẠNG THÁI PHÒNG" title={`${activeRooms.length} phòng`} />
                       <div className="staff-room-status-grid">
                         {activeRooms.map((room) => {
                           const booking = bookingForRoomToday(room)

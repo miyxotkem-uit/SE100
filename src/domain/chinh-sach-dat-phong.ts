@@ -13,9 +13,10 @@ export function laDonDangMo(trangThai: TrangThaiDatPhong): boolean {
   return TRANG_THAI_DON_MO.includes(trangThai);
 }
 
-export function donConChiemLich(trangThai: TrangThaiDatPhong, createdAt: string, now: number): boolean {
+export function donConChiemLich(trangThai: TrangThaiDatPhong, createdAt: string | undefined, now: number): boolean {
   return laDonDangMo(trangThai)
-    && (trangThai !== 'cho_thanh_toan' || now < Date.parse(createdAt) + THOI_GIAN_GIU_MS);
+    && (trangThai !== 'cho_thanh_toan'
+      || (createdAt !== undefined && now < Date.parse(createdAt) + THOI_GIAN_GIU_MS));
 }
 
 export const MO_TA_HOAN_COC = 'Tính theo 14:00 ngày nhận phòng (giờ Việt Nam): trên 72 giờ hoàn 100%; từ 24 đến 72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc.';

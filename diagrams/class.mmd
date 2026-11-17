@@ -27,6 +27,11 @@ classDiagram
     +coTrungLich(maPhong, ngayNhan, ngayTra, cacDon, hienTai)
   }
 
+  class chinh-sach-dat-phong {
+    <<module>>
+    +donConChiemLich(trangThai, createdAt, now) boolean
+  }
+
   class LuatHanMucDonTD02 {
     <<module>>
     +chuanHoaSoDienThoai(soDienThoai)
@@ -127,6 +132,7 @@ classDiagram
   class ReviewPage
   class RoomReviews
   class StaffPortal
+  class ManagerPortal
 
   class CancellationPage {
     +guiThongTinTaiKhoan(bookingCode, thongTinTK)
@@ -163,6 +169,8 @@ classDiagram
   ReviewPage --> ReviewOperations : xem và gửi đánh giá
   RoomReviews --> ReviewOperations : đọc đánh giá theo phòng
   StaffPortal --> ReviewOperations : cấp lời mời
+  StaffPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
+  ManagerPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
   ReviewOperations --> LuatDanhGiaService : kiểm tra sớm
   ReviewOperations --> ReviewRpcAdapter : truy cập dữ liệu
   ReviewRpcAdapter --> Supabase : RPC xác minh và ghi
