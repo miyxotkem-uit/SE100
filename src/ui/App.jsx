@@ -131,6 +131,9 @@ export default function App() {
   const redirectTimer = useRef(null)
   const [search, setSearch] = useState(null)
   const [selectedRooms, setSelectedRooms] = useState([])
+  const searchRef = useRef(search)
+  const selectedRoomsRef = useRef(selectedRooms)
+  const confirmedBookingRef = useRef(null)
   const [guest, setGuest] = useState({ name: '', phone: '', email: '', note: '' })
   const [bookingDraft, setBookingDraft] = useState(guest)
   const confirmedGuestRef = useRef(guest)
@@ -156,6 +159,9 @@ export default function App() {
     return { bookingCode: route.bookingCode, status: route.status }
   })
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
+
+  useEffect(() => { searchRef.current = search }, [search])
+  useEffect(() => { selectedRoomsRef.current = selectedRooms }, [selectedRooms])
 
   useEffect(() => {
     const syncHash = () => { setStaffRoute(window.location.hash); setManagerRoute(window.location.hash) }
@@ -188,10 +194,28 @@ export default function App() {
 
     function restoreScreen(event) {
       let nextScreen = event.state?.knockScreen ?? 'home'
-      if (['payment', 'redirect'].includes(nextScreen)
-        && JSON.stringify(bookingDraftRef.current) !== JSON.stringify(confirmedGuestRef.current)) {
-        nextScreen = 'booking'
-        window.history.replaceState({ ...event.state, knockScreen: nextScreen }, '', window.location.href)
+      if (['payment', 'redirect'].includes(nextScreen)) {
+        const confirmed = confirmedBookingRef.current
+        const currentSearch = searchRef.current
+        const currentRooms = selectedRoomsRef.current
+        const sameSearch = confirmed && currentSearch
+          && ['checkIn', 'checkOut', 'nights'].every((key) => currentSearch[key] === confirmed.search[key])
+        const sameRooms = confirmed && currentRooms.length === confirmed.roomIds.length
+          && currentRooms.every((room, index) => room.id === confirmed.roomIds[index])
+        let validPrice = false
+        if (sameSearch && sameRooms) {
+          try {
+            calculateBookingPrice(currentRooms, confirmedGuestRef.current.roomGuests,
+              confirmedGuestRef.current.adultsCount, confirmedGuestRef.current.childrenCount, currentSearch.nights)
+            validPrice = true
+          } catch { /* Đơn cũ không còn đủ dữ liệu để hiển thị thanh toán. */ }
+        }
+        if (!validPrice || JSON.stringify(bookingDraftRef.current) !== JSON.stringify(confirmedGuestRef.current)) {
+          nextScreen = validPrice ? 'booking' : currentSearch ? 'results' : 'search'
+          const path = event.state?.knockPath ?? [nextScreen]
+          window.history.replaceState({ ...event.state, knockScreen: nextScreen,
+            knockPath: [...path.slice(0, -1), nextScreen] }, '', window.location.href)
+        }
       }
       currentScreen.current = nextScreen
       setScreen(nextScreen)
@@ -281,6 +305,8 @@ export default function App() {
         const confirmed = { ...details, adminOverrideCode: '' }
         confirmedGuestRef.current = confirmed
         bookingDraftRef.current = confirmed
+        confirmedBookingRef.current = { roomIds: selectedRooms.map((room) => room.id),
+          search: { ...search, adults: details.adultsCount, children: details.childrenCount } }
         setGuest(confirmed)
         setBookingDraft(confirmed)
         setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
