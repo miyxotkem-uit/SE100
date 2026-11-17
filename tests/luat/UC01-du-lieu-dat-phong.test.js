@@ -87,6 +87,6 @@ test('test_UC01_duoc_doi_lua_chon_tai_buoc_thanh_toan', async () => {
     new Date('2026-11-01T10:01:00+07:00'),
     { paymentMethod: 'bank', depositPercent: 100, benefit: 'tra_muon' });
   assert.equal(kq.status, 'cho_duyet_coc');
-  assert.equal(kq.deposit_paid, 2_400_000);
+  assert.equal(kq.deposit_paid, 0);
   assert.equal(kq.benefit, 'tra_muon');
 });

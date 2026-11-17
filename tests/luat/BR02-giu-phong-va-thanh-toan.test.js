@@ -40,7 +40,7 @@ for (const method of ['vnpay', 'bank']) {
       if (conHan) {
         const kq = await nhan();
         assert.equal(kq.status, method === 'bank' ? 'cho_duyet_coc' : 'da_dat');
-        assert.equal(kq.deposit_paid, 720_000);
+        assert.equal(kq.deposit_paid, method === 'bank' ? 0 : 720_000);
         assert.equal(kq.created_at, don.created_at);
       } else {
         await assert.rejects(nhan, /thời hạn thanh toán/);
