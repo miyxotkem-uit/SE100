@@ -17,8 +17,9 @@ import ManagerLoginPage from './pages/ManagerLoginPage.jsx'
 import ManagerPortal from './pages/ManagerPortal.jsx'
 import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
-import { getGuestSurcharge } from './guest-pricing.js'
+import { calculateBookingPrice } from './guest-pricing.js'
 import { guestBookingClient } from './guest-booking-client.js'
+import { createBookingRecord } from './booking-record.js'
 import { chayMotLuot, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
@@ -42,12 +43,9 @@ function Progress({ step }) {
 
 function BookingSummary({ rooms, search, guest }) {
   const nights = Math.max(search?.nights ?? 1, 1)
-  const roomTotal = rooms.reduce((sum, room) => sum + room.price, 0) * nights
   const adults = Number(guest?.adultsCount ?? search?.adults) || 1
   const children = Number(guest?.childrenCount ?? search?.children) || 0
-  const surcharge = getGuestSurcharge(rooms, adults, [])
-  const surchargeTotal = surcharge.total * nights
-  const total = roomTotal + surchargeTotal
+  const { roomTotal, surchargeTotal, total } = calculateBookingPrice(rooms, guest.roomGuests, adults, children, nights)
   const money = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
   return (
     <aside className="summary-card" aria-label="Tóm tắt khoảng nghỉ">
@@ -64,10 +62,10 @@ function BookingSummary({ rooms, search, guest }) {
       <div className="summary-costs">
         <p>Tiền phòng: {money(roomTotal)}</p>
         <p>Phụ thu theo số khách: {money(surchargeTotal)}</p>
-        <p>Người lớn vượt chuẩn: {money(surcharge.adultFee * nights)}</p>
+        <p>Người lớn vượt chuẩn: {money(surchargeTotal)}</p>
         <strong>Tổng cộng: {money(total)}</strong>
       </div>
-      <p className="summary-footnote">{adults} người lớn · {children} trẻ em. Phụ thu trẻ em xác nhận theo độ tuổi.</p>
+      <p className="summary-footnote">{adults} người lớn · {children} trẻ em. Phụ thu chỉ tính cho người lớn vượt chuẩn theo từng phòng.</p>
     </aside>
   )
 }
@@ -282,36 +280,8 @@ export default function App() {
   }
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
-    const nights = Math.max(search?.nights ?? 1, 1)
-    const total = selectedRooms.reduce((sum, room) => sum + (Number(room.price) || 0), 0) * nights
-    const primaryRoom = selectedRooms[0]
-
-    const totalPrice = total + (Number(details?.surchargePerNight) || 0) * nights
-    const depositPaid = status === 'cho_thanh_toan' ? 0 : Math.round(totalPrice * depositPercent / 100)
-
-    const record = {
-      booking_code: code,
-      room_id: primaryRoom?.id || null,
-      room_ids: selectedRooms.map((r) => r.id),
-      guest_name: details?.name || '',
-      guest_phone: details?.phone || '',
-      guest_email: details?.email || '',
-      admin_override_code: details?.adminOverrideCode?.trim() || null,
-      guest_note: details?.note || '',
-      check_in: search?.checkIn || new Date().toISOString().slice(0, 10),
-      check_out: search?.checkOut || new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-      guests_count: (Number(details?.adultsCount) || 1) + (Number(details?.childrenCount) || 0),
-      room_price: Number(primaryRoom?.price) || 0,
-      nights,
-      total_price: totalPrice,
-      deposit_paid: depositPaid,
-      deposit_percent: depositPercent,
-      benefit: depositPercent === 100 ? benefit : null,
-      payment_method: paymentMethod || 'vnpay',
-      receipt_url: status === 'cho_duyet_coc' ? receipt?.name : null,
-      status
-    }
-
+    const record = createBookingRecord({ rooms: selectedRooms, search, details, code, status,
+      depositPercent, benefit, paymentMethod, receipt })
     return guestBookingClient.save(record, { create })
   }
 
