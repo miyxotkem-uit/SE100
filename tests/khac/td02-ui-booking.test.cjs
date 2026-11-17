@@ -93,6 +93,11 @@ for (const [message, expected] of [
   })
 }
 
+test('#128 UI: CSDL chặn trùng lịch thì báo phòng vừa được đặt', async () => {
+  const api = await client(async () => response({ code: '23P01', message: 'conflicting key value violates exclusion constraint "bookings_no_room_overlap"' }, 409))
+  await assert.rejects(api.save(record, { create: true }), /Phòng vừa được khách khác đặt/)
+})
+
 test('TD02 UI: lỗi SQL khác không bị nhận nhầm là lỗi hạn mức', async () => {
   const api = await client(async () => response({ code: '23503', message: 'Lỗi tham chiếu phòng' }, 400))
   await assert.rejects(api.save(record), /Không lưu được đơn/)
