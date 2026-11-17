@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import SiteHeader from './components/layout/SiteHeader.jsx'
 import SiteFooter from './components/layout/SiteFooter.jsx'
 import LandingHeader from './components/layout/LandingHeader.jsx'
@@ -132,6 +132,13 @@ export default function App() {
   const [search, setSearch] = useState(null)
   const [selectedRooms, setSelectedRooms] = useState([])
   const [guest, setGuest] = useState({ name: '', phone: '', email: '', note: '' })
+  const [bookingDraft, setBookingDraft] = useState(guest)
+  const confirmedGuestRef = useRef(guest)
+  const bookingDraftRef = useRef(guest)
+  const handleBookingDraftChange = useCallback((details) => {
+    bookingDraftRef.current = details
+    setBookingDraft(details)
+  }, [])
   const [bookingCode, setBookingCode] = useState('DEMO-KNOCK-2410')
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
   const [depositPercent, setDepositPercent] = useState(30)
@@ -180,7 +187,12 @@ export default function App() {
     window.history.replaceState({ ...window.history.state, knockScreen: initialScreen, knockPath: [initialScreen] }, '', window.location.href)
 
     function restoreScreen(event) {
-      const nextScreen = event.state?.knockScreen ?? 'home'
+      let nextScreen = event.state?.knockScreen ?? 'home'
+      if (['payment', 'redirect'].includes(nextScreen)
+        && JSON.stringify(bookingDraftRef.current) !== JSON.stringify(confirmedGuestRef.current)) {
+        nextScreen = 'booking'
+        window.history.replaceState({ ...event.state, knockScreen: nextScreen }, '', window.location.href)
+      }
       currentScreen.current = nextScreen
       setScreen(nextScreen)
     }
@@ -266,7 +278,11 @@ export default function App() {
           ? { saved: await luu(bookingCode, false), createdAt: holdStartedAt }
           : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: guestBookingClient.exists, luu })
         if (reuseHold) kiemDonVuaLuu(saved)
-        setGuest({ ...details, adminOverrideCode: '' })
+        const confirmed = { ...details, adminOverrideCode: '' }
+        confirmedGuestRef.current = confirmed
+        bookingDraftRef.current = confirmed
+        setGuest(confirmed)
+        setBookingDraft(confirmed)
         setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
         setBookingCode(saved.booking_code)
         setHoldStartedAt(createdAt)
@@ -392,7 +408,7 @@ export default function App() {
 
         {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); navigate('results') }} />}
 
-        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={guest} onDraftChange={setGuest} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
+        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={bookingDraft} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
           <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
