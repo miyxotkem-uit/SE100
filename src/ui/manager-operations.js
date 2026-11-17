@@ -74,14 +74,9 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
     return repo.updateManagerBooking(id, booking.status, patch)
   }
 
-  async function toggleRoom(id) {
-    const [room, data] = await Promise.all([repo.readManagerRoom(id), repo.readManagerData()])
-    const currentActive = room.is_active !== false
-    const result = rules.chuyenTrangThaiHoatDongPhong(
-      { ...room, is_active: currentActive }, !currentActive,
-      domainBookings(data.bookings), now(), 'manager',
-    )
-    return repo.updateManagerRoom(id, currentActive, result.is_active)
+  // TD-07: N02 không còn ghi phòng. Nút trên ManagerPortal được gỡ ở #136; tới lúc đó bấm nút chỉ nhận lỗi này.
+  async function toggleRoom() {
+    throw new Error('Khóa/mở phòng thực hiện ở hệ thống phòng ngoài; N02 chỉ đọc trạng thái phòng.')
   }
 
   async function issueOverride(phone, reason) {

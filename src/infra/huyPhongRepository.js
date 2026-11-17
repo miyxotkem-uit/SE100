@@ -1,4 +1,5 @@
 const { supabase } = require('./supabaseClient')
+const { PhongRepository } = require('./phongRepository')
 
 /**
  * Tầng Infra - Quản lý Lưu và Đọc dữ liệu HỦY PHÒNG & HOÀN CỌC trên CSDL Supabase.
@@ -28,16 +29,10 @@ class HuyPhongRepository {
       return null
     }
 
-    // Đọc thêm thông tin phòng từ bảng rooms (nếu có room_id)
-    let room = null
-    if (booking.room_id) {
-      const { data: rData } = await supabase
-        .from('rooms')
-        .select('*')
-        .eq('id', booking.room_id)
-        .maybeSingle()
-      room = rData
-    }
+    // Thông tin phòng chỉ để hiển thị; không đọc được thì trang hủy vẫn dùng dữ liệu đơn như trước.
+    const room = booking.room_id
+      ? await new PhongRepository().docPhongTheoId(booking.room_id).catch(() => null)
+      : null
 
     // Metadata cũ chỉ dùng để đọc; ghi mới phải được CSDL xác nhận thành công.
     const cached = {}

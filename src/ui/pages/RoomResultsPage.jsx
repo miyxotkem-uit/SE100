@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import RoomSearchForm from '../components/RoomSearchForm.jsx'
 import RoomReviews from '../components/RoomReviews.jsx'
 import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
+import { readRoomReplica } from '../room-replica-client.js'
 import roomNook1 from '../assets/room-nook1.png'
 import roomNook2 from '../assets/room-nook2.png'
 import gardenSide from '../assets/garden-side.png'
@@ -181,13 +182,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
   useEffect(() => {
     if (!SUPABASE_URL || !SUPABASE_KEY) return
     // 1. Lấy danh sách phòng
-    fetch(`${SUPABASE_URL}/rest/v1/rooms?select=*&order=id`, {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`
-      }
-    })
-      .then((res) => res.json())
+    readRoomReplica()
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           const formatted = data.map((r) => {

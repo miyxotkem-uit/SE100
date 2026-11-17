@@ -5,49 +5,21 @@ const { QuanLyRepository } = require('../../src/infra/quanLyRepository')
 
 const repo = new QuanLyRepository()
 
-test('PH3_QL_01_cap_nhat_trang_thai_hoat_dong_phong_is_active', async () => {
-  // 1. Kiểm tra đọc danh sách phòng
+test('PH3_QL_01_doc_phong_va_loc_theo_trang_thai_is_active', async () => {
   const rooms = await repo.docDanhSachPhong()
   assert.ok(Array.isArray(rooms) && rooms.length >= 2, 'Danh sách phòng phải là mảng có ít nhất 2 phòng')
 
   const room = rooms[0]
   assert.ok(room.id, 'Phòng phải có id')
   assert.equal(typeof room.is_active, 'boolean', 'Trường is_active phải là boolean')
-
-  // 2. Quản lý chuyển trạng thái phòng sang Inactive (ngừng hoạt động)
-  const roomInactive = await repo.capNhatTrangThaiHoatDongPhong(room.id, false)
-  assert.equal(roomInactive.is_active, false, 'Phòng phải chuyển sang is_active = false')
-
-  // Đọc lại từ CSDL kiểm tra
-  const checkInactive = await repo.docPhongTheoId(room.id)
-  assert.equal(checkInactive.is_active, false, 'CSDL phải lưu trạng thái is_active = false')
-
-  const danhSachInactive = await repo.docDanhSachPhongTheoTrangThai(false)
-  assert.ok(danhSachInactive.some((r) => r.id === room.id), 'Phòng ngừng hoạt động phải nằm trong danh sách Inactive')
-
-  // 3. Khôi phục lại trạng thái Active
-  const roomActive = await repo.capNhatTrangThaiHoatDongPhong(room.id, true)
-  assert.equal(roomActive.is_active, true, 'Phòng phải chuyển lại is_active = true')
+  assert.ok((await repo.docDanhSachPhongTheoTrangThai(true)).some((r) => r.id === room.id))
+  assert.equal((await repo.docPhongTheoId(room.id)).id, room.id)
 })
 
-test('PH3_QL_02_cau_hinh_thong_tin_va_gia_phong', async () => {
-  const roomId = 'nook2'
-  const giaMoi = 1550000
-  const sucChuaMoi = 4
-
-  // Quản lý cập nhật giá và cấu hình phòng
-  const updated = await repo.capNhatThongTinPhong(roomId, {
-    price: giaMoi,
-    max_guests: sucChuaMoi
-  })
-
-  assert.equal(updated.price, giaMoi, 'Giá phòng phải được cập nhật')
-  assert.equal(updated.max_guests, sucChuaMoi, 'Sức chứa phòng phải được cập nhật')
-
-  // Đọc lại từ repository để kiểm chứng
-  const recheck = await repo.docPhongTheoId(roomId)
-  assert.equal(recheck.price, giaMoi)
-  assert.equal(recheck.max_guests, sucChuaMoi)
+test('PH3_QL_02_TD07_repository_quan_ly_khong_con_ghi_phong', () => {
+  // TD-07: khóa/mở, giá và thông tin phòng do hệ thống ngoài quản lý; N02 chỉ đọc bản sao.
+  assert.equal(repo.capNhatTrangThaiHoatDongPhong, undefined)
+  assert.equal(repo.capNhatThongTinPhong, undefined)
 })
 
 test('PH3_QL_03_thong_ke_hang_phong', async () => {

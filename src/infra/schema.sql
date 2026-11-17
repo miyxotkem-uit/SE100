@@ -187,8 +187,8 @@ ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Cho phép đọc danh sách phòng" ON rooms;
 CREATE POLICY "Cho phép đọc danh sách phòng" ON rooms FOR SELECT USING (true);
 
+-- TD-07: rooms là bản sao chỉ đọc; chỉ src/infra/dongBoPhong.js ghi bằng khóa service role (migrations/20261118_rooms_ban_sao.sql).
 DROP POLICY IF EXISTS "Cho phép cập nhật phòng" ON rooms;
-CREATE POLICY "Cho phép cập nhật phòng" ON rooms FOR UPDATE USING (true) WITH CHECK (true);
 
 DROP POLICY IF EXISTS "Cho phép đọc đặt phòng" ON bookings;
 CREATE POLICY "Cho phép đọc đặt phòng" ON bookings FOR SELECT USING (true);
@@ -224,3 +224,4 @@ ALTER TABLE bookings ADD COLUMN IF NOT EXISTS smart_lock_code TEXT;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS deposit_percent INT;
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS benefit TEXT;
 ALTER TABLE rooms ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS fetched_at TIMESTAMPTZ;

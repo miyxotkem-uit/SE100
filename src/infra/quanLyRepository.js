@@ -1,30 +1,18 @@
 const { supabase } = require('./supabaseClient')
+const { PhongRepository } = require('./phongRepository')
 
 // Runtime cache đảm bảo hoạt động nhất quán và an toàn ngay cả khi Supabase RLS / offline
-const globalRoomCache = new Map()
 const globalBookingCache = new Map()
-
-const DEFAULT_ROOMS = [
-  { id: 'nook1', name: 'Nook 1 - Vườn Yên', type: 'Tiêu chuẩn 2 · Tối đa 3 khách', price: 1200000, price_min: 1200000, price_max: 1500000, standard_guests: 2, max_guests: 3, is_active: true, area: '42 m²', bed: '1 giường đôi Queen' },
-  { id: 'nook2', name: 'Nook 2 - Nắng Mai', type: 'Tiêu chuẩn 2 · Tối đa 3 khách', price: 1400000, price_min: 1400000, price_max: 1800000, standard_guests: 2, max_guests: 3, is_active: true, area: '38 m²', bed: '1 giường đôi Queen' },
-  { id: 'nook3', name: 'Nook 3 - Đồi Thông', type: 'Ban công đồi thông · Tối đa 2 khách', price: 1100000, price_min: 1100000, price_max: 1300000, standard_guests: 2, max_guests: 2, is_active: true, area: '32 m²', bed: '1 giường đôi Queen' },
-  { id: 'nook4', name: 'Nook 4 - Áp Mái', type: 'Studio Áp Mái · Tối đa 2 khách', price: 1300000, price_min: 1300000, price_max: 1600000, standard_guests: 2, max_guests: 2, is_active: true, area: '30 m²', bed: '1 giường đôi Queen' },
-  { id: 'nook5', name: 'Nook 5 - Gia Đình', type: 'Phòng Gia Đình · Tối đa 4 khách', price: 1900000, price_min: 1900000, price_max: 2400000, standard_guests: 4, max_guests: 4, is_active: true, area: '56 m²', bed: '2 giường đôi Queen' },
-  { id: 'nook6', name: 'Nook 6 - Mộc Trầm', type: 'Phòng Deluxe · Tối đa 2 khách', price: 1350000, price_min: 1350000, price_max: 1600000, standard_guests: 2, max_guests: 2, is_active: true, area: '36 m²', bed: '1 giường đôi King' },
-  { id: 'nook7', name: 'Nook 7 - Cỏ May', type: 'Phòng Twin 2 Giường · Tối đa 2 khách', price: 1050000, price_min: 1050000, price_max: 1250000, standard_guests: 2, max_guests: 2, is_active: true, area: '30 m²', bed: '2 giường đơn 1m2' },
-  { id: 'nook8', name: 'Nook 8 - Vườn Trà', type: 'Tiêu chuẩn 2 · Tối đa 3 khách', price: 1250000, price_min: 1250000, price_max: 1500000, standard_guests: 2, max_guests: 3, is_active: true, area: '40 m²', bed: '1 giường Queen + 1 sofa bed' },
-  { id: 'nook9', name: 'Nook 9 - Panorama Penthouse', type: 'Phòng Cao Cấp · Tối đa 4 khách', price: 2200000, price_min: 2200000, price_max: 2800000, standard_guests: 2, max_guests: 4, is_active: true, area: '68 m²', bed: '2 giường King lớn' }
-]
 
 /**
  * Tầng Infra - Quản lý Lưu và Đọc dữ liệu phục vụ các chức năng riêng của QUẢN LÝ (Manager):
- * 1. Quản lý phòng: Khóa/Mở phòng (is_active), cấu hình thông tin & giá, thống kê hạng phòng.
+ * 1. Phòng: chỉ đọc bản sao và thống kê hạng phòng; khóa/mở, giá, thông tin phòng do hệ thống ngoài quản lý (TD-07).
  * 2. Báo cáo doanh thu: Tổng hợp doanh thu, tiền cọc, công nợ, xuất danh sách đơn, tính tỷ lệ lấp đầy.
  * 3. Khóa thông minh (Smart Lock): Cấp phát và lưu trữ mã khóa thông minh cho đơn phòng.
  */
 class QuanLyRepository {
   constructor() {
-    this._roomCache = globalRoomCache
+    this._phong = new PhongRepository()
     this._bookingCache = globalBookingCache
   }
 
@@ -52,33 +40,14 @@ class QuanLyRepository {
   // ==========================================
 
   /**
-   * ĐỌC: Lấy danh sách toàn bộ phòng, đảm bảo trường is_active chuẩn xác.
+   * ĐỌC: Lấy danh sách toàn bộ phòng qua bộ chuyển đọc bản sao, đảm bảo trường is_active chuẩn xác.
+   * Không đọc được thì báo lỗi, không thay bằng danh sách phòng mặc định.
    */
   async docDanhSachPhong() {
-    let rooms = []
-    if (supabase) {
-      try {
-        const { data, error } = await supabase.from('rooms').select('*').order('id')
-        if (!error && Array.isArray(data) && data.length > 0) {
-          rooms = data
-        }
-      } catch {
-        // Fallback sử dụng danh sách phòng mặc định khi không kết nối được
-      }
-    }
-
-    if (!rooms.length) {
-      rooms = DEFAULT_ROOMS.map((r) => ({ ...r }))
-    }
-
-    return rooms.map((room) => {
-      const cached = this._roomCache.get(String(room.id)) || {}
-      const merged = { ...room, ...cached }
-      return {
-        ...merged,
-        is_active: typeof merged.is_active === 'boolean' ? merged.is_active : true
-      }
-    })
+    return (await this._phong.docDanhSachPhong()).map((room) => ({
+      ...room,
+      is_active: typeof room.is_active === 'boolean' ? room.is_active : true
+    }))
   }
 
   /**
@@ -95,94 +64,6 @@ class QuanLyRepository {
   async docDanhSachPhongTheoTrangThai(isActive = true) {
     const rooms = await this.docDanhSachPhong()
     return rooms.filter((r) => r.is_active === Boolean(isActive))
-  }
-
-  /**
-   * LƯU: Cập nhật trạng thái hoạt động của phòng (Khóa phòng / Ngừng hoạt động hoặc Mở lại).
-   * Cập nhật trường is_active trong bảng rooms.
-   */
-  async capNhatTrangThaiHoatDongPhong(roomId, isActive) {
-    if (!roomId || typeof roomId !== 'string') {
-      throw new RangeError('Mã phòng không hợp lệ')
-    }
-
-    const nextActive = Boolean(isActive)
-    const room = await this.docPhongTheoId(roomId)
-    if (!room) {
-      throw new Error(`Không tìm thấy phòng: ${roomId}`)
-    }
-
-    const updated = { ...room, is_active: nextActive }
-    this._roomCache.set(String(roomId), updated)
-
-    if (supabase) {
-      try {
-        const { data, error } = await supabase
-          .from('rooms')
-          .update({ is_active: nextActive })
-          .eq('id', String(roomId))
-          .select()
-          .maybeSingle()
-
-        if (!error && data) {
-          this._roomCache.set(String(roomId), { ...updated, ...data })
-          return { ...updated, ...data }
-        }
-      } catch {
-        // Bỏ qua lỗi Supabase (RLS/network) vì đã lưu trong runtime cache
-      }
-    }
-
-    return updated
-  }
-
-  /**
-   * LƯU: Cấu hình thông tin / giá phòng (chức năng cấu hình giá & sức chứa của Quản lý).
-   */
-  async capNhatThongTinPhong(roomId, thongTin = {}) {
-    if (!roomId || typeof roomId !== 'string') {
-      throw new RangeError('Mã phòng không hợp lệ')
-    }
-
-    const room = await this.docPhongTheoId(roomId)
-    if (!room) {
-      throw new Error(`Không tìm thấy phòng: ${roomId}`)
-    }
-
-    // Các trường được phép cấu hình
-    const allowed = [
-      'name', 'type', 'description', 'price', 'price_min', 'price_max',
-      'standard_guests', 'max_guests', 'amenities', 'area', 'bed', 'image', 'photos'
-    ]
-    const patch = {}
-    for (const key of allowed) {
-      if (thongTin[key] !== undefined) {
-        patch[key] = thongTin[key]
-      }
-    }
-
-    const updated = { ...room, ...patch }
-    this._roomCache.set(String(roomId), updated)
-
-    if (supabase && Object.keys(patch).length > 0) {
-      try {
-        const { data, error } = await supabase
-          .from('rooms')
-          .update(patch)
-          .eq('id', String(roomId))
-          .select()
-          .maybeSingle()
-
-        if (!error && data) {
-          this._roomCache.set(String(roomId), { ...updated, ...data })
-          return { ...updated, ...data }
-        }
-      } catch {
-        // Fallback runtime cache
-      }
-    }
-
-    return updated
   }
 
   /**

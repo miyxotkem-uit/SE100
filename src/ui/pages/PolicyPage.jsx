@@ -1,6 +1,7 @@
 import gardenSide from '../assets/garden-side.png'
 import { useEffect, useState } from 'react'
 import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
+import { readRoomReplica } from '../room-replica-client.js'
 
 const policySections = [
   ['Đặt phòng & thanh toán', 'Khi xác nhận đặt phòng, lịch được giữ trong 15 phút. Trong thời gian này, vui lòng thanh toán cọc 30% hoặc toàn bộ 100%. Đúng 15 phút chưa thanh toán hoặc gửi biên nhận thì nhả lịch. Gửi biên nhận trong hạn: đã đặt, chờ duyệt và không áp dụng hạn 15 phút nữa; biên nhận sai hủy ngay.'],
@@ -17,16 +18,7 @@ export default function PolicyPage({ onBackToSearch, onContact }) {
 
   useEffect(() => {
     if (!SUPABASE_URL || !SUPABASE_KEY) return
-    fetch(`${SUPABASE_URL}/rest/v1/rooms?select=id,name,type,price,max_guests&order=id`, {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`
-      }
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error(`Supabase rooms returned ${response.status}`)
-        return response.json()
-      })
+    readRoomReplica({ select: 'id,name,type,price,max_guests' })
       .then((data) => { if (Array.isArray(data)) setRooms(data) })
       .catch((error) => console.warn('Không tải được sức chứa và giá phòng từ Supabase:', error))
   }, [])

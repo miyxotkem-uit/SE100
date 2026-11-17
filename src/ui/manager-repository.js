@@ -1,3 +1,5 @@
+import { readRoomReplica } from './room-replica-client.js'
+
 const URL = ((import.meta.env || {}).VITE_SUPABASE_URL || '').replace(/\/$/, '')
 const KEY = (import.meta.env || {}).VITE_SUPABASE_ANON_KEY || ''
 const SESSION_KEY = 'knock_manager_session'
@@ -75,7 +77,7 @@ async function request(path, options = {}) {
 
 export async function readManagerData() {
   const [rooms, bookings] = await Promise.all([
-    request('rooms?select=*&order=id'),
+    readRoomReplica(),
     request('bookings?select=*&order=created_at.desc'),
   ])
   return { rooms, bookings }
@@ -84,12 +86,6 @@ export async function readManagerData() {
 export async function readManagerBooking(id) {
   const rows = await request(`bookings?select=*&id=eq.${encodeURIComponent(id)}&limit=1`)
   if (rows.length !== 1) throw new Error('Không tìm thấy đơn đặt phòng.')
-  return rows[0]
-}
-
-export async function readManagerRoom(id) {
-  const rows = await request(`rooms?select=*&id=eq.${encodeURIComponent(id)}&limit=1`)
-  if (rows.length !== 1) throw new Error('Không tìm thấy phòng.')
   return rows[0]
 }
 
@@ -107,15 +103,6 @@ export async function updateManagerBooking(id, expectedStatus, patch) {
     body: JSON.stringify(patch),
   })
   return oneUpdatedRow(rows, 'Đơn')
-}
-
-export async function updateManagerRoom(id, expectedActive, nextActive) {
-  const rows = await request(`rooms?id=eq.${encodeURIComponent(id)}&is_active=eq.${expectedActive}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: JSON.stringify({ is_active: nextActive }),
-  })
-  return oneUpdatedRow(rows, 'Phòng')
 }
 
 export async function issueBookingOverride(phone, reason) {
