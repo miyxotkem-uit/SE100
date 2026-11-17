@@ -3,6 +3,7 @@ import './StaffPortal.css'
 import { readStaffData, signedIdentityUrl, staffAccessToken } from '../staff-client.js'
 import { approveTransfer, checkIn, checkOut, cancelBooking, checkoutQuote, cancellationQuote } from '../staff-operations.js'
 import { reviewApi } from '../review-api.js'
+import { donConChiemLich } from '../../domain/chinh-sach-dat-phong.ts'
 
 const STAFF_NAV = [
   ['overview', 'Tổng quan', '⌂'],
@@ -25,7 +26,8 @@ const statusName = (status) => ({
   huy: 'Đã hủy',
 }[status] || status || 'Chưa rõ')
 
-const activeOn = (booking, day) => !cancelled(booking) && booking.check_in <= day && booking.check_out > day
+const activeOn = (booking, day, now) => booking.check_in <= day && booking.check_out > day
+  && donConChiemLich(booking.status, booking.created_at, now)
 function exportToCsvFile(filename, headers, rows) {
   const bom = '\uFEFF'
   const csvContent = bom + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n')
@@ -112,7 +114,12 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
   const arrivals = liveBookings.filter((booking) => booking.status === 'da_dat' && booking.check_in <= today())
   const departures = liveBookings.filter((booking) => booking.status === 'da_nhan_phong' && booking.check_out <= today())
   const pendingPayments = bookings.filter((booking) => booking.status === 'cho_thanh_toan')
-  const roomsFreeToday = rooms.filter((room) => !liveBookings.some((booking) => roomsIn(booking).includes(String(room.id)) && activeOn(booking, today()))).length
+  const now = Date.now()
+  const currentDay = today()
+  const activeRooms = rooms.filter((room) => room.is_active !== false)
+  const bookingForRoomToday = (room) => liveBookings.find((booking) =>
+    roomsIn(booking).includes(String(room.id)) && activeOn(booking, currentDay, now))
+  const roomsFreeToday = activeRooms.filter((room) => !bookingForRoomToday(room)).length
   const upcoming = liveBookings.filter((booking) => booking.check_in >= today()).sort((a, b) => a.check_in.localeCompare(b.check_in)).slice(0, 3)
 
   const filtered = useMemo(() => bookings.filter((booking) => {
@@ -277,7 +284,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
                   <div className="staff-metrics compact">
                     <Metric label="Cần nhận phòng hôm nay" value={`${arrivals.length} · ${arrivals.reduce((n, b) => n + (Number(b.guests_count) || 0), 0)} khách`} detail="Đơn đã đặt đến hạn check-in" />
                     <Metric label="Cần trả phòng hôm nay" value={`${departures.length} · ${departures.reduce((n, b) => n + (Number(b.guests_count) || 0), 0)} khách`} detail="Khách đang lưu trú đến hạn" tone="gold" />
-                    <Metric label="Phòng còn trống" value={`${roomsFreeToday} / ${rooms.length}`} detail="Theo các đơn còn hiệu lực" />
+                    <Metric label="Phòng còn trống" value={`${roomsFreeToday} / ${activeRooms.length}`} detail="Theo các đơn còn hiệu lực" />
                   </div>
 
                   <div className="staff-grid-two overview-grid">
@@ -307,10 +314,10 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
 
                   <div className="staff-grid-two room-status-layout">
                     <section className="staff-panel">
-                      <PanelTitle eyebrow="TRẠNG THÁI PHÒNG" title={`${rooms.length} phòng`} />
+                        <PanelTitle eyebrow="TRẠNG THÁI PHÒNG" title={`${activeRooms.length} phòng`} />
                       <div className="staff-room-status-grid">
-                        {rooms.map((room) => {
-                          const booking = liveBookings.find((item) => roomsIn(item).includes(String(room.id)) && activeOn(item, today()))
+                        {activeRooms.map((room) => {
+                          const booking = bookingForRoomToday(room)
                           const status = !booking ? 'available' : booking.status === 'cho_thanh_toan' ? 'hold' : booking.status === 'da_nhan_phong' ? 'occupied' : 'confirmed'
                           return (
                             <button
@@ -347,7 +354,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
 
               {/* TAB 2: LỊCH PHÒNG */}
               {tab === 'calendar' && (
-                <Calendar rooms={rooms} bookings={bookings} roomName={roomName} onSelect={setSelected} />
+                <Calendar rooms={activeRooms} bookings={bookings} roomName={roomName} onSelect={setSelected} />
               )}
 
               {/* TAB 3: ĐẶT PHÒNG & NHẬN / TRẢ PHÒNG */}
@@ -784,6 +791,7 @@ function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, o
 
 function Calendar({ rooms, bookings, roomName, onSelect }) {
   const [week, setWeek] = useState(0)
+  const now = Date.now()
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date()
     date.setHours(12, 0, 0, 0)
@@ -822,7 +830,7 @@ function Calendar({ rooms, bookings, roomName, onSelect }) {
                   <small>Tối đa {room.max_guests || '—'} khách</small>
                 </th>
                 {days.map((day) => {
-                  const booking = bookings.find((item) => roomsIn(item).includes(String(room.id)) && activeOn(item, day))
+                  const booking = bookings.find((item) => roomsIn(item).includes(String(room.id)) && activeOn(item, day, now))
                   return (
                     <td key={day}>
                       {booking ? (
