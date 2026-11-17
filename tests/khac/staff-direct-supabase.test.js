@@ -8,7 +8,7 @@ const { pathToFileURL } = require('node:url')
 let vite
 let operations
 let envDir
-const envNames = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_ANON_KEY']
+const envNames = ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'SUPABASE_URL', 'SUPABASE_KEY', 'SUPABASE_ANON_KEY', 'NODE_ENV']
 const savedEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]))
 const savedGlobals = {
   fetch: global.fetch,
@@ -46,6 +46,7 @@ after(async () => {
     if (savedEnv[name] === undefined) delete process.env[name]
     else process.env[name] = savedEnv[name]
   }
+  assert.equal(process.env.NODE_ENV, savedEnv.NODE_ENV, 'NODE_ENV phải được khôi phục sau khi đóng Vite')
   for (const [name, value] of Object.entries(savedGlobals)) {
     if (value === undefined) delete global[name]
     else global[name] = value
