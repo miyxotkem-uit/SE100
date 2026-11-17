@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './ManagerPortal.css'
 
 import { managerOperations } from '../manager-operations.js'
+import { donConChiemLich } from '../../domain/chinh-sach-dat-phong.ts'
 
 const MANAGER_NAV = [
   ['overview', 'Tổng quan', '⌂'],
@@ -25,7 +26,8 @@ const statusName = (status) => ({
   huy: 'Đã hủy',
 }[status] || status || 'Chưa rõ')
 
-const activeOn = (booking, day) => !cancelled(booking) && booking.check_in <= day && booking.check_out > day
+const activeOn = (booking, day, now) => booking.check_in <= day && booking.check_out > day
+  && donConChiemLich(booking.status, booking.created_at, now)
 function exportToCsvFile(filename, headers, rows) {
   const bom = '\uFEFF'
   const csvContent = bom + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n')
@@ -129,7 +131,11 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   const arrivals = liveBookings.filter((booking) => booking.status === 'da_dat' && booking.check_in <= today())
   const departures = liveBookings.filter((booking) => booking.status === 'da_nhan_phong' && booking.check_out <= today())
   const activeRooms = rooms.filter((room) => room.is_active !== false)
-  const roomsFreeToday = activeRooms.filter((room) => !liveBookings.some((booking) => roomsIn(booking).includes(String(room.id)) && activeOn(booking, today()))).length
+  const now = Date.now()
+  const currentDay = today()
+  const bookingForRoomToday = (room) => liveBookings.find((booking) =>
+    roomsIn(booking).includes(String(room.id)) && activeOn(booking, currentDay, now))
+  const roomsFreeToday = activeRooms.filter((room) => !bookingForRoomToday(room)).length
   const pendingPayments = bookings.filter((booking) => booking.status === 'cho_thanh_toan')
 
   const filtered = useMemo(() => bookings.filter((booking) => {
@@ -316,7 +322,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                       <PanelTitle eyebrow="QUẢN TRỊ TRẠNG THÁI PHÒNG" title={`${rooms.length} phòng`} />
                       <div className="staff-room-status-grid">
                         {rooms.map((room) => {
-                          const booking = liveBookings.find((item) => roomsIn(item).includes(String(room.id)) && activeOn(item, today()))
+                          const booking = bookingForRoomToday(room)
                           const isInactive = room.is_active === false
                           const status = isInactive ? 'inactive' : 'active'
                           return (
