@@ -1,5 +1,6 @@
 // TD-07 (ADR-0003): giới hạn N02 không tự gửi quá 60 lệnh/phút tới API phòng ngoài.
-// shortcut: bộ đếm nằm trong tiến trình dongBoPhong.js; đúng khi đó là nơi duy nhất gọi API và chỉ một job chạy một lúc (khóa chạy của #131). Nếu thêm nơi gọi khác thì chuyển bộ đếm vào CSDL.
+// shortcut: boGioiHanChung giữ bộ đếm cho mọi client và mọi lượt đồng bộ trong cùng một tiến trình, không giữ qua tiến trình khác.
+// Đủ khi #131 chạy dongBoPhong.js mỗi lượt một lệnh /rooms và không dày hơn 60 lượt/phút; nếu chạy nhiều tiến trình hoặc thêm nơi gọi khác thì chuyển bộ đếm vào CSDL.
 function taoBoGioiHan({ toiDa = 60, cuaSoMs = 60_000, now = () => Date.now() } = {}) {
   const cacMoc = []
   return {
@@ -13,4 +14,6 @@ function taoBoGioiHan({ toiDa = 60, cuaSoMs = 60_000, now = () => Date.now() } =
   }
 }
 
-module.exports = { taoBoGioiHan }
+const boGioiHanChung = taoBoGioiHan()
+
+module.exports = { taoBoGioiHan, boGioiHanChung }

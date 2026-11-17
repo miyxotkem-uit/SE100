@@ -18,3 +18,29 @@ export async function readRoomReplica({
   if (!Array.isArray(rows) || !rows.length) throw new Error('Không tải được dữ liệu phòng: bản sao phòng trống.')
   return rows
 }
+
+// Trang kết quả: chỉ bán phòng có trong bản sao. Lỗi đọc trả về rooms rỗng kèm thông báo, không thay bằng phòng mẫu.
+export async function readResultRooms({ read = readRoomReplica } = {}) {
+  try {
+    const rows = await read()
+    return {
+      error: '',
+      rooms: rows.map((r) => {
+        const standardFromType = Number(String(r.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1])
+        return {
+          ...r,
+          id: String(r.id),
+          price: Number(r.price),
+          price_min: Number(r.price_min ?? r.price),
+          price_max: Number(r.price_max ?? r.price),
+          standard_guests: Number(r.standard_guests ?? standardFromType ?? 2),
+          max_guests: Number(r.max_guests ?? r.capacity ?? 2),
+          photos: Array.isArray(r.photos) && r.photos.length > 0 ? r.photos : [r.image].filter(Boolean),
+          amenities: Array.isArray(r.amenities) ? r.amenities : [],
+        }
+      }),
+    }
+  } catch (error) {
+    return { rooms: [], error: error?.message || 'Không tải được dữ liệu phòng.' }
+  }
+}

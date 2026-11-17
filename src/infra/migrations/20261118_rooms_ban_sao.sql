@@ -44,4 +44,45 @@ drop trigger if exists guard_booking_room_ids on public.bookings;
 create trigger guard_booking_room_ids before insert or update of room_id, room_ids on public.bookings
   for each row execute function public.guard_booking_room_ids();
 
+-- Áp cả ảnh chụp danh sách phòng trong một giao dịch: upsert và đánh ngừng phòng mất ở nguồn cùng thành công hoặc cùng
+-- hủy, nên bản sao không bao giờ có nửa phòng mang fetched_at mới còn phòng đã xóa vẫn is_active = true.
+create or replace function public.sync_rooms_snapshot(p_rooms jsonb, p_fetched_at timestamptz)
+returns text[] language plpgsql security definer set search_path = '' as $$
+declare v_removed text[];
+begin
+  if jsonb_typeof(p_rooms) is distinct from 'array' or jsonb_array_length(p_rooms) = 0 then
+    raise exception 'TD07_SYNC_EMPTY: Ảnh chụp danh sách phòng rỗng; giữ nguyên bản sao';
+  end if;
+  if p_fetched_at is null then
+    raise exception 'TD07_SYNC_FETCHED_AT: Thiếu thời điểm tải';
+  end if;
+
+  insert into public.rooms as r (id, name, type, description, price, price_min, price_max, standard_guests, max_guests,
+                                 amenities, image, photos, area, bed, is_active, fetched_at)
+  select s.id, s.name, s.type, s.description, s.price, s.price_min, s.price_max, coalesce(s.standard_guests, 2),
+         coalesce(s.max_guests, 2), coalesce(s.amenities, '{}'), s.image, coalesce(s.photos, '{}'), s.area, s.bed,
+         coalesce(s.is_active, true), p_fetched_at
+    from jsonb_to_recordset(p_rooms) as s(id text, name text, type text, description text, price numeric, price_min numeric,
+         price_max numeric, standard_guests int, max_guests int, amenities text[], image text, photos text[], area text,
+         bed text, is_active boolean)
+  on conflict (id) do update set
+    name = excluded.name, type = excluded.type, description = excluded.description, price = excluded.price,
+    price_min = excluded.price_min, price_max = excluded.price_max, standard_guests = excluded.standard_guests,
+    max_guests = excluded.max_guests, amenities = excluded.amenities, image = excluded.image, photos = excluded.photos,
+    area = excluded.area, bed = excluded.bed, is_active = excluded.is_active, fetched_at = excluded.fetched_at;
+
+  -- Không xóa dòng: bookings.room_id, reviews.room_id vẫn tham chiếu phòng đã bị hệ thống ngoài xóa.
+  with removed as (
+    update public.rooms set is_active = false, fetched_at = p_fetched_at
+     where id not in (select e->>'id' from jsonb_array_elements(p_rooms) as e)
+    returning id
+  )
+  select coalesce(array_agg(id order by id), '{}') into v_removed from removed;
+  return v_removed;
+end;
+$$;
+
+revoke all on function public.sync_rooms_snapshot(jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function public.sync_rooms_snapshot(jsonb, timestamptz) to service_role;
+
 commit;

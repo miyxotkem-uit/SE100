@@ -65,7 +65,7 @@ export default function LandingPage({ onFindRooms }) {
 
   useEffect(() => {
     if (!SUPABASE_URL || !SUPABASE_KEY) return
-    readRoomReplica({ select: 'id,name,type,description,price,max_guests,image,photos,amenities' })
+    readRoomReplica({ select: 'id,name,type,description,price,max_guests,image,photos,amenities,fetched_at' })
       .then((data) => {
         if (Array.isArray(data)) setSupabaseRooms(data)
       })

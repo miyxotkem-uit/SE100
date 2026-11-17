@@ -133,3 +133,34 @@ test('TD07 trình duyệt: bộ chuyển đọc bản sao báo lỗi khi HTTP l�
   await assert.rejects(readRoomReplica(opts({ message: 'x' }, 503)), /HTTP 503/)
   await assert.rejects(readRoomReplica({ baseUrl: '', publicKey: '' }), /Thiếu cấu hình/)
 })
+
+test('TD07 đồng bộ: RPC ghi bản sao lỗi thì báo lỗi, không ghi thẳng bảng, bản sao cũ không đổi', async () => {
+  await dongBoPhong({ api: apiGia(), db: supabase }) // ca trước đã xóa bản sao
+  const truoc = await new PhongRepository().docDanhSachPhong()
+  let soLanGoiRpc = 0
+  const db = {
+    rpc: async (ten, args) => {
+      soLanGoiRpc++
+      assert.equal(ten, 'sync_rooms_snapshot')
+      assert.ok(Array.isArray(args.p_rooms) && args.p_fetched_at)
+      return { data: null, error: { message: 'giả lỗi ở bước đánh ngừng phòng' } }
+    },
+    from: () => { throw new Error('dongBoPhong không được ghi thẳng bảng rooms') },
+  }
+  await assert.rejects(dongBoPhong({ api: apiGia({ rooms: require('../../src/infra/apiPhongGia.rooms.json').slice(1) }), db }), /giả lỗi/)
+  assert.equal(soLanGoiRpc, 1)
+  assert.deepEqual(await new PhongRepository().docDanhSachPhong(), truoc)
+})
+
+test('TD07 trang kết quả: bản sao trống hoặc đọc lỗi thì không có phòng nào để đặt và có thông báo lỗi', async () => {
+  const { readResultRooms, readRoomReplica } = await import('../../src/ui/room-replica-client.js')
+  const banSaoTrong = () => readRoomReplica({ baseUrl: 'https://td07.example.test', publicKey: 'public-test-key', fetchImpl: async () => ({ ok: true, status: 200, json: async () => [] }) })
+  assert.deepEqual(await readResultRooms({ read: banSaoTrong }), { rooms: [], error: 'Không tải được dữ liệu phòng: bản sao phòng trống.' })
+  const loiMang = await readResultRooms({ read: async () => { throw new Error('Không tải được dữ liệu phòng (HTTP 503).') } })
+  assert.deepEqual(loiMang.rooms, [])
+  assert.match(loiMang.error, /HTTP 503/)
+  const ok = await readResultRooms({ read: async () => [{ id: 'nook1', name: 'Nook 1', price: '1200000', type: 'Tiêu chuẩn 2 · Tối đa 3 khách', image: 'a.png', fetched_at: 't' }] })
+  assert.equal(ok.error, '')
+  assert.deepEqual(ok.rooms.map(({ id, price, price_min, standard_guests, photos, fetched_at }) => ({ id, price, price_min, standard_guests, photos, fetched_at })),
+    [{ id: 'nook1', price: 1200000, price_min: 1200000, standard_guests: 2, photos: ['a.png'], fetched_at: 't' }])
+})

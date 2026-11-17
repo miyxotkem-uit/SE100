@@ -13,20 +13,11 @@ async function dongBoPhong({ api = taoApiPhongClient(), db, now = () => new Date
   if (!phong.length) throw new Error('API phòng trả danh sách rỗng; giữ nguyên bản sao')
 
   const fetched_at = now().toISOString()
-  const dong = phong.map((p) => Object.fromEntries([...COT_PHONG.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]), ['fetched_at', fetched_at]]))
-  const { error: loiGhi } = await db.from('rooms').upsert(dong, { onConflict: 'id' })
-  if (loiGhi) throw new Error(`Không ghi được bản sao phòng: ${loiGhi.message}`)
-
-  const { data: hienCo, error: loiDoc } = await db.from('rooms').select('id')
-  if (loiDoc) throw new Error(`Không đọc được bản sao phòng: ${loiDoc.message}`)
-  const conTrenApi = new Set(phong.map((p) => p.id))
-  // Không xóa dòng: bookings.room_id, reviews.room_id vẫn tham chiếu tới phòng đã bị hệ thống ngoài xóa.
-  const daXoa = (hienCo || []).map((r) => r.id).filter((id) => !conTrenApi.has(id))
-  if (daXoa.length) {
-    const { error } = await db.from('rooms').update({ is_active: false, fetched_at }).in('id', daXoa)
-    if (error) throw new Error(`Không đánh dấu được phòng đã xóa: ${error.message}`)
-  }
-  return { soPhong: phong.length, phongDaXoa: daXoa, fetched_at }
+  const dong = phong.map((p) => Object.fromEntries(COT_PHONG.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])))
+  // Một RPC, một giao dịch: lỗi ở bất kỳ bước nào thì bản sao và fetched_at cũ giữ nguyên.
+  const { data: daXoa, error } = await db.rpc('sync_rooms_snapshot', { p_rooms: dong, p_fetched_at: fetched_at })
+  if (error) throw new Error(`Không ghi được bản sao phòng: ${error.message}`)
+  return { soPhong: phong.length, phongDaXoa: daXoa || [], fetched_at }
 }
 
 if (require.main === module) {

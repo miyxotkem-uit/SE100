@@ -18,7 +18,7 @@ export default function PolicyPage({ onBackToSearch, onContact }) {
 
   useEffect(() => {
     if (!SUPABASE_URL || !SUPABASE_KEY) return
-    readRoomReplica({ select: 'id,name,type,price,max_guests' })
+    readRoomReplica({ select: 'id,name,type,price,max_guests,fetched_at' })
       .then((data) => { if (Array.isArray(data)) setRooms(data) })
       .catch((error) => console.warn('Không tải được sức chứa và giá phòng từ Supabase:', error))
   }, [])

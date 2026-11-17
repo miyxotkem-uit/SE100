@@ -1,5 +1,5 @@
 // TD-07 (ADR-0003): bộ chuyển API phòng thật. API_PHONG_URL trỏ tới hệ thống ngoài hoặc bản giả apiPhongGia.js.
-const { taoBoGioiHan } = require('./boGioiHanGoi')
+const { boGioiHanChung } = require('./boGioiHanGoi')
 
 const LOI_GIOI_HAN = 'API_PHONG_GIOI_HAN'
 const LOI_NGUNG = 'API_PHONG_NGUNG'
@@ -27,7 +27,8 @@ function chuanHoaPhong(r) {
 
 function taoApiPhongClient({
   baseUrl = process.env.API_PHONG_URL || '',
-  boGioiHan = taoBoGioiHan(),
+  // Mặc định dùng chung một bộ đếm: tạo client mới không được mở thêm 60 lệnh/phút.
+  boGioiHan = boGioiHanChung,
   fetchImpl = (...args) => fetch(...args),
   timeoutMs = 10_000,
 } = {}) {
