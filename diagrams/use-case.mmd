@@ -5,15 +5,14 @@ flowchart LR
     QL([Chủ / Quản lý])
     LT([Nhân viên lễ tân])
     HTTT([Cổng thanh toán / Ngân hàng])
+    NGOAI([Hệ thống phòng ngoài - TD-07 dự kiến])
 
     subgraph HT_Homestay[Hệ thống Quản lý Homestay]
         UC1(Tìm kiếm và lọc phòng trống)
         UC2(Đặt phòng và thanh toán cọc)
         UC3(Hủy phòng và nhận hoàn cọc)
         UC4(Đánh giá trải nghiệm lưu trú)
-        UC5(Quản lý danh mục phòng và giá)
         UC6(Xác nhận check-in và check-out)
-        UC7(Khóa phòng bảo trì thủ công)
     end
 
     KH --> UC1
@@ -21,8 +20,13 @@ flowchart LR
     KH --> UC3
     KH --> UC4
 
+    UC5(Quản lý danh mục phòng và giá ở hệ thống ngoài)
+    UC7(Khóa phòng bảo trì ở hệ thống ngoài)
     QL --> UC5
     QL --> UC7
+    UC5 --> NGOAI
+    UC7 --> NGOAI
+    NGOAI -. dữ liệu phòng dự kiến đồng bộ .-> UC1
 
     LT --> UC6
 
