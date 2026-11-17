@@ -1328,6 +1328,12 @@
   gap: 16px;
 }
 
+.room-guest-allocation { display: grid; gap: 12px; }
+.room-guest-allocation h3 { margin: 0; font-family: Tinos, Georgia, serif; font-size: 19px; font-weight: 400; }
+.room-guest-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 100px; align-items: end; gap: 12px; }
+.room-guest-row > strong { align-self: center; font-size: 13px; }
+@media (max-width: 620px) { .room-guest-row { grid-template-columns: 1fr 1fr; } .room-guest-row > strong { grid-column: 1 / -1; } }
+
 .traveler-section {
   display: grid;
   gap: 12px;
