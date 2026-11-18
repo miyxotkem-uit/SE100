@@ -209,17 +209,38 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 11. `migrations/20261109_kiem_chuoi_trang.sql` (sau manager access và review RPC)
 12. `migrations/20261118_transfer_receipts.sql` (#129, sau bước 11)
 
-Trước khi áp #129, người phụ trách CSDL kiểm các đơn chờ duyệt trên môi trường đích và thống nhất cách đối soát biên nhận cũ với quản lý. Biên nhận chỉ lưu tên tệp hoặc URL cũ cần được đối chiếu trước khi áp, vì đường cập nhật thông thường sẽ khóa biên nhận và thông tin lịch.
+### Chuẩn bị dữ liệu cũ cho #129
+
+Người phụ trách CSDL thực hiện trước khi áp migration, trong thời gian tạm dừng ghi đơn từ ứng dụng cũ:
+
+1. Đối chiếu các đơn `cho_duyet_coc` với quản lý và lấy lại tệp gốc. Nếu có đơn cũ, lưu nguyên dữ liệu trước khi sửa đường dẫn bằng truy vấn dưới đây.
+2. Tạo bucket **riêng tư** `booking-receipts` trong Storage Dashboard nếu chưa có. Tải tệp đã đối chiếu bằng Dashboard hoặc Storage API của người quản trị theo đường dẫn `<booking_code>/<uuid>.jpg|png|pdf`. PostgreSQL chỉ lưu đường dẫn. Dùng Storage để lưu và kiểm tra tệp.
+3. Theo từng ID còn `cho_duyet_coc`, cập nhật `bookings.receipt_url` thành đường dẫn đã tải. Giữ nguyên trạng thái và các trường tiền. Nếu thiếu tệp gốc hoặc chưa đối soát được, tiếp tục xử lý đơn cũ trước khi áp.
+4. Chạy migration chính trên môi trường kiểm thử và kiểm quản lý mở tệp, nhập số tiền đối chiếu, duyệt được đơn. Migration dừng toàn bộ nếu còn đơn chờ duyệt thiếu tệp hợp lệ.
 
 ```sql
-select count(*) from public.bookings where status = 'cho_duyet_coc';
+select id, booking_code, receipt_url
+from public.bookings where status = 'cho_duyet_coc';
 ```
 
-Trong cùng giao dịch, migration lưu mã đơn, số tiền cọc, hoàn, khấu trừ và đường dẫn biên nhận cũ vào `public.bookings_pre129_pending` trước khi đưa các trường tiền về 0. Người phụ trách CSDL dùng bảng này để đối soát theo ID đơn. Bảng bật RLS và các vai trò API bị thu hồi quyền truy cập. Chạy lại migration giữ nguyên bản sao ban đầu.
+```sql
+begin;
+lock table public.bookings in share row exclusive mode;
+create table if not exists public.bookings_pre129_pending as
+select id, booking_code, deposit_paid, refund_amount, refund_deduction, receipt_url
+from public.bookings where status = 'cho_duyet_coc';
+alter table public.bookings_pre129_pending enable row level security;
+revoke all on table public.bookings_pre129_pending from public, anon, authenticated, service_role;
+commit;
+```
 
-Trigger chỉ cho tác vụ nền kết thúc giữ lịch của đơn `cho_duyet_coc` khai đã chuyển 100%, chưa nhận phòng và đã đến giờ checkout theo BR-01. Tác vụ dùng quyền CSDL `service_role` hoặc kết nối trực tiếp dưới chủ hàm trigger. Mốc là 12:00 giờ Việt Nam, hoặc 13:00 khi chọn `tra_muon`. Tiền đã xác minh vẫn bằng 0. Lịch chạy tác vụ thuộc #131.
+Migration giữ bản sao ban đầu nếu đã tạo, hoặc tự tạo khi chưa có. Sau bước kiểm biên nhận, migration đưa tiền cọc, số tiền hoàn và khấu trừ về 0. Quản lý duyệt và ghi tiền đã đối chiếu theo quy trình thường.
 
-Tệp upload thành công nhưng cập nhật đơn thất bại vẫn riêng tư, cần người quản trị dọn tệp không được đơn tham chiếu. Khách có quyền INSERT tệp vào hold còn hạn, nhân viên/quản lý có quyền SELECT. Trên môi trường đang có, người phụ trách kiểm các policy Storage cũ có cấp quyền rộng hơn hai policy mới không, vì các policy PostgreSQL cho phép được kết hợp bằng OR.
+Trigger dành chuyển vắng mặt và kết thúc giữ lịch của đơn `cho_duyet_coc` cho tác vụ nền dùng quyền CSDL `service_role` hoặc kết nối trực tiếp dưới chủ hàm trigger. Theo BR-01, đơn chưa nhận phòng khai chuyển 30% chuyển `no_show` sau 18:00 ngày nhận. Đơn khai chuyển 100% kết thúc ở mốc 12:00 ngày trả hoặc 13:00 khi chọn `tra_muon`, theo giờ Việt Nam. Tiền đã xác minh vẫn bằng 0. Lịch chạy tác vụ thuộc #131.
+
+Khách có quyền INSERT tệp vào hold còn hạn, nhân viên/quản lý có quyền SELECT. Schema `booking_receipts_private` chỉ chứa hàm nội bộ, giữ ngoài danh sách Exposed schemas của Data API. Trên môi trường đang có, người phụ trách kiểm các policy Storage cũ có cấp quyền rộng hơn hai policy mới không.
+
+Thử lại cùng một tệp trong phiên thanh toán dùng lại đường dẫn. Đổi tệp hoặc bỏ dở có thể để lại tệp riêng tư không được tham chiếu. Người quản trị dọn qua Storage sau khi hold tương ứng đã hết và kiểm lại đường dẫn chưa được đơn nào tham chiếu ngay trước khi xóa. Chính sách giới hạn theo từng tệp. Hạn mức theo đơn cần được nhóm chốt trước khi triển khai.
 
 Khi review migration thay đổi `bookings`, N02-A hoặc N02-C chạy harness PostgreSQL offline cùng với `npm test`. Thay đối số bằng đường dẫn đến package PGlite cài ngoài kho.
 

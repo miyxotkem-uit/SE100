@@ -3,13 +3,14 @@ const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const path = require('node:path')
 
-let receipts, createGuestBookingClient, createBookingRecord
+let receipts, createGuestBookingClient, createBookingRecord, guiBienNhanMotLan
 const receiptPath = 'BOOK-129/12345678-1234-1234-1234-123456789abc.pdf'
 before(async () => {
   const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../../src/ui', file)).href)
   receipts = await load('booking-receipts.js')
   ;({ createGuestBookingClient } = await load('guest-booking-client.js'))
   ;({ createBookingRecord } = await load('booking-record.js'))
+  ;({ guiBienNhanMotLan } = await load('booking-submit.js'))
 })
 
 test('biên nhận nhận đúng ba MIME và giới hạn 10 MB, từ chối tệp rỗng', () => {
@@ -69,7 +70,7 @@ test('thử lại PATCH chỉ nhận đơn đã lưu cùng mã, trạng thái v�
   assert.equal('room_id' in patch, false)
   const query = new URL(requests[1].url).searchParams
   assert.equal(query.get('booking_code'), 'eq.BOOK-129')
-  assert.equal(query.get('status'), 'eq.cho_duyet_coc')
+  assert.match(query.get('status'), /^in\.\(cho_duyet_coc,da_dat,/)
   assert.equal(query.get('receipt_url'), `eq.${receiptPath}`)
   assert.equal(query.get('select'), 'booking_code,status,receipt_url,deposit_paid')
 })
@@ -78,6 +79,44 @@ test('không coi PATCH rỗng là thành công khi không tìm thấy biên nh�
   const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
     fetchImpl: async () => Response.json([]) })
   await assert.rejects(client.save({ booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath }), /đã thay đổi trạng thái/)
+})
+
+test('hết giờ sau khi mất phản hồi PATCH vẫn đối chiếu biên nhận đã lưu', async () => {
+  const pending = { booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath }
+  const requests = []
+  const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
+    fetchImpl: async (url, options) => {
+      requests.push(options.method ?? 'GET')
+      if (options.method === 'PATCH') throw new TypeError('Mất phản hồi')
+      return Response.json(options.method === 'POST' ? {} : [pending])
+    } })
+  const ref = { current: null }
+  const args = { code: pending.booking_code, file: { type: 'application/pdf', size: 200 },
+    hetHan: () => false, taoDuongDan: () => receiptPath, taiLen: client.uploadReceipt,
+    luu: (path) => client.save({ ...pending, receipt_url: path }), docLai: client.findSubmittedReceipt }
+  await assert.rejects(guiBienNhanMotLan(ref, args), /Mất phản hồi/)
+  assert.deepEqual(await guiBienNhanMotLan(ref, { ...args, hetHan: () => true }), pending)
+  assert.deepEqual(requests, ['POST', 'PATCH', 'GET'])
+})
+
+test('mất phản hồi upload thì thử lại cùng đường dẫn; Storage báo tệp đã có thì gửi PATCH', async () => {
+  const pending = { booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath }
+  const uploaded = []
+  const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
+    fetchImpl: async (url, options) => {
+      if (options.method === 'PATCH') return Response.json([pending])
+      uploaded.push(url)
+      if (uploaded.length === 1) throw new TypeError('Mất phản hồi')
+      return Response.json({ code: 'ResourceAlreadyExists' }, { status: 409 })
+    } })
+  const ref = { current: null }
+  const args = { code: pending.booking_code, file: { type: 'application/pdf', size: 200 },
+    hetHan: () => false, taoDuongDan: () => receiptPath, taiLen: client.uploadReceipt,
+    luu: (path) => client.save({ ...pending, receipt_url: path }), docLai: client.findSubmittedReceipt }
+  await assert.rejects(guiBienNhanMotLan(ref, args), /Không tải được biên nhận/)
+  assert.deepEqual(await guiBienNhanMotLan(ref, args), pending)
+  assert.equal(uploaded.length, 2)
+  assert.equal(uploaded[0], uploaded[1])
 })
 
 test('đọc biên nhận dùng JWT và liên kết có hạn; URL cũ không được dùng làm đường dẫn', async () => {

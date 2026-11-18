@@ -35,8 +35,7 @@ export async function approveTransfer(id, depositAmount) {
     booking.status, booking.receipt_url, true, new Date(),
   )
   return conditionalBookingUpdate(id, booking.status, {
-    status: result.trangThaiMoi, deposit_paid: paid, deposit_percent: paid === total ? 100 : 30,
-    benefit: paid === total ? booking.benefit ?? null : null,
+    status: result.trangThaiMoi, deposit_paid: paid,
   })
 }
 
@@ -128,7 +127,7 @@ export async function cancelBooking(id, reason) {
   return conditionalBookingUpdate(id, booking.status, {
     status: result.trangThai,
     cancelled_at: new Date().toISOString(),
-    cancellation_reason: why || 'Nhân viên xác nhận hủy đơn',
+    cancellation_reason: why ? `Nhân viên hủy đơn: ${why}` : 'Nhân viên xác nhận hủy đơn',
     refund_amount: result.tienHoan,
     refund_deduction: result.tienKhauTru,
   })

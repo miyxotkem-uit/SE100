@@ -69,8 +69,7 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
     const paid = money(received, 'Tiền cọc đã nhận')
     const status = rules.xuLyChuyenKhoan('manager', booking.status, booking.payment_method, booking.receipt_url, paid, total, approved)
     const patch = approved
-      ? { status, deposit_paid: paid, deposit_percent: paid === total ? 100 : 30,
-          benefit: paid === total ? booking.benefit ?? null : null }
+      ? { status, deposit_paid: paid }
       : { status, cancelled_at: now().toISOString(), cancellation_reason: 'Quản lý từ chối chuyển khoản', refund_amount: 0, refund_deduction: 0, refund_status: 'khong_hoan' }
     return repo.updateManagerBooking(id, booking.status, patch)
   }

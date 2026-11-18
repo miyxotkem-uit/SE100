@@ -84,14 +84,16 @@ test('duyệt chuyển khoản ghi đúng tiền cọc và chỉ cập nhật đ
     if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'manager' } })
     if (options.method === 'PATCH') {
       patch = { url, body: JSON.parse(options.body) }
-      return Response.json([{ ...booking, ...patch.body }])
+      return Response.json([{ ...booking, ...patch.body, deposit_percent: 30, benefit: null }])
     }
     return Response.json([booking])
   }
   const updated = await operations.approveTransfer(booking.id, 300_000)
   assert.equal(updated.status, 'da_dat')
   assert.equal(patch.body.deposit_paid, 300_000)
-  assert.equal(patch.body.deposit_percent, 30)
+  assert.equal(updated.deposit_percent, 30)
+  assert.equal('deposit_percent' in patch.body, false)
+  assert.equal('benefit' in patch.body, false)
   assert.match(patch.url, /status=eq\.cho_duyet_coc/)
 })
 
@@ -101,11 +103,24 @@ test('duyệt trả đủ cập nhật tỷ lệ thực nhận để không xử
     receipt_url: 'receipt.pdf', total_price: 1_000_000, deposit_percent: 30 }
   global.fetch = async (url, options = {}) => {
     if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'manager' } })
-    return Response.json([options.method === 'PATCH' ? { ...booking, ...JSON.parse(options.body) } : booking])
+    return Response.json([options.method === 'PATCH' ? { ...booking, ...JSON.parse(options.body), deposit_percent: 100 } : booking])
   }
   const updated = await operations.approveTransfer(booking.id, 1_000_000)
   assert.equal(updated.deposit_paid, 1_000_000)
   assert.equal(updated.deposit_percent, 100)
+})
+
+test('lý do hủy thường do nhân viên nhập không bị nhận là từ chối chuyển khoản', async () => {
+  fakeSession()
+  const booking = { id: 'booking-cancel', status: 'cho_duyet_coc', deposit_paid: 0,
+    check_in: '2999-01-01', check_out: '2999-01-02' }
+  global.fetch = async (url, options = {}) => {
+    if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'staff' } })
+    return Response.json([options.method === 'PATCH' ? { ...booking, ...JSON.parse(options.body) } : booking])
+  }
+  const updated = await operations.cancelBooking(booking.id, 'Biên nhận không hợp lệ')
+  assert.equal(updated.cancellation_reason, 'Nhân viên hủy đơn: Biên nhận không hợp lệ')
+  assert.equal(updated.refund_amount, 0)
 })
 
 test('vai trò lưu trong trình duyệt không thay thế App Metadata từ Supabase Auth', async () => {

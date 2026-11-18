@@ -297,8 +297,7 @@ class NhanVienRepository {
     if (!Number.isSafeInteger(paid) || paid <= 0 || !Number.isSafeInteger(total)
       || (paid !== Math.round(total * 0.3) && paid !== total)) throw new Error('Tiền đã đối chiếu phải bằng 30% hoặc 100% tổng đơn.')
     const { data, error } = await supabase.from('bookings')
-      .update({ status: 'da_dat', deposit_paid: paid, deposit_percent: paid === total ? 100 : 30,
-        benefit: paid === total ? don.benefit ?? null : null })
+      .update({ status: 'da_dat', deposit_paid: paid })
       .eq('id', don.id).eq('status', 'cho_duyet_coc').select().maybeSingle()
     if (error) throw new Error(error.message)
     if (!data) throw new Error('Trạng thái đơn đã thay đổi, vui lòng tải lại.')

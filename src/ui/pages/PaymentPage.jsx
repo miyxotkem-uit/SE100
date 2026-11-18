@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import decorativeCode from '../assets/decorative-code.svg'
 import { calculateBookingPrice } from '../guest-pricing.js'
 import { receiptExtension } from '../booking-receipts.js'
@@ -13,6 +13,7 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
   const [secondsLeft, setSecondsLeft] = useState(15 * 60)
   const [warningDismissed, setWarningDismissed] = useState(false)
   const [receiptError, setReceiptError] = useState('')
+  const expiryReported = useRef(null)
   const nights = Math.max(search?.nights ?? 1, 1)
   const adults = Number(guest?.adultsCount ?? search?.adults) || 1
   const children = Number(guest?.childrenCount ?? search?.children) || 0
@@ -26,7 +27,9 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
     function tick() {
       const remaining = Math.max(0, Math.ceil((holdExpiresAt - Date.now()) / 1000))
       setSecondsLeft(remaining)
-      if (remaining <= 0 && !saving) onExpire()
+      if (remaining <= 0 && !saving && expiryReported.current !== holdExpiresAt && onExpire() !== false) {
+        expiryReported.current = holdExpiresAt
+      }
     }
     tick()
     const interval = window.setInterval(tick, 1000)

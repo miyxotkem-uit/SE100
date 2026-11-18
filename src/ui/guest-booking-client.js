@@ -8,23 +8,58 @@ export function isOverrideCodeValid(value) {
   return !code || UUID.test(code)
 }
 
+export function createReceiptPath(code, file) {
+  const extension = receiptExtension(file)
+  if (!code || code.includes('/')) throw new Error('Mã đơn không hợp lệ.')
+  return `${code}/${crypto.randomUUID()}.${extension}`
+}
+
 export function createGuestBookingClient({
   baseUrl = env.VITE_SUPABASE_URL || '',
   publicKey = env.VITE_SUPABASE_ANON_KEY || '',
   fetchImpl = (...args) => fetch(...args),
 } = {}) {
+  const bookingsUrl = `${baseUrl.replace(/\/$/, '')}/rest/v1/bookings`
+  const authHeaders = { apikey: publicKey, Authorization: `Bearer ${publicKey}` }
+
+  async function findSubmittedReceipt(code, receiptPath) {
+    if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
+    const query = new URLSearchParams({
+      booking_code: `eq.${code}`, status: 'in.(cho_duyet_coc,da_dat,da_huy,no_show,da_tra_phong)',
+      receipt_url: `eq.${receiptPath}`, select: 'booking_code,status,receipt_url,deposit_paid',
+    })
+    const response = await fetchImpl(`${bookingsUrl}?${query}`, { headers: authHeaders })
+    if (!response.ok) throw new Error('Không kiểm tra được biên nhận vừa gửi. Vui lòng thử lại.')
+    const records = await response.json()
+    if (!Array.isArray(records) || records.length > 1) throw new Error('Không xác định được kết quả gửi biên nhận.')
+    return records[0] ?? null
+  }
+
   return {
-    async uploadReceipt(code, file) {
+    findSubmittedReceipt,
+    async uploadReceipt(code, file, path = createReceiptPath(code, file)) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
       const extension = receiptExtension(file)
-      if (!code || code.includes('/')) throw new Error('Mã đơn không hợp lệ.')
-      const path = `${code}/${crypto.randomUUID()}.${extension}`
-      const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/storage/v1/object/${RECEIPT_BUCKET}/${encodeStoragePath(path)}`, {
-        method: 'POST',
-        headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}`, 'Content-Type': file.type },
-        body: file,
-      })
-      if (!response.ok) throw new Error('Không tải được biên nhận. Đơn vẫn đang chờ thanh toán, vui lòng thử lại.')
+      const [folder, name, extra] = path.split('/')
+      if (!code || folder !== code || extra !== undefined || !name?.endsWith(`.${extension}`)
+        || !UUID.test(name.slice(0, -extension.length - 1))) throw new Error('Đường dẫn biên nhận không hợp lệ.')
+      try {
+        const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/storage/v1/object/${RECEIPT_BUCKET}/${encodeStoragePath(path)}`, {
+          method: 'POST',
+          headers: { ...authHeaders, 'Content-Type': file.type },
+          body: file,
+        })
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}))
+          const alreadyExists = (response.status === 400 || response.status === 409)
+            && (['ResourceAlreadyExists', 'KeyAlreadyExists', 'Duplicate'].includes(error?.code)
+              || ['Duplicate', 'Asset Already Exists', 'The resource already exists'].includes(error?.error)
+              || ['The resource already exists', 'Asset Already Exists'].includes(error?.message))
+          if (!alreadyExists) throw new Error('Upload thất bại')
+        }
+      } catch {
+        throw new Error('Không tải được biên nhận. Đơn vẫn đang chờ thanh toán, vui lòng thử lại.')
+      }
       return path
     },
     // Dùng khi thử lại sau lần gửi lỗi: biết đơn đã được lưu chưa để không POST thêm.
@@ -53,7 +88,6 @@ export function createGuestBookingClient({
         if (!isOverrideCodeValid(overrideCode)) throw new Error('Mã duyệt vượt hạn mức không đúng định dạng. Hãy sao chép đầy đủ mã do quản lý cấp.')
         payload.admin_override_code = String(overrideCode ?? '').trim() || null
       }
-      const bookingsUrl = `${baseUrl.replace(/\/$/, '')}/rest/v1/bookings`
       const url = create ? bookingsUrl : `${bookingsUrl}?booking_code=eq.${encodeURIComponent(record.booking_code)}&status=eq.cho_thanh_toan`
       const response = await fetchImpl(url, {
         method: create ? 'POST' : 'PATCH',
@@ -72,15 +106,8 @@ export function createGuestBookingClient({
       let records = await response.json()
       // PATCH trước có thể đã thành công nhưng trình duyệt mất phản hồi.
       if (sendingReceipt && Array.isArray(records) && records.length === 0) {
-        const query = new URLSearchParams({
-          booking_code: `eq.${record.booking_code}`, status: 'eq.cho_duyet_coc',
-          receipt_url: `eq.${record.receipt_url}`, select: 'booking_code,status,receipt_url,deposit_paid',
-        })
-        const readResponse = await fetchImpl(`${bookingsUrl}?${query}`, {
-          headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
-        })
-        if (!readResponse.ok) throw new Error('Không kiểm tra được biên nhận vừa gửi. Vui lòng thử lại.')
-        records = await readResponse.json()
+        const received = await findSubmittedReceipt(record.booking_code, record.receipt_url)
+        if (received) records = [received]
       }
       if (!Array.isArray(records) || records.length !== 1) throw new Error('Đơn đã thay đổi trạng thái hoặc hết hạn. Vui lòng tải lại.')
       return records[0]

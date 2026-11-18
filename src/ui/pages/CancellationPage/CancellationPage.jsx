@@ -98,7 +98,7 @@ export default function CancellationPage({
         // refund_amount mặc định 0 trong CSDL nên chỉ tin số đã lưu khi đơn thật sự đã kết thúc.
         const daKetThuc = ['da_huy', 'no_show'].includes(b.status)
         const tinh = daKetThuc ? null : tinhHoanKhiHuy(b)
-        const depositPaid = b.status === 'cho_duyet_coc' ? 0 : Number(b.deposit_paid || 0)
+        const depositPaid = tinh?.depositPaid ?? Number(b.deposit_paid || 0)
         const refundAmount = daKetThuc ? Number(b.refund_amount || 0) : tinh.refundAmount
         const deduction = daKetThuc ? Number(b.refund_deduction || 0) : tinh.deduction
         const tiLe = daKetThuc ? (depositPaid > 0 ? Math.round(refundAmount * 100 / depositPaid) : 0) : tinh.tiLe

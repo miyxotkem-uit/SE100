@@ -170,10 +170,10 @@ class HuyPhongRepository {
       .eq('booking_code', bookingCode).maybeSingle()
     if (readError) throw new Error(readError.message)
     if (!booking) throw new Error(`Không tìm thấy đơn đặt phòng có mã ${bookingCode}`)
-    const paid = booking.status === 'cho_duyet_coc' ? 0 : Number(booking.deposit_paid ?? 0)
-    const refund = booking.status === 'cho_duyet_coc' ? 0
-      : refundAmount === undefined ? paid - deduction : Number(refundAmount)
-    const verifiedDeduction = booking.status === 'cho_duyet_coc' ? 0 : deduction
+    const waitingForVerification = booking.status === 'cho_duyet_coc'
+    const paid = Number(booking.deposit_paid ?? 0)
+    const refund = waitingForVerification ? 0 : (refundAmount === undefined ? paid - deduction : Number(refundAmount))
+    const verifiedDeduction = waitingForVerification ? 0 : deduction
     const { data, error } = await supabase.from('bookings').update({
       status: 'da_huy', cancelled_at: new Date().toISOString(), cancellation_reason: reason,
       refund_amount: refund, refund_deduction: verifiedDeduction,

@@ -18,9 +18,9 @@ import ManagerPortal from './pages/ManagerPortal.jsx'
 import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { calculateBookingPrice } from './guest-pricing.js'
-import { guestBookingClient } from './guest-booking-client.js'
+import { createReceiptPath, guestBookingClient } from './guest-booking-client.js'
 import { createBookingRecord } from './booking-record.js'
-import { chayMotLuot, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
+import { chayMotLuot, guiBienNhanMotLan, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
@@ -330,44 +330,57 @@ export default function App() {
     return guestBookingClient.save(record, { create })
   }
 
-  async function finishPayment() {
+  async function finishPayment(expiryOnly = false) {
     return chayMotLuot(confirmingRef, async () => {
       if (saving) return
-      if (!holdStartedAt || Date.now() >= holdStartedAt + THOI_GIAN_GIU_MS) {
-        navigate('expired')
-        return
-      }
+      const holdExpired = () => expiryOnly || !holdStartedAt || Date.now() >= holdStartedAt + THOI_GIAN_GIU_MS
       setSaving(true)
       setBookingError('')
       try {
-        let receiptPath
-        if (paymentMethod === 'bank') {
-          const uploaded = uploadedReceiptRef.current
-          if (uploaded?.code === bookingCode && uploaded.file === receipt) {
-            receiptPath = uploaded.path
-          } else {
-            receiptPath = await guestBookingClient.uploadReceipt(bookingCode, receipt)
-            uploadedReceiptRef.current = { code: bookingCode, file: receipt, path: receiptPath }
+        if (paymentMethod === 'bank' || uploadedReceiptRef.current?.patchStarted) {
+          const saved = await guiBienNhanMotLan(uploadedReceiptRef, {
+            code: bookingCode,
+            file: receipt,
+            hetHan: () => paymentMethod !== 'bank' || holdExpired(),
+            taoDuongDan: createReceiptPath,
+            taiLen: guestBookingClient.uploadReceipt,
+            luu: (receiptPath) => saveBookingToDatabase('cho_duyet_coc', { receiptPath }),
+            docLai: guestBookingClient.findSubmittedReceipt,
+          })
+          if (saved) {
+            setHoldStartedAt(null)
+            if (saved.status === 'cho_duyet_coc') navigate('pending')
+            else if (saved.status === 'da_dat' || saved.status === 'da_tra_phong') navigate('success')
+            else {
+              setBookingError('Biên nhận đã được tiếp nhận, nhưng đơn đã kết thúc.')
+              navigate('failed')
+            }
+            return
           }
         }
-        await saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_duyet_coc' : 'da_dat', { receiptPath })
+        if (holdExpired() || paymentMethod === 'bank') {
+          navigate('expired')
+          return
+        }
+        await saveBookingToDatabase('da_dat')
+        setHoldStartedAt(null)
+        navigate('redirect')
+        redirectTimer.current = window.setTimeout(() => {
+          redirectTimer.current = null
+          navigate('success', { replace: true })
+        }, 1400)
       } catch (err) {
         setBookingError(err.message)
+      } finally {
         setSaving(false)
-        return
       }
-      setSaving(false)
-      setHoldStartedAt(null)
-      if (paymentMethod === 'bank') {
-        navigate('pending')
-        return
-      }
-      navigate('redirect')
-      redirectTimer.current = window.setTimeout(() => {
-        redirectTimer.current = null
-        navigate('success', { replace: true })
-      }, 1400)
     })
+  }
+
+  function expirePayment() {
+    if (confirmingRef.current) return false
+    void finishPayment(true)
+    return true
   }
 
   const reviewRoute = parseReviewRoute()
@@ -452,7 +465,7 @@ export default function App() {
         {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={bookingDraft} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
-          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} saving={saving} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
+          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} saving={saving} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={expirePayment} isRedirecting={screen === 'redirect'} />
         )}
 
         {(screen === 'success' || screen === 'pending' || screen === 'failed' || screen === 'expired') && (

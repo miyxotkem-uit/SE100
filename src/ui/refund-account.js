@@ -1,8 +1,8 @@
-import { tiLeHoanCoc } from '../domain/chinh-sach-dat-phong.ts'
+import { tienCocDaXacMinh, tiLeHoanCoc } from '../domain/chinh-sach-dat-phong.ts'
 
 // Cùng công thức với LuatHuyPhongService.tinhTienHoan: tính trên tiền đã trả, đơn chưa thanh toán không hoàn.
 export function tinhHoanKhiHuy(booking, hienTai = new Date()) {
-  const depositPaid = booking.status === 'cho_duyet_coc' ? 0 : Number(booking.deposit_paid || 0)
+  const depositPaid = tienCocDaXacMinh(booking.status, Number(booking.deposit_paid || 0))
   const tiLe = ['cho_thanh_toan', 'cho_duyet_coc'].includes(booking.status) ? 0 : tiLeHoanCoc(booking.check_in, hienTai)
   const refundAmount = Math.round(depositPaid * tiLe / 100)
   return { depositPaid, tiLe, refundAmount, deduction: depositPaid - refundAmount }

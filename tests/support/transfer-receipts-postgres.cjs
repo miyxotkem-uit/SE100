@@ -58,6 +58,19 @@ async function main() {
     const { rows: [legacySnapshot] } = await db.query(`select id,booking_code,receipt_url,
       deposit_paid,refund_amount,refund_deduction from bookings where booking_code='LEGACY'`)
     const migration = fs.readFileSync(path.resolve(__dirname, '../../src/infra/migrations/20261118_transfer_receipts.sql'), 'utf8')
+    await check('migration dừng khi còn đơn cũ chưa gắn lại biên nhận', async () => {
+      await assert.rejects(db.exec(migration), /đối soát và gắn lại biên nhận/)
+      await db.exec('rollback')
+      const { rows: [pending] } = await db.query("select deposit_paid,receipt_url from bookings where booking_code='LEGACY'")
+      assert.equal(Number(pending.deposit_paid), 300000)
+      assert.equal(pending.receipt_url, 'legacy.pdf')
+    })
+    const dataGuide = fs.readFileSync(path.resolve(__dirname, '../../docs/du-lieu.md'), 'utf8')
+    const [snapshotSql] = dataGuide.match(/begin;\r?\nlock table public\.bookings[\s\S]*?\r?\ncommit;/)
+    await db.exec(snapshotSql)
+    await db.query("insert into storage.buckets (id,name,public) values ('booking-receipts','booking-receipts',false)")
+    await db.query("insert into storage.objects values ('booking-receipts',$1)", [receipt('LEGACY')])
+    await db.query("update bookings set receipt_url=$1 where booking_code='LEGACY'", [receipt('LEGACY')])
     await check('migration chạy được và chạy lại không lỗi', async () => { await db.exec(migration); await db.exec(migration) })
     await check('số tiền pending cũ được đưa về 0', async () => {
       const { rows: [pending] } = await db.query(`select deposit_paid,refund_amount,refund_deduction
@@ -75,6 +88,20 @@ async function main() {
         assert.equal(acl.allowed, false)
       }
     })
+    await check('quản lý duyệt được đơn cũ đã gắn lại tệp', async () => {
+      await approve('LEGACY', 'manager', 1000000)
+      const { rows: [approved] } = await db.query("select status,deposit_paid from bookings where booking_code='LEGACY'")
+      assert.equal(approved.status, 'da_dat')
+      assert.equal(Number(approved.deposit_paid), 1000000)
+    })
+    await check('hàm kiểm hold chỉ dùng trong policy Storage', async () => {
+      const { rows: [acl] } = await db.query(`select to_regprocedure('public.receipt_upload_allowed(text)') as exposed,
+        has_schema_privilege('anon', 'booking_receipts_private', 'USAGE') as schema_access`)
+      assert.equal(acl.exposed, null)
+      assert.equal(acl.schema_access, false)
+    })
+    // Các ca Storage bên dưới chỉ kiểm tệp phát sinh từ lượt đặt mới.
+    await db.query("delete from storage.objects where name=$1", [receipt('LEGACY')])
     await seed('VALID')
     await check('khách upload vào hold còn hạn', () => upload('VALID'))
     await check('khách không đọc được tệp, kể cả tệp mình upload', async () => {
@@ -143,6 +170,16 @@ async function main() {
       assert.equal(finished.actual_check_in, null)
       assert.equal(finished.actual_check_out, null)
     })
+    await check('tác vụ nền chuyển đơn chờ duyệt khai 30% sang vắng mặt sau mốc 18 giờ', async () => {
+      await db.exec(`insert into bookings (booking_code,status,deposit_paid,deposit_percent,check_in)
+        values ('NO-SHOW','cho_duyet_coc',0,30,(now() at time zone 'Asia/Ho_Chi_Minh')::date - 1),
+               ('STILL-HELD','cho_duyet_coc',0,30,(now() at time zone 'Asia/Ho_Chi_Minh')::date + 1)`)
+      const markNoShow = "update bookings set status='no_show' where booking_code=$1 returning status"
+      await assert.rejects(asRole('anon', null, markNoShow, ['NO-SHOW']), /Không đủ điều kiện chuyển vắng mặt/)
+      await assert.rejects(asRole('service_role', null, markNoShow, ['STILL-HELD']), /Không đủ điều kiện chuyển vắng mặt/)
+      const { rows: [ended] } = await asRole('service_role', null, markNoShow, ['NO-SHOW'])
+      assert.equal(ended.status, 'no_show')
+    })
     await check('không thay biên nhận trong lúc chờ duyệt', async () => {
       await assert.rejects(asRole('anon', null, "update bookings set receipt_url='fake.pdf' where booking_code='VALID'"), /Không được sửa biên nhận/)
     })
@@ -185,6 +222,11 @@ async function main() {
       await assert.rejects(submit('MISSING'), /Không đủ điều kiện tiếp nhận/)
       await upload('MISSING')
       await assert.rejects(asRole('anon', null, "update bookings set status='cho_duyet_coc',receipt_url=$1,deposit_paid=300000 where booking_code='MISSING'", [receipt('MISSING')]), /Không đủ điều kiện tiếp nhận/)
+    })
+    await check('không duyệt biên nhận chỉ gồm ký tự trắng', async () => {
+      await db.query(`insert into bookings (booking_code,status,deposit_paid,total_price,payment_method,receipt_url)
+        values ('BLANK-RECEIPT','cho_duyet_coc',0,1000000,'bank',$1)`, [' \t\n '])
+      await assert.rejects(approve('BLANK-RECEIPT', 'manager'), /Không đủ điều kiện duyệt/)
     })
     await check('không duyệt từ cho_thanh_toan và không tiếp nhận sau hạn', async () => {
       await assert.rejects(approve('MISSING', 'manager'), /Không đủ điều kiện duyệt/)
