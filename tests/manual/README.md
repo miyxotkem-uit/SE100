@@ -21,4 +21,4 @@ $env:NODE_OPTIONS='--require=./tests/support/td02-offline.cjs'
 node --test tests/manual/staff-booking-settlement.pglite.cjs
 ```
 
-Hai ca dùng PostgreSQL trong bộ nhớ để kiểm lưu đường dẫn ảnh và phí khi nhận/trả phòng, rồi kiểm chạy lại migration trên bảng đã có một phần cột và dữ liệu. Ca luồng có trigger quản lý và JWT giả lập. Nghiệm thu Supabase kiểm thử vẫn cần xác nhận chính sách truy cập và bucket Storage.
+Hai ca dùng PostgreSQL trong bộ nhớ để kiểm quyền ghi đường dẫn ảnh và phí khi nhận/trả phòng, rồi kiểm chạy lại migration trên bảng đã có một phần cột và dữ liệu. Ca phân quyền dùng các vai trò PostgreSQL và JWT giả lập để xác nhận khách vẫn tạo được đơn, khách bị chặn ghi cột quyết toán và nhân viên lưu được cả nhận lẫn trả phòng. Nghiệm thu Supabase kiểm thử vẫn cần xác nhận chính sách truy cập và bucket Storage.

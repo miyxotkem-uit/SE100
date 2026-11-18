@@ -6,20 +6,27 @@ const { PGlite } = require('@electric-sql/pglite')
 const sql = (path) => fs.readFileSync(path, 'utf8')
 const migrations = 'src/infra/migrations/'
 const settlement = sql(migrations + '20261118_staff_booking_settlement.sql')
+const settlementGuard = sql(migrations + '20261118_staff_booking_settlement_guard.sql')
 
-test('BR-03: schema từ kho lưu nhận và trả phòng cùng các khoản phí', async () => {
+test('BR-03: khách giữ được luồng đặt đơn, chỉ nhân viên được lưu phụ thu và đường dẫn ảnh', async () => {
   const db = new PGlite()
   try {
     await db.exec(sql('src/infra/schema.sql'))
     await db.exec(sql(migrations + '20261028_booking_additional_fee.sql'))
     await db.exec(`
+      CREATE ROLE anon;
       CREATE ROLE authenticated;
       CREATE SCHEMA auth;
       CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql
-        AS $$SELECT '{"app_metadata":{"role":"staff"}}'::jsonb$$;
+        AS $$SELECT nullif(current_setting('request.jwt.claims', true), '')::jsonb$$;
+      GRANT USAGE ON SCHEMA auth TO anon, authenticated;
+      GRANT SELECT, INSERT, UPDATE ON public.bookings TO anon, authenticated;
     `)
     await db.exec(sql(migrations + '20261029_manager_access.sql'))
     await db.exec(settlement)
+    await db.exec(settlementGuard)
+    await db.exec(settlementGuard)
+    await db.exec('SET ROLE anon')
     const { rows: [{ id, ...initial }] } = await db.query(`
       INSERT INTO bookings(guest_name, guest_phone, check_in, check_out, status,
                            room_price, total_price, deposit_percent, deposit_paid)
@@ -30,6 +37,23 @@ test('BR-03: schema từ kho lưu nhận và trả phòng cùng các khoản ph�
     assert.deepEqual(initial, {
       identity_path: null, early_checkin_fee: '0', late_checkout_fee: '0', additional_paid: '0',
     })
+    await assert.rejects(
+      db.query('UPDATE bookings SET early_checkin_fee = 100000 WHERE id = $1', [id]),
+      { code: '42501' },
+    )
+    await db.exec(`SET ROLE authenticated;
+      SET request.jwt.claims = '{"app_metadata":{"role":"customer"},"user_metadata":{"role":"staff"}}';
+    `)
+    await assert.rejects(
+      db.query('UPDATE bookings SET additional_paid = 100000 WHERE id = $1', [id]),
+      { code: '42501' },
+    )
+    await assert.rejects(
+      db.exec(`INSERT INTO bookings(guest_name, guest_phone, check_in, check_out, identity_path)
+        VALUES ('fixture', '0000000000', DATE '2026-11-20', DATE '2026-11-21', 'fixture/identity.png')`),
+      { code: '42501' },
+    )
+    await db.exec(`SET request.jwt.claims = '{"app_metadata":{"role":"staff"}}'`)
     const { rows: [arrival] } = await db.query(`
       UPDATE bookings
       SET status = 'da_nhan_phong', actual_check_in = '2026-11-20T13:00:00+07:00',

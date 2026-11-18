@@ -87,3 +87,21 @@ test('Đơn chờ duyệt ghi 100% và trả muộn giữ đến 13:00 theo tỷ
   assert.equal(result.status, 'da_tra_phong');
   assert.equal(result.deposit_paid, 0);
 });
+
+test('Tác vụ báo đơn có quyền lợi sai và vẫn kết thúc giữ lịch cho đơn hợp lệ', async () => {
+  const { app, gieoDon, datRepo } = await taoBoKiemThu();
+  const invalid = await gieoDon({
+    booking_code: 'BK-QUYEN-LOI-SAI', created_at: '2026-11-02T00:00:00Z',
+    deposit_percent: 100, deposit_paid: 2_400_000, benefit: '',
+  });
+  await gieoDon({
+    booking_code: 'BK-HOP-LE', deposit_percent: 100, deposit_paid: 2_400_000, benefit: null,
+  });
+  const results = await app.xuLyDonQuaHan(new Date('2026-11-12T12:00:00+07:00'));
+  assert.equal(results.length, 2);
+  assert.equal(results[0].bookingCode, invalid.booking_code);
+  assert.match(results[0].warning, /Dữ liệu đơn không hợp lệ/);
+  assert.equal(results[1].booking_code, 'BK-HOP-LE');
+  assert.equal(results[1].status, 'da_tra_phong');
+  assert.deepEqual(await datRepo.docDatPhongTheoMa(invalid.booking_code), invalid);
+});

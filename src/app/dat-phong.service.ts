@@ -376,6 +376,7 @@ export class DatPhongUseCase {
   // Điểm vào cho scheduler; không chạy hoặc ghi vào CSDL thật trong phiên agent.
   async xuLyDonQuaHan(hienTai = new Date()): Promise<any[]> {
     if (!this.datPhongRepo.docDanhSachDatPhong) throw new Error('Repository chưa hỗ trợ danh sách đơn');
+    if (!Number.isFinite(hienTai.getTime())) throw new RangeError('Thời điểm không hợp lệ');
     const results = [];
     for (const don of await this.datPhongRepo.docDanhSachDatPhong()) {
       if (!['cho_thanh_toan', 'cho_duyet_coc', 'da_dat'].includes(don.status)) continue;
@@ -383,16 +384,26 @@ export class DatPhongUseCase {
         results.push({ bookingCode: don.booking_code || don.bookingCode, warning: 'Thiếu tỷ lệ thanh toán, cần quản lý xác minh' });
         continue;
       }
-      const next = trangThaiQuaHan({
-        status: don.status, checkIn: don.check_in || don.checkIn, checkOut: don.check_out || don.checkOut,
-        createdAt: don.created_at || don.createdAt,
-        depositPercent: Number(don.deposit_percent ?? don.depositPercent) as 30 | 100,
-        benefit: don.benefit ?? null,
-        tienTraTruoc: {
-          tongTienDon: Number(don.total_price ?? don.totalPrice),
-          tienCocDaTra: Number(don.deposit_paid ?? don.depositPaid),
-        },
-      }, hienTai);
+      let next;
+      try {
+        next = trangThaiQuaHan({
+          status: don.status, checkIn: don.check_in || don.checkIn, checkOut: don.check_out || don.checkOut,
+          createdAt: don.created_at || don.createdAt,
+          depositPercent: Number(don.deposit_percent ?? don.depositPercent) as 30 | 100,
+          benefit: don.benefit ?? null,
+          tienTraTruoc: {
+            tongTienDon: Number(don.total_price ?? don.totalPrice),
+            tienCocDaTra: Number(don.deposit_paid ?? don.depositPaid),
+          },
+        }, hienTai);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        results.push({
+          bookingCode: don.booking_code || don.bookingCode,
+          warning: `Dữ liệu đơn không hợp lệ, cần quản lý xác minh: ${error.message}`,
+        });
+        continue;
+      }
       if (next === don.status) continue;
       const extra = next === 'da_tra_phong' ? { completed_at: hienTai.toISOString() } : {
         cancelled_at: hienTai.toISOString(),

@@ -201,7 +201,7 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong SQL Editor sau khi review, agent không chạy):
 
 1. `src/infra/schema.sql` — chỉ phần CREATE TABLE và RLS khi dựng mới; với bảng đang có thì chỉ chạy khối `ALTER TABLE … ADD COLUMN IF NOT EXISTS` ở cuối, không chạy lại phần nạp dữ liệu mẫu.
-2. `migrations/20261028_booking_additional_fee.sql` và `migrations/20261118_staff_booking_settlement.sql` để bổ sung các cột dùng khi nhận/trả phòng.
+2. Áp `migrations/20261028_booking_additional_fee.sql` và `migrations/20261118_staff_booking_settlement.sql` để bổ sung các cột nhận/trả phòng. Sau đó áp `migrations/20261118_staff_booking_settlement_guard.sql` để giới hạn ghi đường dẫn ảnh, hai khoản phụ thu theo giờ và tiền thu thêm cho staff/manager hoặc vai trò quản trị tin cậy.
 3. `migrations/20261028_staff_identity_storage.sql` (migration chỉ tạo policy, không tạo bucket `guest-identification`)
 4. `migrations/20261029_manager_access.sql`
 5. `migrations/20261029_refund_account_once.sql`
@@ -213,6 +213,8 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 11. `migrations/20261109_kiem_chuoi_trang.sql` (sau manager access và review RPC)
 
 Đơn đã thanh toán mà `deposit_percent` không phải 30 hoặc 100 (dữ liệu tạo trước khi có cột) bị `xuLyDonQuaHan()` bỏ qua kèm cảnh báo "Thiếu tỷ lệ thanh toán, cần quản lý xác minh"; mã không suy tỷ lệ từ số tiền.
+
+Tác vụ cũng cảnh báo và bỏ qua từng đơn có quyền lợi hoặc ngày không hợp lệ để quản lý đối soát. Các đơn hợp lệ trong cùng lượt vẫn được xử lý.
 
 ## 10. Lưu ý preflight và hồ sơ môi trường từ main
 
