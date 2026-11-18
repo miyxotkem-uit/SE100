@@ -78,13 +78,20 @@ test('test_BR02_dung_15_phut_tu_dong_huy_ghi_ly_do_nha_lich_va_khong_hoan', asyn
 for (const hopLe of [true, false]) {
   test(`test_BR02_bien_nhan_cho_duyet_khong_het_han_15_phut_duyet_${hopLe}`, async () => {
     const f = await taoBoKiemThu();
-    const don = await f.app.datPhong(yeuCauDat({ paymentMethod: 'bank' }));
+    const don = await f.app.datPhong(yeuCauDat({
+    paymentMethod: 'bank',
+    depositPercent: 100,
+    }));
     await f.app.ghiNhanThanhToan(don.booking_code, 'bien-nhan.png', sau(14 * phut));
     assert.deepEqual(await f.app.xuLyDonQuaHan(sau(60 * phut)), []);
     assert.deepEqual((await f.phongTrong(sau(60 * phut))).map(p => p.id), ['nook2']);
-    const kq = await f.app.duyetCoc(don.booking_code, hopLe, sau(61 * phut));
+    const soTienDaDoiChieu = hopLe ? 720_000 : undefined;
+    const kq = await f.app.duyetCoc(
+    don.booking_code, hopLe, sau(61 * phut), soTienDaDoiChieu,
+    );
     assert.equal(kq.status, hopLe ? 'da_dat' : 'da_huy');
     assert.equal(kq.receipt_url, 'bien-nhan.png');
+    assert.equal(kq.deposit_paid, hopLe ? 720_000 : 0);
     if (!hopLe) {
       assert.equal(kq.cancelled_at, sau(61 * phut).toISOString());
       assert.match(kq.cancellation_reason, /Biên nhận không hợp lệ/);
