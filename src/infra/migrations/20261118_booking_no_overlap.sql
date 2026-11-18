@@ -6,7 +6,7 @@ begin;
 create extension if not exists btree_gist with schema extensions;
 
 -- Dừng nếu dữ liệu cũ vi phạm, không đổi dữ liệu nào; người phụ trách đối chiếu danh sách trong lỗi.
--- Giữ chỗ cho_thanh_toan quá 15 phút chưa có biên nhận không tính là chiếm lịch (như 20261103).
+-- Giữ chỗ cho_thanh_toan quá 15 phút chưa có biên nhận không tính là chiếm lịch (như 20261108: biên nhận chỉ có khoảng trắng, tab, xuống dòng là rỗng).
 do $$
 declare v_list text;
 begin
@@ -23,9 +23,9 @@ begin
     where a.status in ('cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong')
       and b.status in ('cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong')
       and not (a.status = 'cho_thanh_toan' and a.created_at <= now() - interval '15 minutes'
-        and nullif(pg_catalog.btrim(coalesce(a.receipt_url, '')), '') is null)
+        and coalesce(a.receipt_url, '') !~ '\S')
       and not (b.status = 'cho_thanh_toan' and b.created_at <= now() - interval '15 minutes'
-        and nullif(pg_catalog.btrim(coalesce(b.receipt_url, '')), '') is null);
+        and coalesce(b.receipt_url, '') !~ '\S');
   if v_list is not null then
     raise exception 'R128_PREFLIGHT_OVERLAP: Có đơn trùng lịch cùng phòng: %', v_list;
   end if;
@@ -39,14 +39,14 @@ begin
 end;
 $$;
 
--- Giữ chỗ hết hạn vẫn mang trạng thái mở sẽ làm constraint chặn oan; dọn theo đúng điều kiện của 20261104.
+-- Giữ chỗ hết hạn vẫn mang trạng thái mở sẽ làm constraint chặn oan; dọn theo đúng điều kiện của 20261108.
 update public.bookings
   set status = 'da_huy', cancelled_at = now(),
     cancellation_reason = 'Hết hạn giữ phòng 15 phút',
     refund_amount = 0, refund_status = 'khong_hoan'
   where status = 'cho_thanh_toan'
     and created_at <= now() - interval '15 minutes'
-    and nullif(pg_catalog.btrim(coalesce(receipt_url, '')), '') is null;
+    and coalesce(receipt_url, '') !~ '\S';
 
 alter table public.bookings add constraint bookings_booking_code_key unique (booking_code);
 
@@ -70,7 +70,7 @@ begin
       and daterange(check_in, check_out, '[)') && daterange(new.check_in, new.check_out, '[)')
       and status = 'cho_thanh_toan'
       and created_at <= now() - interval '15 minutes'
-      and nullif(pg_catalog.btrim(coalesce(receipt_url, '')), '') is null
+      and coalesce(receipt_url, '') !~ '\S'
       and id is distinct from new.id;
   return new;
 end;
