@@ -1,3 +1,5 @@
+import { RECEIPT_BUCKET, receiptExtension, encodeStoragePath } from './booking-receipts.js'
+
 const env = import.meta.env || {}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -12,6 +14,19 @@ export function createGuestBookingClient({
   fetchImpl = (...args) => fetch(...args),
 } = {}) {
   return {
+    async uploadReceipt(code, file) {
+      if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
+      const extension = receiptExtension(file)
+      if (!code || code.includes('/')) throw new Error('Mã đơn không hợp lệ.')
+      const path = `${code}/${crypto.randomUUID()}.${extension}`
+      const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/storage/v1/object/${RECEIPT_BUCKET}/${encodeStoragePath(path)}`, {
+        method: 'POST',
+        headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}`, 'Content-Type': file.type },
+        body: file,
+      })
+      if (!response.ok) throw new Error('Không tải được biên nhận. Đơn vẫn đang chờ thanh toán, vui lòng thử lại.')
+      return path
+    },
     // Dùng khi thử lại sau lần gửi lỗi: biết đơn đã được lưu chưa để không POST thêm.
     async exists(code) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
@@ -45,7 +60,19 @@ export function createGuestBookingClient({
         if (/\bTD02_CODE_NOT_ALLOWED\b/i.test(message)) throw new Error('Mã duyệt chỉ được dùng khi tạo đơn mới. Hãy tải lại thông tin đơn trước khi tiếp tục thanh toán.')
         throw new Error('Không lưu được đơn. Vui lòng kiểm tra thông tin, lịch phòng và thử lại.')
       }
-      const records = await response.json()
+      let records = await response.json()
+      // PATCH trước có thể đã thành công nhưng trình duyệt mất phản hồi.
+      if (!create && record.status === 'cho_duyet_coc' && Array.isArray(records) && records.length === 0) {
+        const query = new URLSearchParams({
+          booking_code: `eq.${record.booking_code}`, status: 'eq.cho_duyet_coc',
+          receipt_url: `eq.${record.receipt_url}`, select: '*',
+        })
+        const readResponse = await fetchImpl(`${bookingsUrl}?${query}`, {
+          headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
+        })
+        if (!readResponse.ok) throw new Error('Không kiểm tra được biên nhận vừa gửi. Vui lòng thử lại.')
+        records = await readResponse.json()
+      }
       if (!Array.isArray(records) || records.length !== 1) throw new Error('Đơn đã thay đổi trạng thái hoặc hết hạn. Vui lòng tải lại.')
       return records[0]
     },

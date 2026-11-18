@@ -10,6 +10,9 @@ Luật được người điều khiển chốt ngày 29/10/2026. Tài liệu n�
 - Đúng mốc 15 phút chưa thanh toán thành công hoặc tiếp nhận biên nhận: `da_huy`, nhả lịch. Thử lại thanh toán không gia hạn.
 - Tiếp nhận biên nhận chuyển khoản trong hạn: `cho_duyet_coc`, đã đặt thành công nhưng chưa được chủ duyệt; tiếp tục chiếm lịch và không áp dụng hạn 15 phút. Duyệt hợp lệ → `da_dat`; biên nhận sai → hủy ngay, ghi lý do và nhả lịch. Biên nhận sai không được coi là tiền đã xác minh để hoàn.
 - VNPAY xác nhận thành công trong hạn → `da_dat`.
+- Cập nhật Câu 1 ngày 17/11/2026, hạng mục #129. Chuyển khoản chỉ ghi `deposit_paid` khi quản lý duyệt. Khách gửi biên nhận thì tiền đã xác minh bằng 0. Nhân viên và quản lý đọc được biên nhận, chỉ quản lý duyệt hoặc từ chối.
+- Biên nhận JPG, PNG hoặc PDF tối đa 10 MB nằm trong bucket riêng tư `booking-receipts`. Khách có mã đơn còn hạn chỉ được tải lên; liên kết đọc ký bằng phiên nhân viên/quản lý hết hạn sau 300 giây, cùng thời hạn kỹ thuật hiện dùng cho ảnh giấy tờ.
+- Khi hủy hoặc từ chối đơn `cho_duyet_coc`, không phát sinh hoàn từ số tiền khách tự khai, kể cả dữ liệu được ghi trước khi sửa #129.
 - Chọn trả 30% hoặc 100% tổng tiền. Tiền hoàn tính trên số tiền đã trả, không tính phần còn nợ.
 
 ## Hủy và hoàn cọc (BR-01)

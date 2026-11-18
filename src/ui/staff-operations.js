@@ -1,7 +1,7 @@
 import { LuatNhanVienService } from '../domain/luat-nhan-vien.service.ts'
 import { LuatHuyPhongService } from '../domain/luat-huy-phong.service.ts'
 import {
-  conditionalBookingUpdate, readBooking, removeIdentity, uploadIdentity,
+  conditionalBookingUpdate, readBooking, removeIdentity, uploadIdentity, staffAccessToken,
 } from './staff-client.js'
 
 const staffRules = new LuatNhanVienService()
@@ -21,6 +21,7 @@ function checkRate(value) {
 }
 
 export async function approveTransfer(id, depositAmount) {
+  await staffAccessToken(true)
   const booking = await readBooking(id)
   if (!['bank', 'chuyen_khoan'].includes(booking.payment_method)) {
     throw new RangeError('Chỉ duyệt đơn thanh toán chuyển khoản.')
@@ -34,7 +35,8 @@ export async function approveTransfer(id, depositAmount) {
     booking.status, booking.receipt_url, true, new Date(),
   )
   return conditionalBookingUpdate(id, booking.status, {
-    status: result.trangThaiMoi, deposit_paid: paid,
+    status: result.trangThaiMoi, deposit_paid: paid, deposit_percent: paid === total ? 100 : 30,
+    benefit: paid === total ? booking.benefit ?? null : null,
   })
 }
 

@@ -47,10 +47,11 @@ test('Gửi biên nhận trong hạn → chờ duyệt → duyệt hợp lệ ho
   const { app, record } = fixture();
   const pending = await app.ghiNhanThanhToan('BK-1', 'receipt.png', new Date('2026-11-01T00:14:59Z'));
   assert.equal(pending.status, 'cho_duyet_coc');
-  assert.equal(pending.deposit_paid, 300000);
+  assert.equal(pending.deposit_paid, 0);
   assert.deepEqual(await app.xuLyDonQuaHan(new Date('2026-11-01T01:00:00Z')), []);
   await app.duyetCoc('BK-1', true);
   assert.equal(record().status, 'da_dat');
+  assert.equal(record().deposit_paid, 300000);
   const invalid = fixture('cho_duyet_coc');
   const cancelled = await invalid.app.duyetCoc('BK-1', false);
   assert.equal(cancelled.status, 'da_huy');

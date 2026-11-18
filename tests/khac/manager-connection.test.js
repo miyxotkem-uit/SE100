@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 
 const fixed = new Date('2026-11-10T03:00:00.000Z')
 const room = { id: 'P1', name: 'Phòng 1', type: 'Tiêu chuẩn', price: 1000000, max_guests: 3, standard_guests: 2, is_active: true }
-const pending = { id: 'B1', booking_code: 'B1', room_id: 'P1', room_ids: ['P1'], status: 'cho_thanh_toan', payment_method: 'bank', receipt_url: 'receipt', total_price: 2000000, deposit_paid: 0, additional_paid: 0, check_in: '2026-11-12', check_out: '2026-11-14', created_at: fixed.toISOString() }
+const pending = { id: 'B1', booking_code: 'B1', room_id: 'P1', room_ids: ['P1'], status: 'cho_duyet_coc', payment_method: 'bank', receipt_url: 'receipt', total_price: 2000000, deposit_paid: 0, additional_paid: 0, check_in: '2026-11-12', check_out: '2026-11-14', created_at: fixed.toISOString() }
 
 function mockRepo(booking = pending) {
   let currentBooking = { ...booking }

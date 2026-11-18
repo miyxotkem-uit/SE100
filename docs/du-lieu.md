@@ -185,7 +185,7 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 
 ## 8. Lệch giữa mã và schema (cần xử lý)
 
-- `App.jsx`/use case tiếp nhận biên nhận thành `cho_duyet_coc`, trong khi luật quản lý/nhân viên và trigger duyệt còn yêu cầu `cho_thanh_toan`. `20261109_kiem_chuoi_trang.sql` chỉ sửa kiểm chuỗi trắng, chưa sửa sự lệch trạng thái này.
+- #129 đồng bộ tiếp nhận và duyệt chuyển khoản thành `cho_duyet_coc`. Migration `20261118_transfer_receipts.sql` tạo bucket riêng tư `booking-receipts`, kiểm tệp và hạn giữ trong trigger, chỉ cho quản lý ghi tiền lúc duyệt. Cần áp dụng migration trên môi trường kiểm thử sau review để nghiệm thu quyền thật.
 - `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`, nhưng khối `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS` ở cuối tệp và các migration chưa bổ sung cột này cho bảng được dựng từ trước. Chỉ chạy khối `ALTER TABLE` hiện tại sẽ không thêm `completed_at` cho bảng cũ; cần migration bổ sung riêng sau khi nhóm review.
 - `staff-operations.js` ghi các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid` nhưng `schema.sql` và migrations **chưa tạo** các cột này. Trên CSDL dựng từ kho, check-in/check-out qua cổng nhân viên sẽ bị PostgREST từ chối. Cần thêm migration hoặc sửa mã; nhóm quyết định.
 - `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
@@ -207,6 +207,9 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 9. `migrations/20261107_review_rpc.sql`
 10. `migrations/20261108_td02_kiem_chuoi_trang.sql`
 11. `migrations/20261109_kiem_chuoi_trang.sql` (sau manager access và review RPC)
+12. `migrations/20261118_transfer_receipts.sql` (#129, sau bước 11)
+
+Migration #129 xóa số tiền tự khai trên đơn còn `cho_duyet_coc`. Các tên tệp hoặc URL biên nhận cũ chưa nằm trong bucket riêng tư cần người quản lý đối chiếu, tải lại bằng quy trình quản trị trước khi duyệt. Tệp upload thành công nhưng cập nhật đơn thất bại vẫn riêng tư, cần người quản trị dọn tệp không được đơn tham chiếu. Khách có quyền INSERT tệp vào hold còn hạn, nhân viên/quản lý có quyền SELECT; không cấp UPDATE/DELETE cho khách. Trên môi trường đang có, người phụ trách kiểm các policy Storage cũ có cấp quyền rộng hơn hai policy mới không, vì các policy PostgreSQL cho phép được kết hợp bằng OR.
 
 Đơn đã thanh toán mà `deposit_percent` không phải 30 hoặc 100 (dữ liệu tạo trước khi có cột) bị `xuLyDonQuaHan()` bỏ qua kèm cảnh báo "Thiếu tỷ lệ thanh toán, cần quản lý xác minh"; mã không suy tỷ lệ từ số tiền.
 

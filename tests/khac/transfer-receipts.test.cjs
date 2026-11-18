@@ -1,0 +1,89 @@
+const { test, before } = require('node:test')
+const assert = require('node:assert/strict')
+const { pathToFileURL } = require('node:url')
+const path = require('node:path')
+
+let receipts, createGuestBookingClient, createBookingRecord
+const receiptPath = 'BOOK-129/12345678-1234-1234-1234-123456789abc.pdf'
+before(async () => {
+  const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../../src/ui', file)).href)
+  receipts = await load('booking-receipts.js')
+  ;({ createGuestBookingClient } = await load('guest-booking-client.js'))
+  ;({ createBookingRecord } = await load('booking-record.js'))
+})
+
+test('biên nhận nhận đúng ba MIME và giới hạn 10 MB, từ chối tệp rỗng', () => {
+  for (const [type, extension] of [['image/jpeg', 'jpg'], ['image/png', 'png'], ['application/pdf', 'pdf']]) {
+    assert.equal(receipts.receiptExtension({ type, size: 10 * 1024 * 1024 }), extension)
+  }
+  for (const file of [null, { type: 'text/html', size: 100 }, { type: 'image/png', size: 0 },
+    { type: 'image/png', size: 10 * 1024 * 1024 + 1 }]) {
+    assert.throws(() => receipts.receiptExtension(file), RangeError)
+  }
+})
+
+test('upload gửi nội dung tệp, không dùng tên tệp làm địa chỉ biên nhận', async () => {
+  const file = { name: '../../receipt.pdf', type: 'application/pdf', size: 200 }
+  let uploaded
+  const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
+    fetchImpl: async (url, options) => { uploaded = { url, options }; return Response.json({}) } })
+  const storedPath = await client.uploadReceipt('BOOK-129', file)
+  assert.match(storedPath, /^BOOK-129\/[0-9a-f-]{36}\.pdf$/)
+  assert.equal(uploaded.url, `https://receipts.invalid/storage/v1/object/booking-receipts/${storedPath}`)
+  assert.equal(uploaded.options.body, file)
+  assert.equal(uploaded.options.method, 'POST')
+})
+
+test('upload thất bại báo lỗi trước khi có thể ghi trạng thái đơn', async () => {
+  const requests = []
+  const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
+    fetchImpl: async (url) => { requests.push(url); return new Response('', { status: 403 }) } })
+  await assert.rejects(client.uploadReceipt('BOOK-129', { type: 'image/png', size: 200 }), /vẫn đang chờ thanh toán/)
+  assert.equal(requests.length, 1)
+  assert.ok(requests.every((url) => url.includes('/storage/v1/')))
+})
+
+test('đơn chờ duyệt lưu đường dẫn Storage và không ghi tiền khách khai', () => {
+  const record = createBookingRecord({ rooms: [{ id: 'room-1', price: 1_000_000, max_guests: 2 }],
+    search: { nights: 1, adults: 1 }, details: { roomGuests: [{ roomId: 'room-1', adults: 1, children: 0 }] }, code: 'BOOK-129',
+    status: 'cho_duyet_coc', depositPercent: 100, paymentMethod: 'bank', receiptPath })
+  assert.equal(record.deposit_paid, 0)
+  assert.equal(record.receipt_url, receiptPath)
+})
+
+test('thử lại PATCH chỉ nhận đơn đã lưu cùng mã, trạng thái và đường dẫn biên nhận', async () => {
+  const record = { booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath, deposit_paid: 0 }
+  const requests = []
+  const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options })
+      return Response.json(options.method === 'PATCH' ? [] : [record])
+    } })
+  assert.deepEqual(await client.save(record), record)
+  assert.equal(requests.length, 2)
+  const query = new URL(requests[1].url).searchParams
+  assert.equal(query.get('booking_code'), 'eq.BOOK-129')
+  assert.equal(query.get('status'), 'eq.cho_duyet_coc')
+  assert.equal(query.get('receipt_url'), `eq.${receiptPath}`)
+})
+
+test('không coi PATCH rỗng là thành công khi không tìm thấy biên nhận đã lưu', async () => {
+  const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
+    fetchImpl: async () => Response.json([]) })
+  await assert.rejects(client.save({ booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath }), /đã thay đổi trạng thái/)
+})
+
+test('đọc biên nhận dùng JWT và liên kết có hạn; URL cũ không được dùng làm đường dẫn', async () => {
+  const previousFetch = global.fetch
+  let request
+  global.fetch = async (url, options) => { request = { url, options }; return Response.json({ signedURL: '/object/sign/receipt?token=fake' }) }
+  try {
+    assert.equal(await receipts.signedReceiptUrl('https://receipts.invalid', 'public-test', 'staff-test-jwt', receiptPath),
+      'https://receipts.invalid/storage/v1/object/sign/receipt?token=fake')
+    assert.equal(request.options.headers.Authorization, 'Bearer staff-test-jwt')
+    assert.equal(JSON.parse(request.options.body).expiresIn, receipts.RECEIPT_LINK_SECONDS)
+    await assert.rejects(receipts.signedReceiptUrl('https://receipts.invalid', 'public-test', 'jwt', 'https://old.invalid/file.pdf'), /Biên nhận cũ/)
+    global.fetch = async () => new Response('', { status: 403 })
+    await assert.rejects(receipts.signedReceiptUrl('https://receipts.invalid', 'public-test', 'jwt', receiptPath), /quyền đọc/)
+  } finally { global.fetch = previousFetch }
+})

@@ -146,6 +146,7 @@ export default function App() {
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
   const [depositPercent, setDepositPercent] = useState(30)
   const [receipt, setReceipt] = useState(null)
+  const uploadedReceiptRef = useRef(null)
   const [holdStartedAt, setHoldStartedAt] = useState(null)
   const [bookingError, setBookingError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -323,38 +324,50 @@ export default function App() {
     })
   }
 
-  async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
+  async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false, receiptPath } = {}) {
     const record = createBookingRecord({ rooms: selectedRooms, search, details, code, status,
-      depositPercent, benefit, paymentMethod, receipt })
+      depositPercent, benefit, paymentMethod, receiptPath })
     return guestBookingClient.save(record, { create })
   }
 
   async function finishPayment() {
-    if (saving) return
-    if (!holdStartedAt || Date.now() >= holdStartedAt + THOI_GIAN_GIU_MS) {
-      navigate('expired')
-      return
-    }
-    setSaving(true)
-    setBookingError('')
-    try {
-      await saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_duyet_coc' : 'da_dat')
-    } catch (err) {
-      setBookingError(err.message)
+    return chayMotLuot(confirmingRef, async () => {
+      if (saving) return
+      if (!holdStartedAt || Date.now() >= holdStartedAt + THOI_GIAN_GIU_MS) {
+        navigate('expired')
+        return
+      }
+      setSaving(true)
+      setBookingError('')
+      try {
+        let receiptPath
+        if (paymentMethod === 'bank') {
+          const uploaded = uploadedReceiptRef.current
+          if (uploaded?.code === bookingCode && uploaded.file === receipt) {
+            receiptPath = uploaded.path
+          } else {
+            receiptPath = await guestBookingClient.uploadReceipt(bookingCode, receipt)
+            uploadedReceiptRef.current = { code: bookingCode, file: receipt, path: receiptPath }
+          }
+        }
+        await saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_duyet_coc' : 'da_dat', { receiptPath })
+      } catch (err) {
+        setBookingError(err.message)
+        setSaving(false)
+        return
+      }
       setSaving(false)
-      return
-    }
-    setSaving(false)
-    setHoldStartedAt(null)
-    if (paymentMethod === 'bank') {
-      navigate('pending')
-      return
-    }
-    navigate('redirect')
-    redirectTimer.current = window.setTimeout(() => {
-      redirectTimer.current = null
-      navigate('success', { replace: true })
-    }, 1400)
+      setHoldStartedAt(null)
+      if (paymentMethod === 'bank') {
+        navigate('pending')
+        return
+      }
+      navigate('redirect')
+      redirectTimer.current = window.setTimeout(() => {
+        redirectTimer.current = null
+        navigate('success', { replace: true })
+      }, 1400)
+    })
   }
 
   const reviewRoute = parseReviewRoute()

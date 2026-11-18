@@ -54,7 +54,8 @@ class HuyPhongRepository {
     }
 
     const dbDeposit = booking.deposit_paid == null ? null : Number(booking.deposit_paid)
-    const depositPaid = Number(cached.depositPaid ?? dbDeposit ?? meta.depositPaid ?? booking.room_price ?? (booking.total_price ? booking.total_price / 2 : 0))
+    const depositPaid = booking.status === 'cho_duyet_coc' ? 0
+      : Number(cached.depositPaid ?? dbDeposit ?? meta.depositPaid ?? booking.room_price ?? (booking.total_price ? booking.total_price / 2 : 0))
     const deduction = Number(cached.deduction ?? booking.refund_deduction ?? meta.deduction ?? 0)
     const dbRefund = booking.status === 'da_huy' || booking.status === 'no_show' ? Number(booking.refund_amount ?? 0) : null
     const refundAmount = Number(cached.refundAmount ?? dbRefund ?? meta.refundAmount ?? (depositPaid - deduction))
@@ -169,11 +170,13 @@ class HuyPhongRepository {
       .eq('booking_code', bookingCode).maybeSingle()
     if (readError) throw new Error(readError.message)
     if (!booking) throw new Error(`Không tìm thấy đơn đặt phòng có mã ${bookingCode}`)
-    const paid = Number(booking.deposit_paid ?? 0)
-    const refund = refundAmount === undefined ? paid - deduction : Number(refundAmount)
+    const paid = booking.status === 'cho_duyet_coc' ? 0 : Number(booking.deposit_paid ?? 0)
+    const refund = booking.status === 'cho_duyet_coc' ? 0
+      : refundAmount === undefined ? paid - deduction : Number(refundAmount)
+    const verifiedDeduction = booking.status === 'cho_duyet_coc' ? 0 : deduction
     const { data, error } = await supabase.from('bookings').update({
       status: 'da_huy', cancelled_at: new Date().toISOString(), cancellation_reason: reason,
-      refund_amount: refund, refund_deduction: deduction,
+      refund_amount: refund, refund_deduction: verifiedDeduction,
       refund_status: refund > 0 ? 'cho_cap_nhat_tai_khoan' : 'khong_hoan'
     }).eq('booking_code', bookingCode).eq('status', booking.status).select().maybeSingle()
     if (error) throw new Error(`Không hủy được đơn: ${error.message}`)

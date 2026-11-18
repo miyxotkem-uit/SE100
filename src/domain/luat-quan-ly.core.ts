@@ -4,7 +4,7 @@ export type ThaoTacQuanLy =
   | 'khoa_phong' | 'xem_doanh_thu' | 'quan_ly_nhan_vien' | 'cau_hinh_gia'
   | 'check_in' | 'check_out' | 'xem_lich_phong' | 'duyet_chuyen_khoan';
 export type TrangThaiDonQuanLy =
-  | 'cho_thanh_toan' | 'da_dat' | 'da_nhan_phong' | 'da_tra_phong'
+  | 'cho_thanh_toan' | 'cho_duyet_coc' | 'da_dat' | 'da_nhan_phong' | 'da_tra_phong'
   | 'da_huy' | 'cancelled';
 
 export interface PhongQuanLy {
@@ -113,7 +113,7 @@ export class LuatQuanLyCore {
     if (!this.kiemTraQuyenQuanLy(vaiTro, 'duyet_chuyen_khoan')) {
       throw new RangeError('Chỉ quản lý được duyệt chuyển khoản');
     }
-    if (trangThai !== 'cho_thanh_toan' || !['bank', 'chuyen_khoan'].includes(phuongThuc)
+    if (trangThai !== 'cho_duyet_coc' || !['bank', 'chuyen_khoan'].includes(phuongThuc)
       || typeof bienNhan !== 'string' || !bienNhan.trim()) {
       throw new RangeError('Đơn chờ chuyển khoản hoặc biên nhận không hợp lệ');
     }
@@ -241,7 +241,7 @@ export class LuatQuanLyCore {
         tong.tongCocDaThu = congTien(tong.tongCocDaThu, coc);
         tong.tongDaThu = congTien(tong.tongDaThu, coc + thuThem);
         tong.congNoConLai = congTien(tong.congNoConLai, gia! - coc - thuThem);
-      } else if (don.trangThai === 'cho_thanh_toan') {
+      } else if (don.trangThai === 'cho_thanh_toan' || don.trangThai === 'cho_duyet_coc') {
         tong.choThanhToan = congTien(tong.choThanhToan, gia!);
         tong.soDonChoThanhToan++;
       } else if (don.trangThai === 'da_huy' || don.trangThai === 'cancelled') {

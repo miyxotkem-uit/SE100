@@ -125,11 +125,11 @@ export class LuatHuyPhongService {
     }
 
     const tiLeHoan: TiLeHoanCoc =
-      yeuCau.trangThaiHienTai === "cho_thanh_toan"
+      ["cho_thanh_toan", "cho_duyet_coc"].includes(yeuCau.trangThaiHienTai)
         ? 0
         : this.tinhTiLeHoanCoc(yeuCau.ngayNhan, yeuCau.thoiDiemHuy);
     const { tienHoan, tienKhauTru } = this.tinhTienHoan(
-      yeuCau.tienCocDaTra,
+      yeuCau.trangThaiHienTai === "cho_duyet_coc" ? 0 : yeuCau.tienCocDaTra,
       tiLeHoan,
     );
     return {
