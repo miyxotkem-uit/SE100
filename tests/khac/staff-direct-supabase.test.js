@@ -191,3 +191,48 @@ test('tiền hoàn của đơn đã đặt tính trên cọc thực trả', () =
   })
   assert.equal(quote.tienHoan, 300_000)
 })
+
+for (const [depositPercent, benefit, checkInTime, checkOutTime, earlyFee, lateFee] of [
+  [30, null, '13:00', '13:00', 300_000, 500_000],
+  [30, null, '14:00', '12:00', 0, 0],
+  [100, 'nhan_som', '13:00', '13:00', 0, 500_000],
+  [100, 'tra_muon', '13:00', '13:00', 300_000, 0],
+  [100, 'nhan_som', '12:59:59.999', '12:00:00.001', 300_000, 500_000],
+  [100, 'tra_muon', '13:59:59.999', '13:00:00.001', 300_000, 500_000],
+  [null, null, '13:00', '13:00', 300_000, 500_000],
+]) {
+  test('phụ thu nhận/trả giờ Việt Nam: ' + [depositPercent, benefit, checkInTime, checkOutTime].join('/'), async (t) => {
+    const checkInDate = '2026-11-20'
+    const checkOutDate = '2026-11-21'
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse(checkInDate + 'T' + checkInTime + '+07:00') })
+    fakeSession()
+    let booking = {
+      id: 'booking-124', status: 'da_dat',
+      check_in: checkInDate, check_out: checkOutDate, room_price: 1_000_000,
+      total_price: 1_000_000, deposit_paid: depositPercent === 100 ? 1_000_000 : 300_000,
+      deposit_percent: depositPercent, benefit,
+    }
+    let patch
+    global.fetch = async (url, options = {}) => {
+      if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'staff' } })
+      if (url.includes('/storage/v1/')) return Response.json({})
+      if (options.method === 'PATCH') {
+        patch = JSON.parse(options.body)
+        booking = { ...booking, ...patch }
+      }
+      return Response.json([booking])
+    }
+
+    await operations.checkIn(booking.id, new File(['image'], 'cccd.png', { type: 'image/png' }), 30)
+    assert.equal(patch.early_checkin_fee, earlyFee)
+    t.mock.timers.setTime(Date.parse(checkOutDate + 'T' + checkOutTime + '+07:00'))
+    fakeSession()
+    const quote = operations.checkoutQuote(booking, { lateRate: 50, extraFee: 0 })
+    assert.equal(quote.lateFee, lateFee)
+    assert.equal(quote.dueNow, 1_000_000 - booking.deposit_paid + earlyFee + lateFee)
+    await operations.checkOut(booking.id, { lateRate: 50, extraFee: 0, amountCollected: quote.dueNow })
+    assert.equal(patch.late_checkout_fee, lateFee)
+    assert.equal(patch.additional_paid, quote.dueNow)
+    assert.equal(booking.status, 'da_tra_phong')
+  })
+}

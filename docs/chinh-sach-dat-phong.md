@@ -33,7 +33,8 @@ Mốc cố định **14:00 ngày nhận phòng**. Chỉ hủy trước mốc nà
 
 ## Nhận, trả và vắng mặt
 
-- Chuẩn nhận 14:00, trả 12:00.
+- Chuẩn nhận 14:00, trả 12:00. Theo kết luận Câu 7 ngày 17/11/2026, BR-03 thu nhận sớm khi nhận trước 14:00 và trả trễ khi trả sau 12:00 (UTC+07:00); đúng giờ chuẩn không phụ thu. Lễ tân chọn tỷ lệ phụ thu 30% hoặc 50% giá phòng như hiện hành.
+- Trả đủ 100% đã chọn `nhan_som`: nhận từ 13:00 ngày nhận không phụ thu nhận sớm; đã chọn `tra_muon`: trả đến 13:00 ngày trả không phụ thu trả trễ. Trước/sau mốc quyền lợi tương ứng vẫn phụ thu; quyền lợi không miễn phí cho chiều còn lại.
 - Trả đủ 100% chọn **một** quyền lợi tại bước phương thức thanh toán: `nhan_som` (13:00 ngày nhận) **hoặc** `tra_muon` (13:00 ngày trả). Đây là thông tin phối hợp với homestay, không đổi mốc chính sách 14:00. Cọc 30% không có quyền lợi. UI radio do người điều khiển bổ sung; mã cung cấp trường `benefit` để kết nối.
 - Sau 18:00 ngày nhận (đúng 18:00 chưa quá mốc), đơn đã đặt cọc 30% chưa check-in → `no_show`, lưu lý do/thời điểm, nhả lịch, không hoàn cọc.
 - Đơn trả đủ 100% không chuyển no-show. Nếu khách không đến, giữ đến checkout (12:00 hoặc 13:00 khi chọn `tra_muon`), rồi `da_tra_phong`. Không tạo dữ liệu check-in thực tế giả.

@@ -44,7 +44,7 @@ test('Chỉ nhận ảnh CCCD/Hộ chiếu hợp lệ, có tên hoặc đường
   assert.throws(() => luat.xacNhanCheckIn(thongTinCheckIn({ tepCCCD: { ...anhCCCD, dinhDang: 'application/pdf' } })), RangeError);
 });
 
-test('Check-in sớm cần chọn tỷ lệ; đúng 12:00 không phụ thu', () => {
+test('Check-in sớm cần chọn tỷ lệ; đúng 14:00 không phụ thu', () => {
   const luc10Gio = new Date('2026-11-10T03:00:00.000Z');
   assert.equal(luat.tinhPhuThuCheckInSom(1_000_000, luc10Gio, '2026-11-10', 30), 300_000);
   assert.equal(luat.tinhPhuThuCheckInSom(1_000_000, luc10Gio, '2026-11-10', 50), 500_000);
@@ -62,15 +62,15 @@ test('Check-in sớm cần chọn tỷ lệ; đúng 12:00 không phụ thu', () 
   assert.equal(ketQuaSom.trangThaiMoi, 'da_nhan_phong');
   assert.deepEqual([ketQuaSom.suKien.tu, ketQuaSom.suKien.sang], ['da_dat', 'da_nhan_phong']);
   const ketQuaDungGio = luat.xacNhanCheckIn(thongTinCheckIn({
-    thoiDiemCheckIn: new Date('2026-11-10T05:00:00.000Z'),
+    thoiDiemCheckIn: new Date('2026-11-10T07:00:00.000Z'),
   }));
   assert.equal(ketQuaDungGio.phuThuCheckInSom, 0);
 });
 
-test('Check-out đúng 14:00 không phụ thu; sau 14:00 tính theo tỷ lệ đã chọn', () => {
-  const luc14Gio = new Date('2026-11-12T07:00:00.000Z');
+test('Check-out đúng 12:00 không phụ thu; sau 12:00 tính theo tỷ lệ đã chọn', () => {
+  const luc12Gio = new Date('2026-11-12T05:00:00.000Z');
   const luc15Gio30 = new Date('2026-11-12T08:30:00.000Z');
-  assert.equal(luat.tinhPhuThuCheckOutTre(1_000_000, luc14Gio, '2026-11-12'), 0);
+  assert.equal(luat.tinhPhuThuCheckOutTre(1_000_000, luc12Gio, '2026-11-12'), 0);
   assert.equal(luat.tinhPhuThuCheckOutTre(1_000_000, luc15Gio30, '2026-11-12', 30), 300_000);
   assert.equal(luat.tinhPhuThuCheckOutTre(1_000_000, luc15Gio30, '2026-11-12', 50), 500_000);
   assert.throws(() => luat.xacNhanCheckOut(thongTinCheckOut({ tiLePhuThuTre: undefined })), RangeError);

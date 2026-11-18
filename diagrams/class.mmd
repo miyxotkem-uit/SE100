@@ -151,6 +151,16 @@ classDiagram
   class ReviewPage
   class RoomReviews
   class StaffPortal
+  class StaffOperations {
+    +checkIn(id, file, earlyRate)
+    +checkoutQuote(booking, options)
+    +checkOut(id, options)
+  }
+  class LuatNhanVienService {
+    +xacNhanCheckIn(thongTin)
+    +tinhPhuThuCheckOutTre(gia, thoiDiem, ngayTra, tiLe, tyLeThanhToan, quyenLoi)
+    +xacNhanCheckOut(thongTin)
+  }
   class ManagerPortal
 
   class CancellationPage {
@@ -188,6 +198,9 @@ classDiagram
   ReviewPage --> ReviewOperations : xem và gửi đánh giá
   RoomReviews --> ReviewOperations : đọc đánh giá theo phòng
   StaffPortal --> ReviewOperations : cấp lời mời
+  StaffPortal --> StaffOperations : nhận và trả phòng
+  StaffOperations --> LuatNhanVienService : tính phụ thu BR-03
+  LuatNhanVienService ..> chinh-sach-dat-phong : mốc UTC+07 và quyền lợi
   StaffPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
   ManagerPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
   ReviewOperations --> LuatDanhGiaService : kiểm tra sớm

@@ -48,6 +48,8 @@ export async function checkIn(id, file, earlyRate) {
     thoiDiemCheckIn: now,
     tepCCCD: { tenTep: file?.name, dinhDang: file?.type, kichThuocBytes: file?.size },
     giaMoiDem: money(booking.room_price, 'Giá mỗi đêm'),
+    tyLeThanhToan: booking.deposit_percent,
+    quyenLoi: booking.benefit,
     tiLePhuThuSom: checkRate(earlyRate),
   })
   const path = await uploadIdentity(id, file)
@@ -70,6 +72,7 @@ export function checkoutQuote(booking, { lateRate, extraFee = 0 } = {}) {
   }
   const lateFee = staffRules.tinhPhuThuCheckOutTre(
     money(booking.room_price, 'Giá mỗi đêm'), new Date(), booking.check_out, checkRate(lateRate),
+    booking.deposit_percent, booking.benefit,
   )
   const totals = staffRules.tinhCongNoConLai(
     money(booking.total_price, 'Tổng đơn'), money(booking.deposit_paid, 'Tiền cọc'),
@@ -82,8 +85,8 @@ export function checkoutQuote(booking, { lateRate, extraFee = 0 } = {}) {
 
 export async function checkOut(id, { lateRate, extraFee, amountCollected }) {
   const booking = await readBooking(id)
-  const quote = checkoutQuote(booking, { lateRate, extraFee })
   const collected = money(amountCollected, 'Tiền vừa thu')
+  const previouslyPaid = money(booking.additional_paid || 0, 'Tiền đã thu thêm')
   const now = new Date()
   const result = staffRules.xacNhanCheckOut({
     maDon: booking.booking_code || booking.id,
@@ -91,19 +94,21 @@ export async function checkOut(id, { lateRate, extraFee, amountCollected }) {
     ngayTra: booking.check_out,
     thoiDiemCheckOut: now,
     giaMoiDem: money(booking.room_price, 'Giá mỗi đêm'),
+    tyLeThanhToan: booking.deposit_percent,
+    quyenLoi: booking.benefit,
     tongTienDon: money(booking.total_price, 'Tổng đơn'),
     tienCocDaTra: money(booking.deposit_paid, 'Tiền cọc'),
     phuThuCheckInSom: money(booking.early_checkin_fee || 0, 'Phụ thu nhận sớm'),
     phuThuPhatSinh: money(extraFee, 'Phụ thu phát sinh'),
     tiLePhuThuTre: checkRate(lateRate),
-    soTienThuThem: quote.previouslyPaid + collected,
+    soTienThuThem: previouslyPaid + collected,
   })
   return conditionalBookingUpdate(id, booking.status, {
     status: result.trangThaiMoi,
     actual_check_out: now.toISOString(),
     late_checkout_fee: result.phuThuCheckOutTre,
     additional_fee: money(extraFee, 'Phụ thu phát sinh'),
-    additional_paid: quote.previouslyPaid + collected,
+    additional_paid: previouslyPaid + collected,
   })
 }
 
