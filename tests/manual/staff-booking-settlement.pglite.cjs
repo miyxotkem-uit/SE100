@@ -1,0 +1,75 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const { PGlite } = require('@electric-sql/pglite')
+
+const sql = (path) => fs.readFileSync(path, 'utf8')
+const migrations = 'src/infra/migrations/'
+const settlement = sql(migrations + '20261118_staff_booking_settlement.sql')
+
+test('BR-03: schema từ kho lưu nhận và trả phòng cùng các khoản phí', async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(sql('src/infra/schema.sql'))
+    await db.exec(sql(migrations + '20261028_booking_additional_fee.sql'))
+    await db.exec(`
+      CREATE ROLE authenticated;
+      CREATE SCHEMA auth;
+      CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql
+        AS $$SELECT '{"app_metadata":{"role":"staff"}}'::jsonb$$;
+    `)
+    await db.exec(sql(migrations + '20261029_manager_access.sql'))
+    await db.exec(settlement)
+    const { rows: [{ id, ...initial }] } = await db.query(`
+      INSERT INTO bookings(guest_name, guest_phone, check_in, check_out, status,
+                           room_price, total_price, deposit_percent, deposit_paid)
+      VALUES ('fixture', '0000000000', DATE '2026-11-20', DATE '2026-11-21', 'da_dat',
+              1000000, 1000000, 30, 300000)
+      RETURNING id, identity_path, early_checkin_fee, late_checkout_fee, additional_paid
+    `)
+    assert.deepEqual(initial, {
+      identity_path: null, early_checkin_fee: '0', late_checkout_fee: '0', additional_paid: '0',
+    })
+    const { rows: [arrival] } = await db.query(`
+      UPDATE bookings
+      SET status = 'da_nhan_phong', actual_check_in = '2026-11-20T13:00:00+07:00',
+          identity_path = 'fixture/identity.png', early_checkin_fee = 300000
+      WHERE id = $1 AND status = 'da_dat'
+      RETURNING status, identity_path, early_checkin_fee
+    `, [id])
+    assert.deepEqual(arrival, {
+      status: 'da_nhan_phong', identity_path: 'fixture/identity.png', early_checkin_fee: '300000',
+    })
+    const { rows: [departure] } = await db.query(`
+      UPDATE bookings
+      SET status = 'da_tra_phong', actual_check_out = '2026-11-21T13:00:00+07:00',
+          late_checkout_fee = 500000, additional_fee = 50000, additional_paid = 1550000
+      WHERE id = $1 AND status = 'da_nhan_phong'
+      RETURNING status, early_checkin_fee, late_checkout_fee, additional_fee, additional_paid, deposit_paid
+    `, [id])
+    assert.deepEqual(departure, {
+      status: 'da_tra_phong', early_checkin_fee: '300000', late_checkout_fee: '500000',
+      additional_fee: '50000', additional_paid: '1550000', deposit_paid: '300000',
+    })
+  } finally {
+    await db.close()
+  }
+})
+
+test('migration có thể chạy lại và giữ phí đã lưu trên bảng có sẵn một phần', async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(`
+      CREATE TABLE public.bookings (early_checkin_fee NUMERIC NOT NULL DEFAULT 0);
+      INSERT INTO public.bookings(early_checkin_fee) VALUES (450000);
+    `)
+    await db.exec(settlement)
+    await db.exec(settlement)
+    const { rows } = await db.query('SELECT * FROM public.bookings')
+    assert.deepEqual(rows, [{
+      early_checkin_fee: '450000', identity_path: null, late_checkout_fee: '0', additional_paid: '0',
+    }])
+  } finally {
+    await db.close()
+  }
+})
