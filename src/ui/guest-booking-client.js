@@ -39,7 +39,16 @@ export function createGuestBookingClient({
     async save(record, { create = false } = {}) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
       // The database consumes the grant at INSERT. Updating the hold must not submit it again.
-      const { admin_override_code: overrideCode, ...payload } = record
+      const { admin_override_code: overrideCode, ...recordFields } = record
+      const sendingReceipt = !create && record.status === 'cho_duyet_coc'
+      const payload = sendingReceipt ? {
+        status: record.status,
+        receipt_url: record.receipt_url,
+        payment_method: record.payment_method,
+        deposit_paid: 0,
+        deposit_percent: record.deposit_percent,
+        benefit: record.benefit,
+      } : recordFields
       if (create) {
         if (!isOverrideCodeValid(overrideCode)) throw new Error('Mã duyệt vượt hạn mức không đúng định dạng. Hãy sao chép đầy đủ mã do quản lý cấp.')
         payload.admin_override_code = String(overrideCode ?? '').trim() || null
@@ -62,10 +71,10 @@ export function createGuestBookingClient({
       }
       let records = await response.json()
       // PATCH trước có thể đã thành công nhưng trình duyệt mất phản hồi.
-      if (!create && record.status === 'cho_duyet_coc' && Array.isArray(records) && records.length === 0) {
+      if (sendingReceipt && Array.isArray(records) && records.length === 0) {
         const query = new URLSearchParams({
           booking_code: `eq.${record.booking_code}`, status: 'eq.cho_duyet_coc',
-          receipt_url: `eq.${record.receipt_url}`, select: '*',
+          receipt_url: `eq.${record.receipt_url}`, select: 'booking_code,status,receipt_url,deposit_paid',
         })
         const readResponse = await fetchImpl(`${bookingsUrl}?${query}`, {
           headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },

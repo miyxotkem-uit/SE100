@@ -35,20 +35,33 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   caller_role text := (select auth.jwt() -> 'app_metadata' ->> 'role');
 begin
-  if old.status = 'cho_duyet_coc' and new.status = 'cho_duyet_coc'
+  if old.status = 'cho_duyet_coc'
     and (new.receipt_url is distinct from old.receipt_url
       or new.payment_method is distinct from old.payment_method
-      or new.total_price is distinct from old.total_price) then
+      or new.total_price is distinct from old.total_price
+      or new.booking_code is distinct from old.booking_code
+      or new.created_at is distinct from old.created_at
+      or new.room_id is distinct from old.room_id
+      or new.room_ids is distinct from old.room_ids
+      or new.check_in is distinct from old.check_in
+      or new.check_out is distinct from old.check_out) then
     raise exception 'Không được sửa biên nhận đang chờ quản lý đối chiếu';
+  end if;
+  if old.status = 'cho_duyet_coc' and (new.status is null
+    or new.status not in ('cho_duyet_coc', 'da_dat', 'da_huy', 'no_show', 'da_tra_phong')) then
+    raise exception 'Không được chuyển đơn từ trạng thái chờ duyệt sang trạng thái này';
   end if;
 
   if new.status = 'cho_duyet_coc' and old.status is distinct from 'cho_duyet_coc' then
-    if old.status <> 'cho_thanh_toan' or old.created_at is null
+    if old.status is distinct from 'cho_thanh_toan' or old.created_at is null
       or old.created_at > now() or old.created_at <= now() - interval '15 minutes'
       or new.payment_method not in ('bank', 'chuyen_khoan')
       or new.payment_method is null or coalesce(new.deposit_paid, -1) <> 0
       or new.total_price is distinct from old.total_price
       or new.booking_code is distinct from old.booking_code
+      or new.created_at is distinct from old.created_at
+      or new.room_id is distinct from old.room_id or new.room_ids is distinct from old.room_ids
+      or new.check_in is distinct from old.check_in or new.check_out is distinct from old.check_out
       or new.receipt_url is null
       or split_part(new.receipt_url, '/', 1) is distinct from old.booking_code
       or not exists (select 1 from storage.objects o
@@ -58,7 +71,7 @@ begin
   end if;
 
   if new.status = 'da_dat' and old.status is distinct from 'da_dat' then
-    if caller_role is distinct from 'manager' or old.status <> 'cho_duyet_coc'
+    if caller_role is distinct from 'manager' or old.status is distinct from 'cho_duyet_coc'
       or old.payment_method not in ('bank', 'chuyen_khoan') or old.payment_method is null
       or coalesce(old.receipt_url, '') !~ '\S'
       or not exists (select 1 from storage.objects o
@@ -68,10 +81,12 @@ begin
       or new.payment_method is distinct from old.payment_method
       or new.receipt_url is distinct from old.receipt_url
       or old.total_price is null or old.total_price <= 0
-      or new.deposit_paid is null
+      or new.deposit_paid is null or new.deposit_paid <= 0
       or new.deposit_paid not in (round(old.total_price * 0.3), old.total_price) then
       raise exception 'Không đủ điều kiện duyệt chuyển khoản';
     end if;
+    new.deposit_percent := case when new.deposit_paid = old.total_price then 100 else 30 end;
+    new.benefit := case when new.deposit_percent = 100 and old.benefit in ('nhan_som', 'tra_muon') then old.benefit end;
   elsif new.deposit_paid is distinct from old.deposit_paid
     and not (old.status = 'cho_duyet_coc' and new.status in ('cho_duyet_coc', 'da_huy')
       and new.deposit_paid = 0) then
@@ -81,14 +96,14 @@ begin
   if new.status = 'cho_duyet_coc' and coalesce(new.deposit_paid, -1) <> 0 then
     raise exception 'Biên nhận chưa duyệt không phải tiền đã xác minh';
   end if;
-  if old.status = 'cho_duyet_coc' and new.status = 'da_huy'
+  if (old.status = 'cho_duyet_coc' or new.status = 'cho_duyet_coc')
     and (coalesce(new.refund_amount, 0) <> 0 or coalesce(new.refund_deduction, 0) <> 0) then
     raise exception 'Không hoàn khoản chuyển chưa được xác minh';
   end if;
-  if new.cancellation_reason = 'Quản lý từ chối chuyển khoản'
+  if new.cancellation_reason in ('Quản lý từ chối chuyển khoản', 'Biên nhận không hợp lệ')
     and new.cancellation_reason is distinct from old.cancellation_reason
-    and (caller_role is distinct from 'manager' or old.status <> 'cho_duyet_coc'
-      or new.status <> 'da_huy' or coalesce(new.deposit_paid, 0) <> 0) then
+    and (caller_role is distinct from 'manager' or old.status is distinct from 'cho_duyet_coc'
+      or new.status is distinct from 'da_huy' or coalesce(new.deposit_paid, 0) <> 0) then
     raise exception 'Không đủ điều kiện từ chối chuyển khoản';
   end if;
   return new;
@@ -99,11 +114,13 @@ $$;
 drop trigger if exists guard_manager_transfer on public.bookings;
 create trigger guard_manager_transfer
 before update of status, deposit_paid, cancellation_reason, refund_amount, refund_deduction,
-  receipt_url, payment_method, total_price on public.bookings
+  receipt_url, payment_method, total_price, booking_code, created_at, room_id, room_ids,
+  check_in, check_out on public.bookings
 for each row execute function public.guard_manager_transfer();
 
 -- Dữ liệu pending trước #129 chỉ là số khách khai. Phải đối chiếu lại biên nhận cũ.
-update public.bookings set deposit_paid = 0
-where status = 'cho_duyet_coc' and deposit_paid is distinct from 0;
+update public.bookings set deposit_paid = 0, refund_amount = 0, refund_deduction = 0
+where status = 'cho_duyet_coc' and (deposit_paid is distinct from 0
+  or coalesce(refund_amount, 0) <> 0 or coalesce(refund_deduction, 0) <> 0);
 
 commit;

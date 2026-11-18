@@ -52,7 +52,8 @@ test('đơn chờ duyệt lưu đường dẫn Storage và không ghi tiền kh�
 })
 
 test('thử lại PATCH chỉ nhận đơn đã lưu cùng mã, trạng thái và đường dẫn biên nhận', async () => {
-  const record = { booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath, deposit_paid: 0 }
+  const record = { booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath,
+    deposit_paid: 0, total_price: 1_000_000, room_id: 'room-1' }
   const requests = []
   const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
     fetchImpl: async (url, options) => {
@@ -61,10 +62,16 @@ test('thử lại PATCH chỉ nhận đơn đã lưu cùng mã, trạng thái v�
     } })
   assert.deepEqual(await client.save(record), record)
   assert.equal(requests.length, 2)
+  const patch = JSON.parse(requests[0].options.body)
+  assert.equal(patch.receipt_url, receiptPath)
+  assert.equal(patch.deposit_paid, 0)
+  assert.equal('total_price' in patch, false)
+  assert.equal('room_id' in patch, false)
   const query = new URL(requests[1].url).searchParams
   assert.equal(query.get('booking_code'), 'eq.BOOK-129')
   assert.equal(query.get('status'), 'eq.cho_duyet_coc')
   assert.equal(query.get('receipt_url'), `eq.${receiptPath}`)
+  assert.equal(query.get('select'), 'booking_code,status,receipt_url,deposit_paid')
 })
 
 test('không coi PATCH rỗng là thành công khi không tìm thấy biên nhận đã lưu', async () => {

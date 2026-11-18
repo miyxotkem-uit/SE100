@@ -367,15 +367,18 @@ export class DatPhongUseCase {
   async duyetCoc(bookingCode: string, hopLe: boolean, hienTai = new Date()): Promise<any> {
     const don = await this.docDon(bookingCode);
     if (don.status !== 'cho_duyet_coc') throw new Error('Đơn không ở trạng thái chờ duyệt cọc');
+    if (!hopLe) {
+      return this.chuyenTrangThai(don, 'da_huy', {
+        cancelled_at: hienTai.toISOString(), cancellation_reason: 'Biên nhận không hợp lệ',
+        deposit_paid: 0, refund_amount: 0, refund_deduction: 0, refund_status: 'khong_hoan',
+      });
+    }
     const total = Number(don.total_price ?? don.totalPrice);
     const percent = Number(don.deposit_percent ?? don.depositPercent);
     kiemTraQuyenLoi(percent, don.benefit ?? null);
     if (!Number.isSafeInteger(total) || total <= 0) throw new RangeError('Tổng tiền không hợp lệ');
-    return this.chuyenTrangThai(don, hopLe ? 'da_dat' : 'da_huy', hopLe ? {
+    return this.chuyenTrangThai(don, 'da_dat', {
       deposit_paid: Math.round(total * percent / 100),
-    } : {
-      cancelled_at: hienTai.toISOString(), cancellation_reason: 'Biên nhận không hợp lệ',
-      deposit_paid: 0, refund_amount: 0, refund_status: 'khong_hoan',
     });
   }
 

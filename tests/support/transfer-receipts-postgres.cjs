@@ -39,6 +39,7 @@ async function main() {
       alter table storage.objects enable row level security;
       create table public.bookings(booking_code text primary key,status text,created_at timestamptz,
         payment_method text,total_price numeric,deposit_paid numeric,receipt_url text,cancellation_reason text,
+        deposit_percent integer,benefit text,room_id text,room_ids text[],check_in date,check_out date,
         refund_amount numeric default 0,refund_deduction numeric default 0);
       grant usage on schema public,auth,storage to anon,authenticated;
       grant select,insert,update,delete on storage.objects to anon,authenticated;
@@ -87,19 +88,24 @@ async function main() {
     })
     await check('quản lý không duyệt sai số tiền hoặc đổi tổng giá', async () => {
       await assert.rejects(approve('VALID', 'manager', 400000), /Không đủ điều kiện duyệt/)
-      await assert.rejects(asRole('authenticated', 'manager', "update bookings set status='da_dat',total_price=500000,deposit_paid=150000 where booking_code='VALID'"), /Không đủ điều kiện duyệt/)
+      await assert.rejects(asRole('authenticated', 'manager', "update bookings set status='da_dat',total_price=500000,deposit_paid=150000 where booking_code='VALID'"), /Không được sửa biên nhận/)
     })
     await check('quản lý duyệt đúng 30% và ghi tiền khi duyệt', async () => {
       await approve('VALID', 'manager')
-      const row = (await db.query("select status,deposit_paid from bookings where booking_code='VALID'")).rows[0]
+      const row = (await db.query("select status,deposit_paid,deposit_percent from bookings where booking_code='VALID'")).rows[0]
       assert.equal(row.status, 'da_dat'); assert.equal(Number(row.deposit_paid), 300000)
+      assert.equal(row.deposit_percent, 30)
     })
     await seed('FULL'); await upload('FULL'); await submit('FULL')
-    await check('quản lý duyệt đúng 100%', () => approve('FULL', 'manager', 1000000))
+    await check('quản lý duyệt đúng 100% và tỷ lệ khớp tiền thực nhận', async () => {
+      await approve('FULL', 'manager', 1000000)
+      assert.equal((await db.query("select deposit_percent from bookings where booking_code='FULL'")).rows[0].deposit_percent, 100)
+    })
     await seed('REJECT'); await upload('REJECT'); await submit('REJECT')
     const rejectSql = "update bookings set status='da_huy',cancellation_reason='Quản lý từ chối chuyển khoản' where booking_code='REJECT'"
     await check('chỉ quản lý được từ chối chuyển khoản', async () => {
       await assert.rejects(asRole('authenticated', 'staff', rejectSql), /Không đủ điều kiện từ chối/)
+      await assert.rejects(asRole('anon', null, "update bookings set status='da_huy',cancellation_reason='Biên nhận không hợp lệ' where booking_code='REJECT'"), /Không đủ điều kiện từ chối/)
       await asRole('authenticated', 'manager', rejectSql)
       const row = (await db.query("select * from bookings where booking_code='REJECT'")).rows[0]
       assert.equal(row.status, 'da_huy'); assert.equal(Number(row.refund_amount), 0)
@@ -119,6 +125,24 @@ async function main() {
       await assert.rejects(approve('MISSING', 'manager'), /Không đủ điều kiện duyệt/)
       await db.query("insert into storage.objects values ('booking-receipts',$1)", [receipt('EXPIRED')])
       await assert.rejects(submit('EXPIRED'), /Không đủ điều kiện tiếp nhận/)
+    })
+    await seed('NULL-STATUS', null)
+    await db.query("update bookings set receipt_url=$1 where booking_code='NULL-STATUS'", [receipt('NULL-STATUS')])
+    await db.query("insert into storage.objects values ('booking-receipts',$1)", [receipt('NULL-STATUS')])
+    await check('trạng thái NULL không vượt được bước gửi và duyệt cọc', async () => {
+      await assert.rejects(approve('NULL-STATUS', 'manager'), /Không đủ điều kiện duyệt/)
+      await assert.rejects(submit('NULL-STATUS'), /Không đủ điều kiện tiếp nhận/)
+    })
+    await seed('PENDING-GUARD'); await upload('PENDING-GUARD'); await submit('PENDING-GUARD')
+    await check('pending không được ghi tiền hoàn hoặc đi vòng qua trạng thái NULL', async () => {
+      await assert.rejects(asRole('anon', null, "update bookings set refund_amount=300000 where booking_code='PENDING-GUARD'"), /Không hoàn khoản chuyển/)
+      await assert.rejects(asRole('anon', null, "update bookings set status=null where booking_code='PENDING-GUARD'"), /trạng thái chờ duyệt/)
+      await assert.rejects(asRole('anon', null, "update bookings set status=null,receipt_url='fake.pdf' where booking_code='PENDING-GUARD'"), /Không được sửa biên nhận/)
+    })
+    await check('không đổi mã, ngày lưu trú, phòng hoặc thời điểm tạo của đơn chờ duyệt', async () => {
+      await assert.rejects(asRole('anon', null, "update bookings set booking_code='CHANGED' where booking_code='PENDING-GUARD'"), /Không được sửa biên nhận/)
+      await assert.rejects(asRole('anon', null, "update bookings set created_at=now() where booking_code='PENDING-GUARD'"), /Không được sửa biên nhận/)
+      await assert.rejects(asRole('anon', null, "update bookings set check_in=current_date,room_id='ROOM' where booking_code='PENDING-GUARD'"), /Không được sửa biên nhận/)
     })
     console.log(`PostgreSQL offline: ${passed} passed, 0 failed. JWT/RLS giả lập; chưa kiểm Supabase thật.`)
   } finally { await db.close() }
