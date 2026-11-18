@@ -43,6 +43,7 @@ export function createGuestBookingClient({
         if (/\bTD02_INVALID_CODE\b/i.test(message)) throw new Error('Mã duyệt vượt hạn mức không hợp lệ, đã được sử dụng hoặc không dành cho số điện thoại này.')
         if (/\bTD02_LIMIT(?:_3)?\b/i.test(message)) throw new Error('Bạn đã có tối đa 3 đơn đặt phòng đang mở. Hãy hủy một đơn đang mở hoặc liên hệ quản lý nếu cần được duyệt thêm một đơn.')
         if (/\bTD02_CODE_NOT_ALLOWED\b/i.test(message)) throw new Error('Mã duyệt chỉ được dùng khi tạo đơn mới. Hãy tải lại thông tin đơn trước khi tiếp tục thanh toán.')
+        if (/\bbookings_no_room_overlap\b/.test(message)) throw new Error('Phòng vừa được khách khác đặt trong khoảng ngày này. Vui lòng chọn phòng hoặc ngày khác.')
         throw new Error('Không lưu được đơn. Vui lòng kiểm tra thông tin, lịch phòng và thử lại.')
       }
       const records = await response.json()
