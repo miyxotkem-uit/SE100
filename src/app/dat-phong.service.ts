@@ -364,7 +364,9 @@ export class DatPhongUseCase {
     });
   }
 
-  async duyetCoc(bookingCode: string, hopLe: boolean, hienTai = new Date()): Promise<any> {
+  async duyetCoc(
+    bookingCode: string, hopLe: boolean, hienTai = new Date(), soTienDaDoiChieu?: number,
+  ): Promise<any> {
     const don = await this.docDon(bookingCode);
     if (don.status !== 'cho_duyet_coc') throw new Error('Đơn không ở trạng thái chờ duyệt cọc');
     if (!hopLe) {
@@ -374,11 +376,18 @@ export class DatPhongUseCase {
       });
     }
     const total = Number(don.total_price ?? don.totalPrice);
-    const percent = Number(don.deposit_percent ?? don.depositPercent);
-    kiemTraQuyenLoi(percent, don.benefit ?? null);
     if (!Number.isSafeInteger(total) || total <= 0) throw new RangeError('Tổng tiền không hợp lệ');
+    if (soTienDaDoiChieu === undefined || !Number.isSafeInteger(soTienDaDoiChieu) || soTienDaDoiChieu <= 0
+      || (soTienDaDoiChieu !== Math.round(total * 0.3) && soTienDaDoiChieu !== total)) {
+      throw new RangeError('Tiền đã đối chiếu phải bằng 30% hoặc 100% tổng đơn');
+    }
+    const percent = soTienDaDoiChieu === total ? 100 : 30;
+    const benefit = percent === 100 ? don.benefit ?? null : null;
+    kiemTraQuyenLoi(percent, benefit);
     return this.chuyenTrangThai(don, 'da_dat', {
-      deposit_paid: Math.round(total * percent / 100),
+      deposit_paid: soTienDaDoiChieu,
+      deposit_percent: percent,
+      benefit,
     });
   }
 
