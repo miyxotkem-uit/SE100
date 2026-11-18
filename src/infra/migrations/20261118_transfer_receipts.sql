@@ -52,6 +52,21 @@ begin
     raise exception 'Không được chuyển đơn từ trạng thái chờ duyệt sang trạng thái này';
   end if;
 
+  -- BR-01: checkout tự động của đơn chờ duyệt là thao tác của tác vụ nền.
+  -- Trong SECURITY DEFINER, current_user là chủ hàm; role phản ánh SET ROLE của kết nối.
+  if old.status = 'cho_duyet_coc' and new.status = 'da_tra_phong' then
+    if not (current_setting('role') = 'service_role'
+      or (current_setting('role') = 'none' and session_user = current_user))
+      or old.deposit_percent is distinct from 100
+      or (old.benefit is not null and old.benefit not in ('nhan_som', 'tra_muon'))
+      or old.actual_check_in is not null or new.actual_check_in is not null
+      or new.actual_check_out is not null or old.check_out is null
+      or now() < ((old.check_out + case when old.benefit = 'tra_muon'
+        then time '13:00' else time '12:00' end) at time zone 'Asia/Ho_Chi_Minh') then
+      raise exception 'Không đủ điều kiện kết thúc giữ lịch của đơn chờ duyệt';
+    end if;
+  end if;
+
   if new.status = 'cho_duyet_coc' and old.status is distinct from 'cho_duyet_coc' then
     if old.status is distinct from 'cho_thanh_toan' or old.created_at is null
       or old.created_at > now() or old.created_at <= now() - interval '15 minutes'
@@ -117,6 +132,15 @@ before update of status, deposit_paid, cancellation_reason, refund_amount, refun
   receipt_url, payment_method, total_price, booking_code, created_at, room_id, room_ids,
   check_in, check_out on public.bookings
 for each row execute function public.guard_manager_transfer();
+
+-- Giữ số khách khai và dấu vết đối soát trước lần chuẩn hóa đầu tiên.
+create table if not exists public.bookings_pre129_pending as
+select id, booking_code, deposit_paid, refund_amount, refund_deduction, receipt_url
+from public.bookings
+where status = 'cho_duyet_coc';
+
+alter table public.bookings_pre129_pending enable row level security;
+revoke all on table public.bookings_pre129_pending from public, anon, authenticated, service_role;
 
 -- Dữ liệu pending trước #129 chỉ là số khách khai. Phải đối chiếu lại biên nhận cũ.
 update public.bookings set deposit_paid = 0, refund_amount = 0, refund_deduction = 0

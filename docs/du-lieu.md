@@ -209,7 +209,23 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 11. `migrations/20261109_kiem_chuoi_trang.sql` (sau manager access và review RPC)
 12. `migrations/20261118_transfer_receipts.sql` (#129, sau bước 11)
 
-Migration #129 đưa tiền cọc, số tiền hoàn và khấu trừ chưa xác minh về 0 trên đơn còn `cho_duyet_coc`. Biên nhận cũ chỉ lưu tên tệp hoặc URL không đủ điều kiện duyệt. Trước khi áp migration, người phụ trách cần xác định các đơn này và thống nhất phương án đối soát dữ liệu. Sau khi áp, đường cập nhật thông thường khóa biên nhận và thông tin lịch của đơn chờ duyệt. Tệp upload thành công nhưng cập nhật đơn thất bại vẫn riêng tư, cần người quản trị dọn tệp không được đơn tham chiếu. Khách có quyền INSERT tệp vào hold còn hạn, nhân viên/quản lý có quyền SELECT; không cấp UPDATE/DELETE cho khách. Trên môi trường đang có, người phụ trách kiểm các policy Storage cũ có cấp quyền rộng hơn hai policy mới không, vì các policy PostgreSQL cho phép được kết hợp bằng OR.
+Trước khi áp #129, người phụ trách CSDL kiểm các đơn chờ duyệt trên môi trường đích và thống nhất cách đối soát biên nhận cũ với quản lý. Biên nhận chỉ lưu tên tệp hoặc URL cũ cần được đối chiếu trước khi áp, vì đường cập nhật thông thường sẽ khóa biên nhận và thông tin lịch.
+
+```sql
+select count(*) from public.bookings where status = 'cho_duyet_coc';
+```
+
+Trong cùng giao dịch, migration lưu mã đơn, số tiền cọc, hoàn, khấu trừ và đường dẫn biên nhận cũ vào `public.bookings_pre129_pending` trước khi đưa các trường tiền về 0. Người phụ trách CSDL dùng bảng này để đối soát theo ID đơn. Bảng bật RLS và các vai trò API bị thu hồi quyền truy cập. Chạy lại migration giữ nguyên bản sao ban đầu.
+
+Trigger chỉ cho tác vụ nền kết thúc giữ lịch của đơn `cho_duyet_coc` khai đã chuyển 100%, chưa nhận phòng và đã đến giờ checkout theo BR-01. Tác vụ dùng quyền CSDL `service_role` hoặc kết nối trực tiếp dưới chủ hàm trigger. Mốc là 12:00 giờ Việt Nam, hoặc 13:00 khi chọn `tra_muon`. Tiền đã xác minh vẫn bằng 0. Lịch chạy tác vụ thuộc #131.
+
+Tệp upload thành công nhưng cập nhật đơn thất bại vẫn riêng tư, cần người quản trị dọn tệp không được đơn tham chiếu. Khách có quyền INSERT tệp vào hold còn hạn, nhân viên/quản lý có quyền SELECT. Trên môi trường đang có, người phụ trách kiểm các policy Storage cũ có cấp quyền rộng hơn hai policy mới không, vì các policy PostgreSQL cho phép được kết hợp bằng OR.
+
+Khi review migration thay đổi `bookings`, N02-A hoặc N02-C chạy harness PostgreSQL offline cùng với `npm test`. Thay đối số bằng đường dẫn đến package PGlite cài ngoài kho.
+
+```powershell
+node tests/support/transfer-receipts-postgres.cjs "<đường dẫn đến @electric-sql/pglite>"
+```
 
 Đơn đã thanh toán mà `deposit_percent` không phải 30 hoặc 100 (dữ liệu tạo trước khi có cột) bị `xuLyDonQuaHan()` bỏ qua kèm cảnh báo "Thiếu tỷ lệ thanh toán, cần quản lý xác minh"; mã không suy tỷ lệ từ số tiền.
 

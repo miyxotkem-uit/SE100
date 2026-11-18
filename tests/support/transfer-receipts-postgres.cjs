@@ -30,27 +30,50 @@ async function main() {
     "update bookings set status='da_dat',deposit_paid=$2 where booking_code=$1", [code, paid])
   try {
     await db.exec(`
-      create role anon; create role authenticated;
+      create role anon; create role authenticated; create role service_role;
       create schema auth; create schema storage;
       create function auth.jwt() returns jsonb language sql stable as
         $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
       create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
       create table storage.objects(bucket_id text,name text,primary key(bucket_id,name));
       alter table storage.objects enable row level security;
-      create table public.bookings(booking_code text primary key,status text,created_at timestamptz,
+      create table public.bookings(id uuid primary key default gen_random_uuid(),booking_code text unique,
+        status text,created_at timestamptz,
         payment_method text,total_price numeric,deposit_paid numeric,receipt_url text,cancellation_reason text,
         deposit_percent integer,benefit text,room_id text,room_ids text[],check_in date,check_out date,
+        actual_check_in timestamptz,actual_check_out timestamptz,
         refund_amount numeric default 0,refund_deduction numeric default 0);
       grant usage on schema public,auth,storage to anon,authenticated;
       grant select,insert,update,delete on storage.objects to anon,authenticated;
       grant select,update on bookings to anon,authenticated;
+      grant select,update on bookings to service_role;
       grant execute on function auth.jwt() to anon,authenticated;
+      alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
     `)
     await seed('LEGACY', 'cho_duyet_coc', 1, 300000)
+    await db.query(`update bookings
+      set receipt_url='legacy.pdf',refund_amount=150000,refund_deduction=150000
+      where booking_code='LEGACY'`)
+    await seed('CONFIRMED', 'da_dat', 1, 300000)
+    const { rows: [legacySnapshot] } = await db.query(`select id,booking_code,receipt_url,
+      deposit_paid,refund_amount,refund_deduction from bookings where booking_code='LEGACY'`)
     const migration = fs.readFileSync(path.resolve(__dirname, '../../src/infra/migrations/20261118_transfer_receipts.sql'), 'utf8')
     await check('migration chạy được và chạy lại không lỗi', async () => { await db.exec(migration); await db.exec(migration) })
     await check('số tiền pending cũ được đưa về 0', async () => {
-      assert.equal(Number((await db.query("select deposit_paid from bookings where booking_code='LEGACY'")).rows[0].deposit_paid), 0)
+      const { rows: [pending] } = await db.query(`select deposit_paid,refund_amount,refund_deduction
+        from bookings where booking_code='LEGACY'`)
+      assert.deepEqual(Object.values(pending).map(Number), [0, 0, 0])
+    })
+    await check('bản sao giữ đúng dữ liệu pending cũ khi chạy lại migration', async () => {
+      const { rows } = await db.query('select * from public.bookings_pre129_pending')
+      assert.deepEqual(rows, [legacySnapshot])
+    })
+    await check('vai trò API không đọc được bản sao pending cũ', async () => {
+      for (const role of ['anon', 'authenticated', 'service_role']) {
+        const { rows: [acl] } = await db.query(
+          "select has_table_privilege($1, 'public.bookings_pre129_pending', 'SELECT') as allowed", [role])
+        assert.equal(acl.allowed, false)
+      }
     })
     await seed('VALID')
     await check('khách upload vào hold còn hạn', () => upload('VALID'))
@@ -77,6 +100,48 @@ async function main() {
       await submit('VALID')
       const row = (await db.query("select * from bookings where booking_code='VALID'")).rows[0]
       assert.equal(row.status, 'cho_duyet_coc'); assert.equal(Number(row.deposit_paid), 0)
+    })
+    const finishPending = "update bookings set status='da_tra_phong' where booking_code=$1"
+    const checkoutDenied = /Không đủ điều kiện kết thúc giữ lịch/
+    const asScheduler = async (code) => {
+      await db.exec('set role service_role')
+      try {
+        return await db.query(finishPending, [code])
+      } finally {
+        await db.exec('reset role')
+      }
+    }
+    await db.exec(`
+      with local_day as (select (now() at time zone 'Asia/Ho_Chi_Minh')::date as day)
+      insert into bookings (booking_code,status,deposit_paid,deposit_percent,check_out,benefit,actual_check_in)
+      select code,'cho_duyet_coc',0,percent,day + days_out,benefit,checked_in
+      from local_day cross join (values
+        ('FINISH-PENDING',100,-1,null,null::timestamptz),
+        ('FINISH-AS-OWNER',100,-1,null,null),
+        ('FUTURE-CHECKOUT',100,1,'tra_muon',null),
+        ('PARTIAL-TRANSFER',30,-1,null,null),
+        ('ALREADY-CHECKED-IN',100,-1,null,now())
+      ) as fixture(code, percent, days_out, benefit, checked_in)
+    `)
+    await check('vai trò trình duyệt không kết thúc đơn chờ duyệt đã tới checkout', async () => {
+      for (const [role, appRole] of [['anon', null], ['authenticated', 'manager']]) {
+        await assert.rejects(asRole(role, appRole, finishPending, ['FINISH-PENDING']), checkoutDenied)
+      }
+      const { rows: [pending] } = await db.query("select status from bookings where booking_code='FINISH-PENDING'")
+      assert.equal(pending.status, 'cho_duyet_coc')
+    })
+    await check('tác vụ nền chỉ kết thúc đơn khai 100% chưa nhận phòng khi đã tới checkout', async () => {
+      for (const code of ['FUTURE-CHECKOUT', 'PARTIAL-TRANSFER', 'ALREADY-CHECKED-IN']) {
+        await assert.rejects(asScheduler(code), checkoutDenied)
+      }
+      await asScheduler('FINISH-PENDING')
+      await db.query(finishPending, ['FINISH-AS-OWNER'])
+      const { rows: [finished] } = await db.query(`select status,deposit_paid,actual_check_in,actual_check_out
+        from bookings where booking_code='FINISH-PENDING'`)
+      assert.equal(finished.status, 'da_tra_phong')
+      assert.equal(Number(finished.deposit_paid), 0)
+      assert.equal(finished.actual_check_in, null)
+      assert.equal(finished.actual_check_out, null)
     })
     await check('không thay biên nhận trong lúc chờ duyệt', async () => {
       await assert.rejects(asRole('anon', null, "update bookings set receipt_url='fake.pdf' where booking_code='VALID'"), /Không được sửa biên nhận/)
