@@ -192,7 +192,7 @@ test('tiền hoàn của đơn đã đặt tính trên cọc thực trả', () =
   assert.equal(quote.tienHoan, 300_000)
 })
 
-for (const [depositPercent, benefit, checkInTime, checkOutTime, earlyFee, lateFee] of [
+for (const [depositPercent, benefit, checkInTime, checkOutTime, earlyFee, lateFee, paidOverride] of [
   [30, null, '13:00', '13:00', 300_000, 500_000],
   [30, null, '14:00', '12:00', 0, 0],
   [100, 'nhan_som', '13:00', '13:00', 0, 500_000],
@@ -200,8 +200,14 @@ for (const [depositPercent, benefit, checkInTime, checkOutTime, earlyFee, lateFe
   [100, 'nhan_som', '12:59:59.999', '12:00:00.001', 300_000, 500_000],
   [100, 'tra_muon', '13:59:59.999', '13:00:00.001', 300_000, 500_000],
   [null, null, '13:00', '13:00', 300_000, 500_000],
+  [100, 'nhan_som', '13:00', '13:00', 300_000, 500_000, 300_000],
+  [100, 'tra_muon', '13:00', '13:00', 300_000, 500_000, 300_000],
+  [30, 'nhan_som', '13:00', '13:00', 300_000, 500_000],
+  [100, '', '13:00', '13:00', 300_000, 500_000],
+  [50, 'tra_muon', '13:00', '13:00', 300_000, 500_000],
 ]) {
-  test('phụ thu nhận/trả giờ Việt Nam: ' + [depositPercent, benefit, checkInTime, checkOutTime].join('/'), async (t) => {
+  const paid = paidOverride ?? (depositPercent === 100 ? 1_000_000 : 300_000)
+  test('phụ thu nhận/trả giờ Việt Nam: ' + [depositPercent, benefit, paid, checkInTime, checkOutTime].join('/'), async (t) => {
     const checkInDate = '2026-11-20'
     const checkOutDate = '2026-11-21'
     t.mock.timers.enable({ apis: ['Date'], now: Date.parse(checkInDate + 'T' + checkInTime + '+07:00') })
@@ -209,7 +215,7 @@ for (const [depositPercent, benefit, checkInTime, checkOutTime, earlyFee, lateFe
     let booking = {
       id: 'booking-124', status: 'da_dat',
       check_in: checkInDate, check_out: checkOutDate, room_price: 1_000_000,
-      total_price: 1_000_000, deposit_paid: depositPercent === 100 ? 1_000_000 : 300_000,
+      total_price: 1_000_000, deposit_paid: paid,
       deposit_percent: depositPercent, benefit,
     }
     let patch

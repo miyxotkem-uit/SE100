@@ -20,6 +20,15 @@ function checkRate(value) {
   return number
 }
 
+function bookingPayment(booking) {
+  return {
+    tyLeThanhToan: booking.deposit_percent,
+    quyenLoi: booking.benefit,
+    tongTienDon: Number(booking.total_price),
+    tienCocDaTra: Number(booking.deposit_paid),
+  }
+}
+
 export async function approveTransfer(id, depositAmount) {
   const booking = await readBooking(id)
   if (!['bank', 'chuyen_khoan'].includes(booking.payment_method)) {
@@ -48,8 +57,7 @@ export async function checkIn(id, file, earlyRate) {
     thoiDiemCheckIn: now,
     tepCCCD: { tenTep: file?.name, dinhDang: file?.type, kichThuocBytes: file?.size },
     giaMoiDem: money(booking.room_price, 'Giá mỗi đêm'),
-    tyLeThanhToan: booking.deposit_percent,
-    quyenLoi: booking.benefit,
+    thanhToan: bookingPayment(booking),
     tiLePhuThuSom: checkRate(earlyRate),
   })
   const path = await uploadIdentity(id, file)
@@ -70,12 +78,13 @@ export function checkoutQuote(booking, { lateRate, extraFee = 0 } = {}) {
   if (!staffRules.kiemTraChuyenTrangThai(booking.status, 'da_tra_phong')) {
     throw new RangeError('Chỉ đơn đang lưu trú mới được check-out.')
   }
+  const payment = bookingPayment(booking)
   const lateFee = staffRules.tinhPhuThuCheckOutTre(
     money(booking.room_price, 'Giá mỗi đêm'), new Date(), booking.check_out, checkRate(lateRate),
-    booking.deposit_percent, booking.benefit,
+    payment,
   )
   const totals = staffRules.tinhCongNoConLai(
-    money(booking.total_price, 'Tổng đơn'), money(booking.deposit_paid, 'Tiền cọc'),
+    money(payment.tongTienDon, 'Tổng đơn'), money(payment.tienCocDaTra, 'Tiền cọc'),
     money(booking.early_checkin_fee || 0, 'Phụ thu nhận sớm'), lateFee,
     money(extraFee, 'Phụ thu phát sinh'),
   )
@@ -87,6 +96,7 @@ export async function checkOut(id, { lateRate, extraFee, amountCollected }) {
   const booking = await readBooking(id)
   const collected = money(amountCollected, 'Tiền vừa thu')
   const previouslyPaid = money(booking.additional_paid || 0, 'Tiền đã thu thêm')
+  const payment = bookingPayment(booking)
   const now = new Date()
   const result = staffRules.xacNhanCheckOut({
     maDon: booking.booking_code || booking.id,
@@ -94,10 +104,9 @@ export async function checkOut(id, { lateRate, extraFee, amountCollected }) {
     ngayTra: booking.check_out,
     thoiDiemCheckOut: now,
     giaMoiDem: money(booking.room_price, 'Giá mỗi đêm'),
-    tyLeThanhToan: booking.deposit_percent,
-    quyenLoi: booking.benefit,
-    tongTienDon: money(booking.total_price, 'Tổng đơn'),
-    tienCocDaTra: money(booking.deposit_paid, 'Tiền cọc'),
+    ...payment,
+    tongTienDon: money(payment.tongTienDon, 'Tổng đơn'),
+    tienCocDaTra: money(payment.tienCocDaTra, 'Tiền cọc'),
     phuThuCheckInSom: money(booking.early_checkin_fee || 0, 'Phụ thu nhận sớm'),
     phuThuPhatSinh: money(extraFee, 'Phụ thu phát sinh'),
     tiLePhuThuTre: checkRate(lateRate),
