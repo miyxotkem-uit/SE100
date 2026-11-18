@@ -44,3 +44,11 @@ export async function readResultRooms({ read = readRoomReplica } = {}) {
     return { rooms: [], error: error?.message || 'Không tải được dữ liệu phòng.' }
   }
 }
+
+// Cổng nhân viên/quản lý: bản sao lỗi không được chặn luôn danh sách đơn; trả rooms rỗng kèm roomsError để trang tự báo.
+export function readPortalRooms({ read = readRoomReplica } = {}) {
+  return read().then(
+    (rooms) => ({ rooms, roomsError: '' }),
+    (error) => ({ rooms: [], roomsError: error?.message || 'Không tải được dữ liệu phòng.' }),
+  )
+}

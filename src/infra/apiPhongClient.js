@@ -9,20 +9,19 @@ function loi(code, message) {
   return Object.assign(new Error(message), { code })
 }
 
+// Number(null), Number('') và Number('  ') đều ra 0, nên giá trị rỗng phải bị loại trước khi ép số.
+const soNguyen = (v) => (v == null || String(v).trim() === '' ? NaN : Number(v))
+
 // Dữ liệu từ hệ thống ngoài là ranh giới tin cậy: thiếu id, tên hay giá thì không nhận.
+// Giá theo cùng điều kiện calculateBookingPrice (guest-pricing.js) chấp nhận; sức chứa có gửi thì phải là số nguyên dương.
 function chuanHoaPhong(r) {
-  const price = Number(r?.price)
-  if (!r || typeof r !== 'object' || r.id == null || !String(r.name ?? '').trim() || !Number.isFinite(price)) {
-    throw loi(LOI_DU_LIEU, `API phòng trả bản ghi không hợp lệ: ${JSON.stringify(r)?.slice(0, 120)}`)
-  }
-  return {
-    ...r,
-    id: String(r.id),
-    price,
-    standard_guests: Number(r.standard_guests ?? 2),
-    max_guests: Number(r.max_guests ?? 2),
-    is_active: r.is_active !== false,
-  }
+  const khongHopLe = () => loi(LOI_DU_LIEU, `API phòng trả bản ghi không hợp lệ: ${JSON.stringify(r)?.slice(0, 120)}`)
+  if (!r || typeof r !== 'object' || r.id == null || !String(r.name ?? '').trim()) throw khongHopLe()
+  const price = soNguyen(r.price)
+  if (!Number.isSafeInteger(price) || price < 0) throw khongHopLe()
+  const [standard_guests, max_guests] = [r.standard_guests ?? 2, r.max_guests ?? 2].map(soNguyen)
+  if (![standard_guests, max_guests].every((n) => Number.isSafeInteger(n) && n > 0)) throw khongHopLe()
+  return { ...r, id: String(r.id), price, standard_guests, max_guests, is_active: r.is_active !== false }
 }
 
 function taoApiPhongClient({

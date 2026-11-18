@@ -1,4 +1,4 @@
-import { readRoomReplica } from './room-replica-client.js'
+import { readPortalRooms } from './room-replica-client.js'
 
 const URL = ((import.meta.env || {}).VITE_SUPABASE_URL || '').replace(/\/$/, '')
 const KEY = (import.meta.env || {}).VITE_SUPABASE_ANON_KEY || ''
@@ -76,11 +76,11 @@ async function request(path, options = {}) {
 }
 
 export async function readManagerData() {
-  const [rooms, bookings] = await Promise.all([
-    readRoomReplica(),
+  const [{ rooms, roomsError }, bookings] = await Promise.all([
+    readPortalRooms(),
     request('bookings?select=*&order=created_at.desc'),
   ])
-  return { rooms, bookings }
+  return { rooms, roomsError, bookings }
 }
 
 export async function readManagerBooking(id) {

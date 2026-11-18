@@ -196,7 +196,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
       </section>
       <RoomSearchForm compact initialValues={search} onSearch={onSearch} />
       <div className="results-heading">
-        <h2>{availableRooms.length} phòng đang trống</h2>
+        <h2>{roomsStatus.loading ? 'Đang tìm phòng trống' : roomsStatus.error ? 'Chưa có dữ liệu phòng' : `${availableRooms.length} phòng đang trống`}</h2>
         <span>{formatDate(search?.checkIn)}–{formatDate(search?.checkOut)} · {search?.nights ?? 1} đêm</span>
       </div>
       {!roomsStatus.loading && !roomsStatus.error && (recommendation ? <aside className="room-recommendation">

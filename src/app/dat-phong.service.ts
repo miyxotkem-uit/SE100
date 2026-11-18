@@ -107,6 +107,8 @@ export class DatPhongUseCase {
     // 3. Lọc phòng thỏa sức chứa và không bị trùng lịch
     const ketQua = [];
     for (const phong of danhSachPhong) {
+      // Như LuatDatPhongService.timPhongTrong: phòng is_active = false (TD-07: bị hệ thống ngoài xóa/khóa) không bán.
+      if (phong.is_active === false) continue;
       const sucChua = Number(phong.max_guests || phong.capacity || phong.sucChua || 2);
       if (!this.luatService.kiemTraSucChua(req.soKhach, sucChua)) {
         continue;

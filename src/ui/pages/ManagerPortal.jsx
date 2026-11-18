@@ -111,6 +111,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
       setRooms(data.rooms)
       setBookings(data.bookings)
       setReport(data.report)
+      if (data.roomsError) setError(data.roomsError)
     } catch (err) {
       setError(err.message || 'Không thể kết nối Supabase.')
       setRooms([])

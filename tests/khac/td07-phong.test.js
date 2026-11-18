@@ -164,3 +164,47 @@ test('TD07 trang kết quả: bản sao trống hoặc đọc lỗi thì không 
   assert.deepEqual(ok.rooms.map(({ id, price, price_min, standard_guests, photos, fetched_at }) => ({ id, price, price_min, standard_guests, photos, fetched_at })),
     [{ id: 'nook1', price: 1200000, price_min: 1200000, standard_guests: 2, photos: ['a.png'], fetched_at: 't' }])
 })
+
+// Review PR 142 (lượt sửa sau): các ca dưới chạy sau ca "RPC lỗi" nên bản sao đang đủ 9 phòng hoạt động.
+test('TD07 bộ chuyển thật: giá rỗng (null, chuỗi rỗng, khoảng trắng) hoặc sức chứa sai bị từ chối, bản sao giữ nguyên', async () => {
+  const { LOI_DU_LIEU } = require('../../src/infra/apiPhongClient')
+  const truoc = await new PhongRepository().docDanhSachPhong()
+  for (const sai of [{ price: null }, { price: '' }, { price: '  ' }, { price: -1 }, { price: 1.5 }, { max_guests: 'abc' }, { standard_guests: 0 }]) {
+    const api = taoApiPhongClient({ baseUrl: 'http://api-phong.test', boGioiHan: taoBoGioiHan(),
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => [{ id: 'nook1', name: 'Nook 1', price: 1200000, ...sai }] }) })
+    await assert.rejects(dongBoPhong({ api, db: supabase }), (e) => e.code === LOI_DU_LIEU, JSON.stringify(sai))
+  }
+  assert.deepEqual(await new PhongRepository().docDanhSachPhong(), truoc)
+})
+
+test('TD07: phòng bị xóa còn đơn hiệu lực thì vẫn ngừng và báo đơn ảnh hưởng; lượt sau không báo lại, giữ fetched_at cũ', async () => {
+  await supabase.from('bookings').insert([
+    { booking_code: 'KN-TD07-1', room_id: 'nook1', room_ids: ['nook1', 'nook9'], status: 'da_dat', check_in: '2099-01-01', check_out: '2099-01-02' },
+    { booking_code: 'KN-TD07-2', room_id: 'nook9', room_ids: ['nook9'], status: 'da_huy', check_in: '2099-01-01', check_out: '2099-01-02' },
+  ])
+  const conLai = require('../../src/infra/apiPhongGia.rooms.json').filter((r) => r.id !== 'nook9')
+  const lan1 = await dongBoPhong({ api: apiGia({ rooms: conLai }), db: supabase, now: () => new Date('2099-01-01T00:00:00Z') })
+  assert.deepEqual(lan1.phongDaXoa, ['nook9'])
+  assert.deepEqual(lan1.donAnhHuong.map((d) => d.booking_code), ['KN-TD07-1'])
+  const lan2 = await dongBoPhong({ api: apiGia({ rooms: conLai }), db: supabase, now: () => new Date('2099-01-01T01:00:00Z') })
+  assert.deepEqual(lan2.phongDaXoa, [])
+  assert.deepEqual(lan2.donAnhHuong, [])
+  assert.equal((await new PhongRepository().docPhongTheoId('nook9')).fetched_at, '2099-01-01T00:00:00.000Z')
+})
+
+test('TD07 cổng nhân viên/quản lý: bản sao lỗi trả rooms rỗng kèm roomsError, không làm hỏng lời đọc đơn', async () => {
+  const { readPortalRooms } = await import('../../src/ui/room-replica-client.js')
+  assert.deepEqual(await readPortalRooms({ read: async () => { throw new Error('Không tải được dữ liệu phòng: bản sao phòng trống.') } }),
+    { rooms: [], roomsError: 'Không tải được dữ liệu phòng: bản sao phòng trống.' })
+  assert.deepEqual(await readPortalRooms({ read: async () => [{ id: 'nook1' }] }), { rooms: [{ id: 'nook1' }], roomsError: '' })
+})
+
+test('TD07 use case: tìm phòng bỏ phòng is_active = false', async () => {
+  const { LuatDatPhongService } = require('../../dist/domain/luat-dat-phong.service')
+  const { DatPhongUseCase } = require('../../dist/app/dat-phong.service')
+  const phongRepo = { docDanhSachPhong: async () => [{ id: 'p1', max_guests: 2, price: 1 }, { id: 'p2', max_guests: 2, price: 1, is_active: false }] }
+  const datPhongRepo = { docDatPhongTheoPhong: async () => [] }
+  const uc = new DatPhongUseCase(new LuatDatPhongService(), phongRepo, datPhongRepo)
+  const ketQua = await uc.timKiemPhongTrong({ soKhach: 2, ngayNhan: '2099-01-01', ngayTra: '2099-01-02', homNay: '2098-12-01' })
+  assert.deepEqual(ketQua.map((p) => p.id), ['p1'])
+})

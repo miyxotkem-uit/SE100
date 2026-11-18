@@ -1,5 +1,5 @@
 // Chỉ dùng publishable key trong trình duyệt. Quyền thật do RLS trên Supabase quyết định.
-import { readRoomReplica } from './room-replica-client.js'
+import { readPortalRooms } from './room-replica-client.js'
 
 export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
@@ -89,11 +89,11 @@ async function request(path, options = {}) {
 export { accessToken as staffAccessToken }
 
 export async function readStaffData() {
-  const [rooms, bookings] = await Promise.all([
-    readRoomReplica(),
+  const [{ rooms, roomsError }, bookings] = await Promise.all([
+    readPortalRooms(),
     request('/rest/v1/bookings?select=*&order=created_at.desc'),
   ])
-  return { rooms, bookings }
+  return { rooms, roomsError, bookings }
 }
 
 export async function readBooking(id) {

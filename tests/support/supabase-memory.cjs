@@ -12,7 +12,6 @@ class Query {
   select() { return this; }
   insert(rows) { this.action = 'insert'; this.rows = rows; return this; }
   update(values) { this.action = 'update'; this.values = values; return this; }
-  upsert(rows) { this.action = 'upsert'; this.rows = rows; return this; }
   delete() { this.action = 'delete'; return this; }
   eq(key, value) { this.filters.push(r => r[key] === value); return this; }
   gt(key, value) { this.filters.push(r => r[key] > value); return this; }
@@ -33,13 +32,6 @@ class Query {
       if (this.action === 'insert') {
         matched = this.rows.map(r => ({ id: randomUUID(), created_at: new Date().toISOString(), ...r }));
         tables[this.table].push(...matched);
-      } else if (this.action === 'upsert') {
-        matched = this.rows.map(r => {
-          const cu = tables[this.table].find(x => x.id === r.id);
-          if (cu) return Object.assign(cu, r);
-          tables[this.table].push({ ...r });
-          return r;
-        });
       } else if (this.action === 'update') {
         matched.forEach(r => Object.assign(r, this.values));
       } else if (this.action === 'delete') {
@@ -64,7 +56,7 @@ async function rpc(name, args) {
     if (cu) Object.assign(cu, r, { fetched_at: fetchedAt }); else next.push({ ...r, fetched_at: fetchedAt });
   }
   const ids = new Set(rows.map(r => r.id));
-  const removed = next.filter(x => !ids.has(x.id)).map(x => { Object.assign(x, { is_active: false, fetched_at: fetchedAt }); return x.id; }).sort();
+  const removed = next.filter(x => x.is_active !== false && !ids.has(x.id)).map(x => { Object.assign(x, { is_active: false, fetched_at: fetchedAt }); return x.id; }).sort();
   tables.rooms = next;
   return { data: removed, error: null };
 }

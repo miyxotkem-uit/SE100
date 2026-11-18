@@ -1,5 +1,5 @@
 const { supabase } = require('./supabaseClient')
-const { PhongRepository } = require('./phongRepository')
+const { PhongRepository, chuanHoaTrangThai } = require('./phongRepository')
 
 // Runtime cache đảm bảo hoạt động nhất quán và an toàn ngay cả khi Supabase RLS / offline
 const globalBookingCache = new Map()
@@ -44,10 +44,7 @@ class QuanLyRepository {
    * Không đọc được thì báo lỗi, không thay bằng danh sách phòng mặc định.
    */
   async docDanhSachPhong() {
-    return (await this._phong.docDanhSachPhong()).map((room) => ({
-      ...room,
-      is_active: typeof room.is_active === 'boolean' ? room.is_active : true
-    }))
+    return (await this._phong.docDanhSachPhong()).map(chuanHoaTrangThai)
   }
 
   /**

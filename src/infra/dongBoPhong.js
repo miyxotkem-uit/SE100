@@ -17,7 +17,21 @@ async function dongBoPhong({ api = taoApiPhongClient(), db, now = () => new Date
   // Một RPC, một giao dịch: lỗi ở bất kỳ bước nào thì bản sao và fetched_at cũ giữ nguyên.
   const { data: daXoa, error } = await db.rpc('sync_rooms_snapshot', { p_rooms: dong, p_fetched_at: fetched_at })
   if (error) throw new Error(`Không ghi được bản sao phòng: ${error.message}`)
-  return { soPhong: phong.length, phongDaXoa: daXoa || [], fetched_at }
+  const phongDaXoa = daXoa || []
+  return { soPhong: phong.length, phongDaXoa, fetched_at, ...(await docDonAnhHuong(db, phongDaXoa)) }
+}
+
+// Nhóm chốt (review PR 142): phòng bị xóa ở nguồn vẫn đánh ngừng, nhưng báo các đơn còn hiệu lực để người vận hành xử lý.
+// Bản sao đã ghi xong; đọc đơn lỗi thì chỉ báo kèm, không coi lượt đồng bộ là thất bại.
+async function docDonAnhHuong(db, phongDaXoa) {
+  if (!phongDaXoa.length) return { donAnhHuong: [] }
+  const { data, error } = await db.from('bookings')
+    .select('id,booking_code,room_id,room_ids,status,check_in,check_out')
+    .in('status', ['cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong'])
+  if (error) return { donAnhHuong: null, loiDocDon: error.message }
+  const xoa = new Set(phongDaXoa)
+  const donAnhHuong = (data || []).filter((d) => [...(d.room_ids || []), d.room_id].some((id) => xoa.has(id)))
+  return { donAnhHuong }
 }
 
 if (require.main === module) {

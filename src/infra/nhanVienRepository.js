@@ -1,7 +1,5 @@
 const { supabase } = require('./supabaseClient')
-const { PhongRepository } = require('./phongRepository')
-
-const chuanHoaTrangThai = (room) => ({ ...room, is_active: typeof room.is_active === 'boolean' ? room.is_active : true })
+const { PhongRepository, chuanHoaTrangThai } = require('./phongRepository')
 
 /**
  * Tầng Infra - Quản lý Lưu và Đọc dữ liệu phục vụ phân hệ Nhân viên & Quản lý.

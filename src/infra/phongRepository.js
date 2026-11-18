@@ -1,5 +1,8 @@
 const { supabase } = require('./supabaseClient')
 
+// Dòng cũ có thể thiếu is_active; mặc định true như cột DEFAULT TRUE trong schema.
+const chuanHoaTrangThai = (room) => ({ ...room, is_active: typeof room.is_active === 'boolean' ? room.is_active : true })
+
 /**
  * Tầng Infra - Bộ chuyển đọc bản sao phòng (TD-07, ADR-0003).
  * Bảng rooms là bản sao chỉ đọc do dongBoPhong.js ghi; mỗi dòng mang fetched_at để tính tuổi dữ liệu.
@@ -69,4 +72,4 @@ class PhongRepository {
   }
 }
 
-module.exports = { PhongRepository }
+module.exports = { PhongRepository, chuanHoaTrangThai }

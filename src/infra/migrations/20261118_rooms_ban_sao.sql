@@ -26,15 +26,30 @@ drop trigger if exists guard_manager_room_status on public.rooms;
 drop function if exists public.guard_manager_room_status();
 
 -- T2: room_ids chỉ là mảng nên FK không kiểm được; chặn lúc lưu đơn (nhóm chốt làm ở #135).
+-- Phòng is_active = false (hệ thống ngoài đã xóa hoặc khóa) cũng không nhận đơn mới, như luật domain
+-- (LuatDatPhongService lọc is_active !== false). Khi UPDATE chỉ kiểm mã phòng mới thêm, để đơn cũ của
+-- phòng đã ngừng vẫn sửa được các cột khác (PATCH gửi lại cả room_ids cũ vẫn kích hoạt trigger).
 create or replace function public.guard_booking_room_ids()
 returns trigger language plpgsql security definer set search_path = '' as $$
-declare v_missing text;
+declare
+  v_missing text;
+  v_inactive text;
+  v_old text[] := '{}';
 begin
-  select string_agg(r.id, ', ') into v_missing
+  if tg_op = 'UPDATE' then
+    v_old := coalesce(old.room_ids, '{}'::text[]) || array_remove(array[old.room_id], null);
+  end if;
+
+  select string_agg(r.id, ', ') filter (where p.id is null),
+         string_agg(r.id, ', ') filter (where p.id is not null and p.is_active is false and r.id <> all (v_old))
+    into v_missing, v_inactive
     from unnest(coalesce(new.room_ids, '{}'::text[]) || array_remove(array[new.room_id], null)) as r(id)
-    where not exists (select 1 from public.rooms p where p.id = r.id);
+    left join public.rooms p on p.id = r.id;
   if v_missing is not null then
     raise exception 'TD07_ROOM_UNKNOWN: Mã phòng không có trong bản sao phòng: %', v_missing;
+  end if;
+  if v_inactive is not null then
+    raise exception 'TD07_ROOM_INACTIVE: Phòng đã ngừng hoạt động, không nhận đơn mới: %', v_inactive;
   end if;
   return new;
 end;
@@ -72,9 +87,11 @@ begin
     area = excluded.area, bed = excluded.bed, is_active = excluded.is_active, fetched_at = excluded.fetched_at;
 
   -- Không xóa dòng: bookings.room_id, reviews.room_id vẫn tham chiếu phòng đã bị hệ thống ngoài xóa.
+  -- Chỉ đánh ngừng phòng còn hoạt động: phòng đã ngừng từ lượt trước giữ fetched_at cũ, không bị báo xóa lại.
   with removed as (
     update public.rooms set is_active = false, fetched_at = p_fetched_at
-     where id not in (select e->>'id' from jsonb_array_elements(p_rooms) as e)
+     where is_active is not false
+       and id not in (select e->>'id' from jsonb_array_elements(p_rooms) as e)
     returning id
   )
   select coalesce(array_agg(id order by id), '{}') into v_removed from removed;
