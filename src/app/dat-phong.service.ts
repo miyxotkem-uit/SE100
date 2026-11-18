@@ -388,6 +388,10 @@ export class DatPhongUseCase {
         createdAt: don.created_at || don.createdAt,
         depositPercent: Number(don.deposit_percent ?? don.depositPercent) as 30 | 100,
         benefit: don.benefit ?? null,
+        tienTraTruoc: {
+          tongTienDon: Number(don.total_price ?? don.totalPrice),
+          tienCocDaTra: Number(don.deposit_paid ?? don.depositPaid),
+        },
       }, hienTai);
       if (next === don.status) continue;
       const extra = next === 'da_tra_phong' ? { completed_at: hienTai.toISOString() } : {

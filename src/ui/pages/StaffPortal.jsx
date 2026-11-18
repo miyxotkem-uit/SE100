@@ -727,7 +727,7 @@ function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, o
             <label className="staff-form-field">
               <span>Phụ thu nhận trước 14:00 (trả đủ chọn nhận sớm: trước 13:00)</span>
               <select value={earlyRate} onChange={(event) => setEarlyRate(event.target.value)}>
-                <option value="">Không áp dụng</option><option value="30">30%</option><option value="50">50%</option>
+                <option value="">Chọn tỷ lệ khi nhận sớm</option><option value="30">30%</option><option value="50">50%</option>
               </select>
             </label>
             {identityPreview && <img src={identityPreview} alt="Xem trước ảnh CCCD" />}
@@ -745,7 +745,7 @@ function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, o
           <div className="staff-id-upload">
             <label className="staff-form-field"><span>Phụ thu trả sau 12:00 (trả đủ chọn trả muộn: sau 13:00)</span>
               <select value={lateRate} onChange={(event) => setLateRate(event.target.value)}>
-                <option value="">Không áp dụng</option><option value="30">30%</option><option value="50">50%</option>
+                <option value="">Chọn tỷ lệ khi trả trễ</option><option value="30">30%</option><option value="50">50%</option>
               </select>
             </label>
             <label className="staff-form-field"><span>Phụ thu phát sinh khác</span>

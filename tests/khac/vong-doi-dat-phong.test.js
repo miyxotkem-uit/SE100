@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { trangThaiQuaHan, kiemTraQuyenLoi } = require('../../dist/domain/chinh-sach-dat-phong');
 const { DatPhongUseCase } = require('../../dist/app/dat-phong.service');
 const { LuatDatPhongService } = require('../../dist/domain/luat-dat-phong.service');
+const { taoBoKiemThu } = require('../support/luat-fixture.cjs');
 
 const don = {
   status: 'da_dat', checkIn: '2026-11-10', checkOut: '2026-11-12',
@@ -67,4 +68,22 @@ test('Tác vụ nền ghi no_show riêng với lý do, tiền hoàn 0', async ()
   assert.equal(result.status, 'no_show');
   assert.equal(result.refund_amount, 0);
   assert.match(result.cancellation_reason, /18:00/);
+});
+
+test('Đơn đã duyệt ghi 100% nhưng trả thiếu dùng mốc checkout chuẩn 12:00', async () => {
+  const { app, gieoDon } = await taoBoKiemThu();
+  await gieoDon({ deposit_percent: 100, deposit_paid: 720_000, benefit: 'tra_muon' });
+  assert.deepEqual(await app.xuLyDonQuaHan(new Date('2026-11-12T11:59:59.999+07:00')), []);
+  const [result] = await app.xuLyDonQuaHan(new Date('2026-11-12T12:00:00+07:00'));
+  assert.equal(result.status, 'da_tra_phong');
+  assert.equal(result.actual_check_out ?? null, null);
+});
+
+test('Đơn chờ duyệt ghi 100% và trả muộn giữ đến 13:00 theo tỷ lệ đã khai', async () => {
+  const { app, gieoDon } = await taoBoKiemThu();
+  await gieoDon({ status: 'cho_duyet_coc', deposit_percent: 100, deposit_paid: 0, benefit: 'tra_muon' });
+  assert.deepEqual(await app.xuLyDonQuaHan(new Date('2026-11-12T12:59:59.999+07:00')), []);
+  const [result] = await app.xuLyDonQuaHan(new Date('2026-11-12T13:00:00+07:00'));
+  assert.equal(result.status, 'da_tra_phong');
+  assert.equal(result.deposit_paid, 0);
 });

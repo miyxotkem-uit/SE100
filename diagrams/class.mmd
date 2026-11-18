@@ -42,6 +42,8 @@ classDiagram
   }
 
   class chinh-sach-dat-phong {
+    +gioNhanPhong(tyLe, quyenLoi, tien)
+    +gioTraPhong(tyLe, quyenLoi, tien)
     <<module>>
     +donConChiemLich(trangThai, createdAt, now) boolean
   }
@@ -178,6 +180,7 @@ classDiagram
 
   LuatDatPhongModule ..> LuatDatPhongService : đăng ký provider
   DatPhongUseCase --> LuatDatPhongService : kiểm tra luật
+  DatPhongUseCase ..> chinh-sach-dat-phong : xác định mốc kết thúc giữ phòng
   DatPhongUseCase --> LuatHanMucDonTD02 : kiểm hạn mức trước lưu
   DatPhongUseCase ..> IPhongRepository : đọc phòng
   DatPhongUseCase ..> IDatPhongRepository : đọc và lưu đơn

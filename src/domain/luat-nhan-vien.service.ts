@@ -1,4 +1,4 @@
-import { mocGio } from './chinh-sach-dat-phong';
+import { gioNhanPhong, gioTraPhong, mocGio, type TienTraTruoc } from './chinh-sach-dat-phong';
 import type { HieuLucDon } from './luat-dat-phong.service';
 
 export type TrangThaiLuuTru =
@@ -24,11 +24,9 @@ export interface SuKienTrangThai {
   readonly thoiDiem: Date;
 }
 
-export interface ThanhToanPhuThu {
+export interface ThanhToanPhuThu extends TienTraTruoc {
   readonly tyLeThanhToan?: unknown;
   readonly quyenLoi?: unknown;
-  readonly tongTienDon: number;
-  readonly tienCocDaTra: number;
 }
 
 export interface ThongTinCheckIn {
@@ -104,13 +102,6 @@ function laTienHopLe(soTien: number): boolean {
   return Number.isSafeInteger(soTien) && soTien >= 0;
 }
 
-function daTraDu(thanhToan?: ThanhToanPhuThu): boolean {
-  return thanhToan?.tyLeThanhToan === 100
-    && laTienHopLe(thanhToan.tongTienDon)
-    && thanhToan.tongTienDon > 0
-    && thanhToan.tienCocDaTra === thanhToan.tongTienDon;
-}
-
 function tienPhuThu(giaMoiDem: number, tiLe?: TiLePhuThu): number {
   if (tiLe !== 30 && tiLe !== 50) {
     throw new RangeError('Cần chọn tỷ lệ phụ thu 30% hoặc 50%');
@@ -159,7 +150,8 @@ export class LuatNhanVienService {
     if (!laThoiDiemHopLe(thoiDiemCheckIn)) throw new RangeError('Thời điểm không hợp lệ');
     const thucTe = thoiDiemCheckIn.getTime();
     if (thucTe < mocGio(ngayNhan, '00:00')) throw new RangeError('Chưa đến ngày nhận phòng');
-    const gioMienPhuThu = thanhToan?.quyenLoi === 'nhan_som' && daTraDu(thanhToan) ? '13:00' : '14:00';
+    const gioMienPhuThu = thanhToan
+      ? gioNhanPhong(thanhToan.tyLeThanhToan, thanhToan.quyenLoi, thanhToan) : '14:00';
     return thucTe < mocGio(ngayNhan, gioMienPhuThu) ? tienPhuThu(giaMoiDem, tiLe) : 0;
   }
 
@@ -171,7 +163,7 @@ export class LuatNhanVienService {
       throw new RangeError('Giá phòng hoặc ngày trả không hợp lệ');
     }
     if (!laThoiDiemHopLe(thoiDiemCheckOut)) throw new RangeError('Thời điểm không hợp lệ');
-    const gioMienPhuThu = thanhToan?.quyenLoi === 'tra_muon' && daTraDu(thanhToan) ? '13:00' : '12:00';
+    const gioMienPhuThu = gioTraPhong(thanhToan?.tyLeThanhToan, thanhToan?.quyenLoi, thanhToan);
     return thoiDiemCheckOut.getTime() > mocGio(ngayTra, gioMienPhuThu)
       ? tienPhuThu(giaMoiDem, tiLe) : 0;
   }
