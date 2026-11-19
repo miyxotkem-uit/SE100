@@ -31,7 +31,7 @@ async function mockSave(roomList, roomGuests, adults, children, expected) {
   let payload
   const client = guestClient.createGuestBookingClient({ baseUrl: 'https://example.invalid', publicKey: 'fake',
     fetchImpl: async (_url, request) => { payload = JSON.parse(request.body); return { ok: true, json: async () => [payload] } } })
-  await client.save(record, { create: true })
+  await client.save({ ...record, rooms_fetched_at: roomList.map(() => new Date().toISOString()) }, { create: true })
   assert.equal(payload.total_price, expected)
   return record
 }

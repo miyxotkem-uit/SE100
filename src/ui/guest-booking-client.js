@@ -1,4 +1,5 @@
 import { RECEIPT_BUCKET, receiptExtension, encodeStoragePath } from './booking-receipts.js'
+import { danhGiaTuoiDuLieuPhong } from '../domain/luat-tuoi-du-lieu-phong.ts'
 
 const env = import.meta.env || {}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -6,6 +7,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function isOverrideCodeValid(value) {
   const code = String(value ?? '').trim()
   return !code || UUID.test(code)
+}
+
+// TD-07: kiểm cả ở adapter vì giao diện không được là nơi duy nhất chặn dữ liệu phòng cũ.
+export function kiemTuoiDuLieuPhong(roomsFetchedAt, now = new Date()) {
+  if (!Array.isArray(roomsFetchedAt) || !roomsFetchedAt.length || roomsFetchedAt.some((value) => !value)) {
+    throw new Error('Không tải được dữ liệu phòng. Vui lòng tải lại danh sách phòng.')
+  }
+  for (const value of roomsFetchedAt) {
+    if (!danhGiaTuoiDuLieuPhong(new Date(value), now).conDungDuoc) {
+      throw new Error('Dữ liệu phòng đã cũ hơn 1 giờ, chưa thể xác nhận đơn. Vui lòng tải lại danh sách phòng.')
+    }
+  }
 }
 
 export function createReceiptPath(code, file) {
@@ -74,7 +87,8 @@ export function createGuestBookingClient({
     async save(record, { create = false } = {}) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
       // The database consumes the grant at INSERT. Updating the hold must not submit it again.
-      const { admin_override_code: overrideCode, ...recordFields } = record
+      const { admin_override_code: overrideCode, rooms_fetched_at: roomsFetchedAt, ...recordFields } = record
+      if (create) kiemTuoiDuLieuPhong(roomsFetchedAt)
       const sendingReceipt = !create && record.status === 'cho_duyet_coc'
       const payload = sendingReceipt ? {
         status: record.status,

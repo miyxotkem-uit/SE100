@@ -10,11 +10,35 @@ import {
 import { randomUUID } from 'node:crypto';
 import { QuyenLoiTraDu, kiemTraQuyenLoi, trangThaiQuaHan, THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong';
 import { chuanHoaSoDienThoai, kiemTraTaoDonTheoHanMuc } from '../domain/luat-han-muc-don';
+import { danhGiaTuoiDuLieuPhong } from '../domain/luat-tuoi-du-lieu-phong';
+
+// TD-07: mỗi lần đọc trả dữ liệu cùng thời điểm tải thành công cũ nhất của các phòng được đọc;
+// thoiDiemTai null khi bản sao không có dữ liệu hoặc có phòng chưa từng được tải thành công.
+export interface KetQuaDocPhong<T> {
+  duLieu: T;
+  thoiDiemTai: Date | string | null;
+}
 
 export interface IPhongRepository {
-  docDanhSachPhong(): Promise<any[]>;
-  docPhongTheoId(id: string | number): Promise<any>;
-  docDanhSachPhongTheoIds?(ids: (string | number)[]): Promise<any[]>;
+  docDanhSachPhong(): Promise<KetQuaDocPhong<any[]>>;
+  docPhongTheoId(id: string | number): Promise<KetQuaDocPhong<any | null>>;
+  docDanhSachPhongTheoIds?(ids: (string | number)[]): Promise<KetQuaDocPhong<any[]>>;
+}
+
+export interface TinhTrangDuLieuPhong {
+  thoiDiemTai: string;
+  tuoiMs: number;
+  conDungDuoc: boolean;
+}
+
+export const LOI_KHONG_TAI_DUOC_PHONG = 'Không tải được dữ liệu phòng. Vui lòng thử lại sau.';
+export const LOI_DU_LIEU_PHONG_CU = 'Dữ liệu phòng đã cũ hơn 1 giờ, chưa thể xác nhận đơn. Vui lòng thử lại sau khi dữ liệu phòng được cập nhật.';
+
+export function tinhTrangDuLieuPhong(thoiDiemTai: Date | string | null | undefined, hienTai: Date): TinhTrangDuLieuPhong {
+  if (thoiDiemTai === null || thoiDiemTai === undefined || thoiDiemTai === '') throw new Error(LOI_KHONG_TAI_DUOC_PHONG);
+  const thoiDiem = new Date(thoiDiemTai);
+  const { tuoiMs, conDungDuoc } = danhGiaTuoiDuLieuPhong(thoiDiem, hienTai);
+  return { thoiDiemTai: thoiDiem.toISOString(), tuoiMs, conDungDuoc };
 }
 
 export interface IDatPhongRepository {
@@ -102,7 +126,9 @@ export class DatPhongUseCase {
     }
 
     // 2. Lấy toàn bộ danh sách phòng từ infra
-    const danhSachPhong = await this.phongRepo.docDanhSachPhong();
+    // Bản sao trống là lỗi tải dữ liệu, không phải "không có phòng trống". Dữ liệu cũ vẫn cho xem (ADR-0003 T3).
+    const { duLieu: danhSachPhong } = await this.phongRepo.docDanhSachPhong();
+    if (!danhSachPhong?.length) throw new Error(LOI_KHONG_TAI_DUOC_PHONG);
 
     // 3. Lọc phòng thỏa sức chứa và không bị trùng lịch
     const ketQua = [];
@@ -146,14 +172,7 @@ export class DatPhongUseCase {
     const ngayHienTai = homNay || new Date().toISOString().slice(0, 10);
     const thoiDiem = hienTai || new Date();
 
-    const loadedRooms = [];
-    for (const rid of roomIds) {
-      const phong = await this.phongRepo.docPhongTheoId(rid);
-      if (!phong) {
-        throw new Error(`Không tìm thấy phòng với mã ${rid}`);
-      }
-      loadedRooms.push(phong);
-    }
+    const { loadedRooms } = await this.docPhongDeXacNhan(roomIds, thoiDiem);
 
     const cacPhongDat: PhongDat[] = loadedRooms.map((p) => ({
       maPhong: String(p.id),
@@ -224,15 +243,8 @@ export class DatPhongUseCase {
       throw new Error('Chưa chọn phòng đặt');
     }
 
-    // 3. Đọc dữ liệu các phòng và kiểm tra tồn tại
-    const loadedRooms: any[] = [];
-    for (const rid of targetRoomIds) {
-      const phong = await this.phongRepo.docPhongTheoId(rid);
-      if (!phong) {
-        throw new Error(`Không tìm thấy phòng với mã ${rid}`);
-      }
-      loadedRooms.push(phong);
-    }
+    // 3. Đọc dữ liệu các phòng, kiểm tra tồn tại và tuổi dữ liệu (TD-07)
+    const { loadedRooms } = await this.docPhongDeXacNhan(targetRoomIds, hienTai);
 
     // 4. Kiểm tra sức chứa (đơn phòng hoặc tổ hợp nhiều phòng)
     if (targetRoomIds.length > 1) {
@@ -323,6 +335,40 @@ export class DatPhongUseCase {
     };
 
     return await this.datPhongRepo.luuDonDatPhong(donMoi);
+  }
+
+  /**
+   * TD-07: tình trạng dữ liệu phòng cho UI (thoiDiemTai, tuổi, còn dùng được) theo phòng cũ nhất.
+   * Không có dữ liệu thì báo lỗi; dữ liệu cũ vẫn trả tình trạng để UI cảnh báo.
+   */
+  async kiemTraDuLieuPhong(roomIds: (string | number)[], hienTai: Date = new Date()): Promise<TinhTrangDuLieuPhong> {
+    return (await this.docPhongKemTinhTrang(roomIds, hienTai)).tinhTrang;
+  }
+
+  // Dùng chung cho kiemTraDuLieuPhong, giuPhong và datPhong để UI và lệnh xác nhận cùng một luật.
+  private async docPhongKemTinhTrang(roomIds: (string | number)[], hienTai: Date) {
+    const loadedRooms: any[] = [];
+    let cuNhat: TinhTrangDuLieuPhong | null = null;
+    for (const rid of roomIds) {
+      const { duLieu: phong, thoiDiemTai } = await this.phongRepo.docPhongTheoId(rid);
+      if (!phong) {
+        const { duLieu: tatCa } = await this.phongRepo.docDanhSachPhong();
+        if (!tatCa?.length) throw new Error(LOI_KHONG_TAI_DUOC_PHONG);
+        throw new Error(`Không tìm thấy phòng với mã ${rid}`);
+      }
+      const tinhTrang = tinhTrangDuLieuPhong(thoiDiemTai, hienTai);
+      if (!cuNhat || tinhTrang.tuoiMs > cuNhat.tuoiMs) cuNhat = tinhTrang;
+      loadedRooms.push(phong);
+    }
+    if (!cuNhat) throw new Error('Chưa chọn phòng đặt');
+    return { loadedRooms, tinhTrang: cuNhat };
+  }
+
+  // Chặn xác nhận khi dữ liệu quá 1 giờ, trước mọi lệnh ghi (ADR-0003 T3).
+  private async docPhongDeXacNhan(roomIds: (string | number)[], hienTai: Date) {
+    const ketQua = await this.docPhongKemTinhTrang(roomIds, hienTai);
+    if (!ketQua.tinhTrang.conDungDuoc) throw new Error(LOI_DU_LIEU_PHONG_CU);
+    return ketQua;
   }
 
   private async docDon(bookingCode: string): Promise<any> {

@@ -1,9 +1,10 @@
 // Bộ đôi thử nghiệm cho query API; không đọc .env, không mở kết nối mạng.
 const { randomUUID } = require('node:crypto');
 const tables = {
+  // TD-07: fetched_at = BAT_DAU (10:00 +07) để các ca đặt lúc 10:00–11:00 còn trong 1 giờ.
   rooms: [
-    { id: 'nook1', name: 'Nook 1', price: 1200000, max_guests: 3, amenities: ['Wifi'] },
-    { id: 'nook2', name: 'Nook 2', price: 1400000, max_guests: 4, amenities: ['Wifi'] },
+    { id: 'nook1', name: 'Nook 1', price: 1200000, max_guests: 3, amenities: ['Wifi'], fetched_at: '2026-11-01T03:00:00.000Z' },
+    { id: 'nook2', name: 'Nook 2', price: 1400000, max_guests: 4, amenities: ['Wifi'], fetched_at: '2026-11-01T03:00:00.000Z' },
   ],
   bookings: [],
 };

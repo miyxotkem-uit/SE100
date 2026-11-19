@@ -4,7 +4,7 @@ const { LuatDatPhongService } = require('../../dist/domain/luat-dat-phong.servic
 const { DatPhongUseCase } = require('../../dist/app/dat-phong.service');
 
 // Giả lập mock repository cho tầng App
-function taoMockRepos() {
+function taoMockRepos(thoiDiemTai = new Date()) {
   const danhSachPhong = [
     { id: 'p1', name: 'Phòng Đơn', capacity: 1, price: 500000 },
     { id: 'p2', name: 'Phòng Đôi', capacity: 2, price: 900000 },
@@ -23,10 +23,10 @@ function taoMockRepos() {
 
   const phongRepo = {
     async docDanhSachPhong() {
-      return [...danhSachPhong];
+      return { duLieu: [...danhSachPhong], thoiDiemTai };
     },
     async docPhongTheoId(id) {
-      return danhSachPhong.find((p) => p.id === String(id)) || null;
+      return { duLieu: danhSachPhong.find((p) => p.id === String(id)) || null, thoiDiemTai };
     },
   };
 
@@ -170,7 +170,7 @@ test('UC-02 & BR-03: Đặt phòng có phụ thu người lớn và thanh toán 
 });
 
 test('BR-02: Giữ phòng phát hành thời hạn giữ đúng 15 phút', async () => {
-  const { phongRepo, datPhongRepo } = taoMockRepos();
+  const { phongRepo, datPhongRepo } = taoMockRepos(new Date('2026-10-20T10:00:00.000Z'));
   const luatService = new LuatDatPhongService();
   const app = new DatPhongUseCase(luatService, phongRepo, datPhongRepo);
 

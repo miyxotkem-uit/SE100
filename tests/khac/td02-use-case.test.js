@@ -16,7 +16,7 @@ function fixture({ count = 2, countError, saveError } = {}) {
   const counted = [];
   const saved = [];
   const app = new DatPhongUseCase(new LuatDatPhongService(), {
-    async docPhongTheoId() { return { id: 'td02-room', capacity: 4, price: 500000 }; },
+    async docPhongTheoId() { return { duLieu: { id: 'td02-room', capacity: 4, price: 500000 }, thoiDiemTai: request.hienTai }; },
   }, {
     async docDatPhongTheoPhong() { return []; },
     async demDonMoTheoSoDienThoai(phone) {

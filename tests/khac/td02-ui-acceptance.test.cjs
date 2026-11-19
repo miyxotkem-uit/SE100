@@ -11,7 +11,7 @@ const NOW = Date.parse('2026-10-24T03:00:00Z')
 const NativeDate = Date
 class FixedDate extends NativeDate { constructor(...args) { super(...(args.length ? args : [NOW])) } static now() { return NOW } }
 const CODE = '123e4567-e89b-42d3-a456-426614174000'
-const ROOM = { id: 'nook-test', name: 'Phòng kiểm thử', price: 1000000, standard_guests: 2, max_guests: 4, photos: [], amenities: [], is_active: true }
+const ROOM = { id: 'nook-test', name: 'Phòng kiểm thử', price: 1000000, standard_guests: 2, max_guests: 4, photos: [], amenities: [], is_active: true, fetched_at: new NativeDate(NOW - 10 * 60000).toISOString() }
 let server, App, ManagerPortal
 const response = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) })
 const savedBooking = (body = {}) => ({ ...body, id: 'booking-test', booking_code: 'DB-TD02-001', created_at: new NativeDate(NOW).toISOString(), admin_override_code: null })
@@ -26,7 +26,7 @@ before(async () => {
 })
 after(async () => server?.close())
 
-async function withPage({ manager = false, role = 'manager', preview = false, write = () => assert.fail('unexpected write') } = {}, check) {
+async function withPage({ room = ROOM, manager = false, role = 'manager', preview = false, write = () => assert.fail('unexpected write') } = {}, check) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
   const writes = []
@@ -40,7 +40,7 @@ async function withPage({ manager = false, role = 'manager', preview = false, wr
     }
     if (method !== 'GET') { const call = { url: parsed, method, body: JSON.parse(options.body) }; writes.push(call); return write(call) }
     if (parsed.pathname === '/auth/v1/user') return response({ app_metadata: { role } })
-    if (parsed.pathname === '/rest/v1/rooms') return response([ROOM])
+    if (parsed.pathname === '/rest/v1/rooms') return response([room])
     if (parsed.pathname === '/rest/v1/bookings') return response([])
     assert.fail(`unexpected mocked request: ${parsed.pathname}`)
   } }
@@ -250,3 +250,13 @@ for (const options of [{ manager: true, preview: true }, { manager: true, role: 
     })
   })
 }
+
+test('#133: phòng tải quá 1 giờ thì App không gửi POST đơn và báo dữ liệu cũ', async () => {
+  const room = { ...ROOM, fetched_at: new NativeDate(NOW - 61 * 60000).toISOString() }
+  await withPage({ room }, async ({ document, writes, openBooking, submit }) => {
+    await submit(await openBooking())
+    assert.equal(writes.length, 0)
+    assert.match(document.body.textContent, /đã cũ hơn 1 giờ/)
+    assert.ok(document.querySelector('.checkout-page form'))
+  })
+})

@@ -1,5 +1,13 @@
 const { supabase } = require('./supabaseClient')
 
+// Hợp đồng IPhongRepository (TD-07): trả kèm fetched_at cũ nhất; null nếu không có hàng hoặc có hàng chưa tải.
+function kemThoiDiemTai(duLieu, rows) {
+  const cuNhat = rows.length && rows.every((r) => r.fetched_at)
+    ? rows.map((r) => r.fetched_at).sort((a, b) => Date.parse(a) - Date.parse(b))[0]
+    : null
+  return { duLieu, thoiDiemTai: cuNhat }
+}
+
 /**
  * Tầng Infra - Quản lý Lưu và Đọc dữ liệu Phòng trên CSDL Supabase.
  * Thuần túy thao tác cơ sở dữ liệu, không chứa quy tắc nghiệp vụ.
@@ -18,7 +26,7 @@ class PhongRepository {
       throw new Error(`Lỗi khi đọc danh sách phòng: ${error.message}`)
     }
 
-    return data || []
+    return kemThoiDiemTai(data || [], data || [])
   }
 
   /**
@@ -39,7 +47,7 @@ class PhongRepository {
       throw new Error(`Lỗi khi đọc phòng ${id}: ${error.message}`)
     }
 
-    return data
+    return kemThoiDiemTai(data ?? null, data ? [data] : [])
   }
 
   /**
@@ -49,7 +57,7 @@ class PhongRepository {
     if (!supabase) {
       throw new Error('Chưa kết nối CSDL Supabase')
     }
-    if (!ids || !ids.length) return []
+    if (!ids || !ids.length) return kemThoiDiemTai([], [])
 
     const { data, error } = await supabase
       .from('rooms')
@@ -60,7 +68,7 @@ class PhongRepository {
       throw new Error(`Lỗi khi đọc danh sách phòng theo ids: ${error.message}`)
     }
 
-    return data || []
+    return kemThoiDiemTai(data || [], data || [])
   }
 }
 
