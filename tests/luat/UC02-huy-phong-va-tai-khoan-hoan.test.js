@@ -54,8 +54,9 @@ for (const status of ['cho_thanh_toan', 'cho_duyet_coc', 'da_dat']) {
       receipt_url: status === 'cho_duyet_coc' ? 'bien-nhan.png' : null });
     const kq = await f.huy.xacNhanHuyPhong({ bookingCode: code, thoiDiemHuy: truoc72h });
     assert.equal(kq.status, 'da_huy');
-    assert.equal(kq.refund_amount, paid);
-    assert.equal(kq.refund_status, paid ? 'cho_cap_nhat_tai_khoan' : 'khong_hoan');
+    const expectedRefund = status === 'da_dat' ? paid : 0;
+    assert.equal(kq.refund_amount, expectedRefund);
+    assert.equal(kq.refund_status, expectedRefund > 0 ? 'cho_cap_nhat_tai_khoan' : 'khong_hoan');
     assert.equal(kq.refund_account_number ?? null, null);
     assert.equal((await f.phongTrong()).length, 2);
     await assert.rejects(() => f.huy.xacNhanHuyPhong({ bookingCode: code, thoiDiemHuy: truoc72h }), /không còn đủ điều kiện/);

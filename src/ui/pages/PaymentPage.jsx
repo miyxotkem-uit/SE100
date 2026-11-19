@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import decorativeCode from '../assets/decorative-code.svg'
 import { calculateBookingPrice } from '../guest-pricing.js'
+import { receiptExtension } from '../booking-receipts.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 
@@ -8,10 +9,11 @@ function BankQrIllustration() {
   return <img className="transfer-qr-image" src={decorativeCode} alt="Mã QR trang trí, không dùng để chuyển khoản" />
 }
 
-export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, depositPercent = 30, onDepositPercentChange = () => {}, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false, holdExpiresAt, paymentRecorded = false }) {
+export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, depositPercent = 30, onDepositPercentChange = () => {}, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false, holdExpiresAt, paymentRecorded = false, saving = false }) {
   const [secondsLeft, setSecondsLeft] = useState(15 * 60)
   const [warningDismissed, setWarningDismissed] = useState(false)
   const [receiptError, setReceiptError] = useState('')
+  const expiryReported = useRef(null)
   const nights = Math.max(search?.nights ?? 1, 1)
   const adults = Number(guest?.adultsCount ?? search?.adults) || 1
   const children = Number(guest?.childrenCount ?? search?.children) || 0
@@ -25,22 +27,26 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
     function tick() {
       const remaining = Math.max(0, Math.ceil((holdExpiresAt - Date.now()) / 1000))
       setSecondsLeft(remaining)
-      if (remaining <= 0) onExpire()
+      if (remaining <= 0 && !saving && expiryReported.current !== holdExpiresAt && onExpire() !== false) {
+        expiryReported.current = holdExpiresAt
+      }
     }
     tick()
     const interval = window.setInterval(tick, 1000)
     return () => window.clearInterval(interval)
-  }, [holdExpiresAt, onExpire, paymentRecorded])
+  }, [holdExpiresAt, onExpire, paymentRecorded, saving])
 
   function submit(event) {
     event.preventDefault()
-    if (method === 'bank' && !receipt) return
+    if (saving || (method === 'bank' && !receipt)) return
     onFinish()
   }
 
   function selectReceipt(file) {
-    if (file && file.size > 10 * 1024 * 1024) {
-      setReceiptError('Tệp biên nhận vượt quá 10 MB.')
+    try {
+      if (file) receiptExtension(file)
+    } catch (error) {
+      setReceiptError(error.message)
       onReceiptChange(null)
       return
     }
@@ -103,7 +109,7 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
           </section>
 
           <section className="checkout-card payment-actions">
-            <button className="primary-button wide-button" type="submit" disabled={method === 'bank' && !receipt}>{method === 'bank' ? 'Gửi biên nhận để duyệt ↗' : 'Thanh toán cọc qua VNPAY ↗'}</button>
+            <button className="primary-button wide-button" type="submit" disabled={saving || (method === 'bank' && !receipt)}>{method === 'bank' ? 'Gửi biên nhận để duyệt ↗' : 'Thanh toán cọc qua VNPAY ↗'}</button>
             <button className="secondary-button wide-button" type="button" onClick={onBack}>Trở lại thông tin ↗</button>
             <p className="form-hint">Thanh toán qua kết nối bảo mật. Không có chức năng thanh toán thực trong bản thiết kế.</p>
             {method === 'vnpay' && <button className="simulate-failure" type="button" onClick={onFail}>Mô phỏng thanh toán thất bại</button>}

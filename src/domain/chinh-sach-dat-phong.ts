@@ -21,6 +21,10 @@ export function donConChiemLich(trangThai: TrangThaiDatPhong, createdAt: string 
 
 export const MO_TA_HOAN_COC = 'Tính theo 14:00 ngày nhận phòng (giờ Việt Nam): trên 72 giờ hoàn 100%; từ 24 đến 72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc.';
 
+export function tienCocDaXacMinh(trangThai: string, tienCocDaLuu: number): number {
+  return trangThai === 'cho_duyet_coc' ? 0 : tienCocDaLuu;
+}
+
 export function mocGio(ngay: string, gio: string): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay)
     || !Number.isFinite(Date.parse(`${ngay}T00:00:00Z`))

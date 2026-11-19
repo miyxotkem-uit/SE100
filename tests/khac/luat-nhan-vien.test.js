@@ -25,7 +25,9 @@ function thongTinCheckOut(thayDoi = {}) {
 }
 
 test('Chỉ cho phép các chuyển trạng thái hợp lệ của đơn', () => {
-  assert.equal(luat.kiemTraChuyenTrangThai('cho_thanh_toan', 'da_dat'), true);
+  assert.equal(luat.kiemTraChuyenTrangThai('cho_thanh_toan', 'cho_duyet_coc'), true);
+  assert.equal(luat.kiemTraChuyenTrangThai('cho_thanh_toan', 'da_dat'), false);
+  assert.equal(luat.kiemTraChuyenTrangThai('cho_duyet_coc', 'da_dat'), true);
   assert.equal(luat.kiemTraChuyenTrangThai('cho_thanh_toan', 'da_huy'), true);
   assert.equal(luat.kiemTraChuyenTrangThai('da_dat', 'da_nhan_phong'), true);
   assert.equal(luat.kiemTraChuyenTrangThai('da_nhan_phong', 'da_tra_phong'), true);
@@ -90,17 +92,17 @@ test('Quyết toán công nợ trước khi cho check-out', () => {
   assert.throws(() => luat.tinhCongNoConLai(2_000_000, 2_000_001), RangeError);
 });
 
-test('Duyệt chuyển khoản cần đơn chờ thanh toán và biên nhận', () => {
+test('Duyệt chuyển khoản cần đơn chờ duyệt cọc và biên nhận', () => {
   const thoiDiem = new Date('2026-11-09T07:00:00.000Z');
-  const chapThuan = luat.duyetThanhToanChuyenKhoan('cho_thanh_toan', '/receipt/01.png', true, thoiDiem);
+  const chapThuan = luat.duyetThanhToanChuyenKhoan('cho_duyet_coc', '/receipt/01.png', true, thoiDiem);
   assert.equal(chapThuan.trangThaiMoi, 'da_dat');
   assert.deepEqual(chapThuan.hieuLuc, { loai: 'daDat' });
-  assert.deepEqual([chapThuan.suKien.tu, chapThuan.suKien.sang], ['cho_thanh_toan', 'da_dat']);
-  const tuChoi = luat.duyetThanhToanChuyenKhoan('cho_thanh_toan', '/receipt/01.png', false, thoiDiem);
+  assert.deepEqual([chapThuan.suKien.tu, chapThuan.suKien.sang], ['cho_duyet_coc', 'da_dat']);
+  const tuChoi = luat.duyetThanhToanChuyenKhoan('cho_duyet_coc', '/receipt/01.png', false, thoiDiem);
   assert.equal(tuChoi.trangThaiMoi, 'da_huy');
   assert.deepEqual(tuChoi.hieuLuc, { loai: 'khac' });
   assert.throws(() => luat.duyetThanhToanChuyenKhoan('da_dat', '/receipt/01.png', true, thoiDiem), RangeError);
-  assert.throws(() => luat.duyetThanhToanChuyenKhoan('cho_thanh_toan', ' ', true, thoiDiem), RangeError);
+  assert.throws(() => luat.duyetThanhToanChuyenKhoan('cho_duyet_coc', ' ', true, thoiDiem), RangeError);
 });
 
 test('Lọc đơn nhận/trả trong ca và tính phòng trống theo khoảng ngày nửa mở', () => {
@@ -125,7 +127,7 @@ test('Lọc đơn nhận/trả trong ca và tính phòng trống theo khoảng n
   assert.equal(luat.laPhongTrongNgay('P2', homNay, cacDon, hienTai), true);
   assert.equal(luat.laPhongTrongNgay('P4', homNay, cacDon, hienTai), true);
   assert.deepEqual(luat.tongQuanCaTruc(cacDon, ['P1', 'P2', 'P3', 'P4'], homNay, hienTai), {
-    donNhan: 1, donTra: 1, phongTrong: 3, donChoDuyet: 1,
+    donNhan: 1, donTra: 1, phongTrong: 3, donChoDuyet: 0,
   });
   const truocHan = new Date('2026-11-10T02:59:59.999Z');
   assert.equal(luat.donChiemPhongTrongNgay(choDuyet, homNay, truocHan), true);

@@ -2,6 +2,7 @@ import type { HieuLucDon } from './luat-dat-phong.service';
 
 export type TrangThaiLuuTru =
   | 'cho_thanh_toan'
+  | 'cho_duyet_coc'
   | 'da_dat'
   | 'da_nhan_phong'
   | 'da_tra_phong'
@@ -121,7 +122,8 @@ function tienPhuThu(giaMoiDem: number, tiLe?: TiLePhuThu): number {
 export class LuatNhanVienService {
   kiemTraChuyenTrangThai(hienTai: TrangThaiLuuTru, mucTieu: TrangThaiLuuTru): boolean {
     switch (hienTai) {
-      case 'cho_thanh_toan': return mucTieu === 'da_dat' || mucTieu === 'da_huy';
+      case 'cho_thanh_toan': return mucTieu === 'cho_duyet_coc' || mucTieu === 'da_huy';
+      case 'cho_duyet_coc': return mucTieu === 'da_dat' || mucTieu === 'da_huy';
       case 'da_dat': return mucTieu === 'da_nhan_phong' || mucTieu === 'da_huy';
       case 'da_nhan_phong': return mucTieu === 'da_tra_phong';
       default: return false;
@@ -242,7 +244,7 @@ export class LuatNhanVienService {
   duyetThanhToanChuyenKhoan(
     trangThai: TrangThaiLuuTru, receiptUrl: string, chapThuan: boolean, thoiDiemDuyet: Date,
   ): KetQuaDuyetChuyenKhoan {
-    if (trangThai !== 'cho_thanh_toan' || typeof receiptUrl !== 'string' || !receiptUrl.trim()
+    if (trangThai !== 'cho_duyet_coc' || typeof receiptUrl !== 'string' || !receiptUrl.trim()
       || !laThoiDiemHopLe(thoiDiemDuyet)) {
       throw new RangeError('Đơn, biên nhận hoặc thời điểm duyệt không hợp lệ');
     }
@@ -274,7 +276,7 @@ export class LuatNhanVienService {
       throw new RangeError('Ngày hoặc thời điểm khảo sát không hợp lệ');
     }
     if (ngay < don.ngayNhan || ngay >= don.ngayTra) return false;
-    if (don.trangThai === 'da_dat' || don.trangThai === 'da_nhan_phong') return true;
+    if (['cho_duyet_coc', 'da_dat', 'da_nhan_phong'].includes(don.trangThai)) return true;
     if (don.trangThai !== 'cho_thanh_toan' || !don.batDauGiu
       || !laThoiDiemHopLe(don.batDauGiu)) return false;
     const thoiGianGiu = hienTai.getTime() - don.batDauGiu.getTime();
@@ -306,8 +308,8 @@ export class LuatNhanVienService {
       donTra: cacDon.filter((don) => this.laDonTraHomNay(don, homNay)).length,
       phongTrong: [...new Set(cacMaPhong)].filter((maPhong) =>
         this.laPhongTrongNgay(maPhong, homNay, cacDon, hienTai)).length,
-      donChoDuyet: cacDon.filter((don) => don.trangThai === 'cho_thanh_toan'
-        && don.phuongThucThanhToan === 'chuyen_khoan'
+      donChoDuyet: cacDon.filter((don) => don.trangThai === 'cho_duyet_coc'
+        && ['bank', 'chuyen_khoan'].includes(don.phuongThucThanhToan || '')
         && Boolean(don.receiptUrl?.trim())).length,
     };
   }

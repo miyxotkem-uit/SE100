@@ -181,7 +181,7 @@ class NhanVienRepository {
     const liveBookings = bookings.filter((b) => !this._laDonDaHuy(b))
     const arrivals = liveBookings.filter((b) => b.status === 'da_dat' && b.check_in <= todayStr)
     const departures = liveBookings.filter((b) => b.status === 'da_nhan_phong' && b.check_out <= todayStr)
-    const pendingPayments = bookings.filter((b) => b.status === 'cho_thanh_toan')
+    const pendingPayments = bookings.filter((b) => b.status === 'cho_duyet_coc')
 
     const roomsFreeToday = rooms.filter((room) => {
       const isOccupied = liveBookings.some((b) => {
@@ -286,10 +286,24 @@ class NhanVienRepository {
   }
 
   /**
-   * LƯU: Duyệt thanh toán cho đơn chuyển khoản (cho_thanh_toan -> da_dat).
+   * LƯU: Quản lý duyệt chuyển khoản (cho_duyet_coc -> da_dat).
    */
-  async xacNhanThanhToan(idOrCode) {
-    return this.capNhatDonDatPhong(idOrCode, { status: 'da_dat' })
+  async xacNhanThanhToan(idOrCode, soTienDaDoiChieu) {
+    const don = await this.docDonDatPhong(idOrCode)
+    if (!don || don.status !== 'cho_duyet_coc' || !['bank', 'chuyen_khoan'].includes(don.payment_method)
+      || !don.receipt_url?.trim()) throw new Error('Đơn không ở trạng thái chờ duyệt cọc.')
+    const total = Number(don.total_price)
+    const paid = Number(soTienDaDoiChieu)
+    if (!Number.isSafeInteger(paid) || paid <= 0 || !Number.isSafeInteger(total)
+      || (paid !== Math.round(total * 0.3) && paid !== total)) throw new Error('Tiền đã đối chiếu phải bằng 30% hoặc 100% tổng đơn.')
+    const { data, error } = await supabase.from('bookings')
+      .update({ status: 'da_dat', deposit_paid: paid })
+      .eq('id', don.id).eq('status', 'cho_duyet_coc').select().maybeSingle()
+    if (error) throw new Error(error.message)
+    if (!data) throw new Error('Trạng thái đơn đã thay đổi, vui lòng tải lại.')
+    this._bookingCache.delete(don.id)
+    this._bookingCache.delete(don.booking_code)
+    return data
   }
 
   /**

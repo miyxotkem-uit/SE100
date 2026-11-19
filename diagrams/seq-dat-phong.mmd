@@ -15,7 +15,7 @@ DatPhongUseCase->>PhongRepository: docDanhSachPhong()
 PhongRepository->>Supabase: SELECT rooms
 Supabase-->>PhongRepository: Danh sách phòng
 PhongRepository-->>DatPhongUseCase: Danh sách phòng và fetched_at (TD-07 dự kiến)
-Note over PhongRepository,Supabase: TD-07 dự kiến: rooms là bản sao chỉ đọc của API ngoài; dongBoPhong.js cập nhật qua giới hạn dùng chung. Hiện mã chưa có fetched_at hoặc tác vụ đồng bộ.
+Note over PhongRepository,Supabase: TD-07 dự kiến: rooms là bản sao chỉ đọc của API ngoài, dongBoPhong.js cập nhật qua giới hạn dùng chung. Hiện mã chưa có fetched_at hoặc tác vụ đồng bộ.
 loop Từng phòng
     DatPhongUseCase->>DatPhongRepository: docDatPhongTheoPhong(roomId)
     DatPhongRepository-->>DatPhongUseCase: Đơn hiện có
@@ -25,7 +25,7 @@ end
 DatPhongUseCase-->>KhachHang: Phòng trống theo sức chứa và lịch
 Note over KhachHang,DatPhongUseCase: Chọn phòng, điền thông tin chưa giữ lịch
 KhachHang->>DatPhongUseCase: datPhong(thongTinDayDu)
-Note over KhachHang,DatPhongUseCase: TD-07 dự kiến: trước xác nhận, bản sao quá 1 giờ chỉ cho xem kèm cảnh báo, chặn tạo đơn; bản sao rỗng báo lỗi. Đường ghi trực tiếp UI cũng phải được bảo vệ.
+Note over KhachHang,DatPhongUseCase: TD-07 dự kiến: trước xác nhận, bản sao quá 1 giờ chỉ cho xem kèm cảnh báo, chặn tạo đơn, bản sao rỗng báo lỗi. Đường ghi trực tiếp UI cũng phải được bảo vệ.
 DatPhongUseCase->>LuatDatPhongService: kiemTraNgay(ngayNhan, ngayTra, homNay)
 DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
 DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
@@ -62,11 +62,14 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
         DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, soTien, cho_thanh_toan)
         DatPhongUseCase-->>KhachHang: Đã xác nhận
     else Chuyển khoản có biên nhận
+        Note over KhachHang,Supabase: UI tải JPG/PNG/PDF tối đa 10 MB vào bucket booking-receipts riêng tư.<br/>Trigger kiểm tệp và hạn giữ khi cập nhật đơn.
         DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, cho_duyet_coc, bienNhan, cho_thanh_toan)
+        Note over DatPhongUseCase,Supabase: deposit_paid = 0, nhân viên/quản lý đọc biên nhận bằng liên kết ký 300 giây.
         DatPhongUseCase-->>KhachHang: Đã đặt, chờ duyệt, không áp dụng hạn 15 phút
         ChuNha->>DatPhongUseCase: duyetCoc(bookingCode, hopLe)
         alt Biên nhận hợp lệ
-            DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, extra, cho_duyet_coc)
+            DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, tienDaDoiChieu, cho_duyet_coc)
+            Note over DatPhongRepository,Supabase: Trigger yêu cầu vai trò manager và tiền bằng 30% hoặc 100% tổng đơn đã lưu.
         else Biên nhận sai
             DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_huy, lyDo, cho_duyet_coc)
             Note over DatPhongRepository,Supabase: Nhả lịch ngay, lưu lý do

@@ -18,9 +18,9 @@ import ManagerPortal from './pages/ManagerPortal.jsx'
 import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { calculateBookingPrice } from './guest-pricing.js'
-import { guestBookingClient } from './guest-booking-client.js'
+import { createReceiptPath, guestBookingClient } from './guest-booking-client.js'
 import { createBookingRecord } from './booking-record.js'
-import { chayMotLuot, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
+import { chayMotLuot, guiBienNhanMotLan, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
 import { THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong.ts'
@@ -146,6 +146,7 @@ export default function App() {
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
   const [depositPercent, setDepositPercent] = useState(30)
   const [receipt, setReceipt] = useState(null)
+  const uploadedReceiptRef = useRef(null)
   const [holdStartedAt, setHoldStartedAt] = useState(null)
   const [bookingError, setBookingError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -323,38 +324,63 @@ export default function App() {
     })
   }
 
-  async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false } = {}) {
+  async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false, receiptPath } = {}) {
     const record = createBookingRecord({ rooms: selectedRooms, search, details, code, status,
-      depositPercent, benefit, paymentMethod, receipt })
+      depositPercent, benefit, paymentMethod, receiptPath })
     return guestBookingClient.save(record, { create })
   }
 
-  async function finishPayment() {
-    if (saving) return
-    if (!holdStartedAt || Date.now() >= holdStartedAt + THOI_GIAN_GIU_MS) {
-      navigate('expired')
-      return
-    }
-    setSaving(true)
-    setBookingError('')
-    try {
-      await saveBookingToDatabase(paymentMethod === 'bank' ? 'cho_duyet_coc' : 'da_dat')
-    } catch (err) {
-      setBookingError(err.message)
-      setSaving(false)
-      return
-    }
-    setSaving(false)
-    setHoldStartedAt(null)
-    if (paymentMethod === 'bank') {
-      navigate('pending')
-      return
-    }
-    navigate('redirect')
-    redirectTimer.current = window.setTimeout(() => {
-      redirectTimer.current = null
-      navigate('success', { replace: true })
-    }, 1400)
+  async function finishPayment(expiryOnly = false) {
+    return chayMotLuot(confirmingRef, async () => {
+      if (saving) return
+      const holdExpired = () => expiryOnly || !holdStartedAt || Date.now() >= holdStartedAt + THOI_GIAN_GIU_MS
+      setSaving(true)
+      setBookingError('')
+      try {
+        if (paymentMethod === 'bank' || uploadedReceiptRef.current?.patchStarted) {
+          const saved = await guiBienNhanMotLan(uploadedReceiptRef, {
+            code: bookingCode,
+            file: receipt,
+            hetHan: () => paymentMethod !== 'bank' || holdExpired(),
+            taoDuongDan: createReceiptPath,
+            taiLen: guestBookingClient.uploadReceipt,
+            luu: (receiptPath) => saveBookingToDatabase('cho_duyet_coc', { receiptPath }),
+            docLai: guestBookingClient.findSubmittedReceipt,
+          })
+          if (saved) {
+            setHoldStartedAt(null)
+            if (saved.status === 'cho_duyet_coc') navigate('pending')
+            else if (saved.status === 'da_dat' || saved.status === 'da_tra_phong') navigate('success')
+            else {
+              setBookingError('Biên nhận đã được tiếp nhận, nhưng đơn đã kết thúc.')
+              navigate('failed')
+            }
+            return
+          }
+        }
+        if (holdExpired() || paymentMethod === 'bank') {
+          navigate('expired')
+          return
+        }
+        await saveBookingToDatabase('da_dat')
+        setHoldStartedAt(null)
+        navigate('redirect')
+        redirectTimer.current = window.setTimeout(() => {
+          redirectTimer.current = null
+          navigate('success', { replace: true })
+        }, 1400)
+      } catch (err) {
+        setBookingError(err.message)
+      } finally {
+        setSaving(false)
+      }
+    })
+  }
+
+  function expirePayment() {
+    if (confirmingRef.current) return false
+    void finishPayment(true)
+    return true
   }
 
   const reviewRoute = parseReviewRoute()
@@ -439,7 +465,7 @@ export default function App() {
         {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={bookingDraft} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
-          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={() => navigate('expired')} isRedirecting={screen === 'redirect'} />
+          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} saving={saving} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={expirePayment} isRedirecting={screen === 'redirect'} />
         )}
 
         {(screen === 'success' || screen === 'pending' || screen === 'failed' || screen === 'expired') && (
@@ -452,7 +478,7 @@ export default function App() {
                 <span className="outcome-symbol">{screen === 'success' ? '✓' : screen === 'pending' ? '◷' : screen === 'failed' ? '×' : '◴'}</span>
                 <p className={`status-badge status-${screen}`}>{screen === 'success' ? 'Đã thanh toán' : screen === 'pending' ? 'Chờ duyệt' : screen === 'failed' ? 'Đang giữ phòng' : 'Hết hạn'}</p>
                 <h2>{screen === 'success' ? 'Thanh toán VNPAY thành công' : screen === 'pending' ? 'Đang chờ chủ nhà/quản lý duyệt đơn' : screen === 'failed' ? 'Thanh toán thất bại, vui lòng thử lại.' : 'Đơn đặt phòng đã quá hạn 15 phút giữ phòng.'}</h2>
-                <p>{screen === 'pending' ? `Ảnh biên nhận ${receipt?.name ?? 'biên-nhan-minh-hoa.png'} đã được tiếp nhận. Đơn chưa được xác nhận nhận phòng.` : screen === 'success' ? 'Đã gửi Email/SMS xác nhận trong bản minh họa.' : screen === 'failed' ? 'Chưa có giao dịch thanh toán được xác nhận.' : 'Phòng không còn được giữ. Tình trạng phòng có thể thay đổi khi bạn tìm lại.'}</p>
+                <p>{screen === 'pending' ? `Biên nhận ${uploadedReceiptRef.current?.file?.name ?? ''} đã được tiếp nhận. Đơn chưa được xác nhận nhận phòng.` : screen === 'success' ? 'Đã gửi Email/SMS xác nhận trong bản minh họa.' : screen === 'failed' ? 'Chưa có giao dịch thanh toán được xác nhận.' : 'Phòng không còn được giữ. Tình trạng phòng có thể thay đổi khi bạn tìm lại.'}</p>
                 <strong>Mã đơn minh họa: {bookingCode}</strong>
                 {screen === 'success' && (
                   <>

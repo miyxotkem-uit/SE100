@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './StaffPortal.css'
-import { readStaffData, signedIdentityUrl, staffAccessToken } from '../staff-client.js'
+import { readStaffData, signedIdentityUrl, signedStaffReceiptUrl, staffAccessToken } from '../staff-client.js'
+import ReceiptLink from '../components/ReceiptLink.jsx'
 import { approveTransfer, checkIn, checkOut, cancelBooking, checkoutQuote, cancellationQuote } from '../staff-operations.js'
 import { reviewApi } from '../review-api.js'
 import { donConChiemLich } from '../../domain/chinh-sach-dat-phong.ts'
@@ -20,6 +21,8 @@ const cancelled = (booking) => ['da_huy', 'huy', 'cancelled', 'canceled', 'expir
 const statusName = (status) => ({
   da_dat: 'Đã đặt',
   cho_thanh_toan: 'Chờ thanh toán',
+  cho_duyet_coc: 'Chờ duyệt cọc',
+  no_show: 'Vắng mặt',
   da_nhan_phong: 'Đang lưu trú',
   da_tra_phong: 'Đã trả phòng',
   da_huy: 'Đã hủy',
@@ -113,7 +116,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
   const liveBookings = bookings.filter((booking) => !cancelled(booking))
   const arrivals = liveBookings.filter((booking) => booking.status === 'da_dat' && booking.check_in <= today())
   const departures = liveBookings.filter((booking) => booking.status === 'da_nhan_phong' && booking.check_out <= today())
-  const pendingPayments = bookings.filter((booking) => booking.status === 'cho_thanh_toan')
+  const pendingPayments = bookings.filter((booking) => booking.status === 'cho_duyet_coc')
   const now = Date.now()
   const currentDay = today()
   const activeRooms = rooms.filter((room) => room.is_active !== false)
@@ -381,6 +384,8 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
                       <option value="all">Mọi trạng thái</option>
                       <option value="da_dat">Đã đặt</option>
                       <option value="cho_thanh_toan">Chờ thanh toán</option>
+                      <option value="cho_duyet_coc">Chờ duyệt cọc</option>
+                      <option value="no_show">Vắng mặt</option>
                       <option value="da_nhan_phong">Đã nhận phòng (Đang lưu trú)</option>
                       <option value="da_tra_phong">Đã trả phòng</option>
                       <option value="cancelled">Đã hủy</option>
@@ -422,7 +427,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
                         rooms={rooms}
                         section={tab}
                         close={() => setSelected(null)}
-                        onApprove={onApprove}
+                        onApprove={user?.app_metadata?.role === 'manager' ? onApprove : undefined}
                         onCheckIn={onCheckIn}
                         onCheckOut={onCheckOut}
                         onCancel={onCancel}
@@ -450,11 +455,11 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
                       </section>
                       <BookingDetail
                         inline
-                        booking={selected && selected.status === 'cho_thanh_toan' ? selected : pendingPayments[0]}
+                        booking={selected && selected.status === 'cho_duyet_coc' ? selected : pendingPayments[0]}
                         rooms={rooms}
                         section={tab}
                         close={() => setSelected(null)}
-                        onApprove={onApprove}
+                        onApprove={user?.app_metadata?.role === 'manager' ? onApprove : undefined}
                         onCheckIn={onCheckIn}
                         onCheckOut={onCheckOut}
                         onCancel={onCancel}
@@ -477,7 +482,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
           rooms={rooms}
           section={tab}
           close={() => setSelected(null)}
-          onApprove={onApprove}
+          onApprove={user?.app_metadata?.role === 'manager' ? onApprove : undefined}
           onCheckIn={onCheckIn}
           onCheckOut={onCheckOut}
           onCancel={onCancel}
@@ -624,7 +629,7 @@ function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, o
   }
   let cancellation = null
   let cancellationError = ''
-  if (['cho_thanh_toan', 'da_dat'].includes(booking.status)) {
+  if (['cho_thanh_toan', 'cho_duyet_coc', 'da_dat'].includes(booking.status)) {
     try { cancellation = cancellationQuote(booking) }
     catch (err) { cancellationError = err.message }
   }
@@ -683,9 +688,7 @@ function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, o
         <p>Tổng đơn <strong>{money(booking.total_price)}</strong></p>
         <p>Tiền cọc đã ghi nhận <strong>{money(booking.deposit_paid)}</strong></p>
         <p>Phương thức · {booking.payment_method || '—'}</p>
-        {booking.receipt_url && (/^https?:\/\//i.test(booking.receipt_url)
-          ? <a href={booking.receipt_url} target="_blank" rel="noreferrer">Xem biên nhận ↗</a>
-          : <p>Biên nhận ghi nhận: {booking.receipt_url} (đối chiếu giao dịch ngân hàng trước khi duyệt)</p>)}
+        <ReceiptLink path={booking.receipt_url} signUrl={signedStaffReceiptUrl} />
       </section>
 
       <section className="staff-detail-section">
@@ -701,7 +704,7 @@ function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, o
 
       <div className="staff-detail-actions">
         {booking.status === 'da_tra_phong' && onReviewInvite && <button className="staff-button secondary" disabled={working} onClick={() => execute(() => onReviewInvite(booking))}>{working ? 'Đang tạo lời mời…' : 'Tạo lời mời đánh giá'}</button>}
-        {booking.status === 'cho_thanh_toan' && (
+        {booking.status === 'cho_duyet_coc' && onApprove && (
           <div className="staff-id-upload">
             <label className="staff-form-field">
               <span>Số tiền đã nhận qua chuyển khoản (30% hoặc 100% tổng đơn)</span>
@@ -763,7 +766,7 @@ function BookingDetail({ booking, rooms, section, close, onApprove, onCheckIn, o
           </div>
         )}
 
-        {['cho_thanh_toan', 'da_dat'].includes(booking.status) && (
+        {['cho_thanh_toan', 'cho_duyet_coc', 'da_dat'].includes(booking.status) && (
           <div className="staff-id-upload">
             {cancellation ? <p>Hoàn cọc: <strong>{money(cancellation.tienHoan)}</strong> ({cancellation.tiLeHoan}%), khấu trừ: {money(cancellation.tienKhauTru)}. Việc hoàn tiền thực hiện riêng.</p>
               : <p>{cancellationError}</p>}

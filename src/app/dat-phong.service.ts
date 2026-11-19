@@ -359,17 +359,35 @@ export class DatPhongUseCase {
     const total = Number(don.total_price ?? don.totalPrice);
     return this.chuyenTrangThai(don, method === 'bank' ? 'cho_duyet_coc' : 'da_dat', {
       receipt_url: method === 'bank' ? receiptUrl : null,
-      deposit_paid: Math.round(total * percent / 100),
+      deposit_paid: method === 'bank' ? 0 : Math.round(total * percent / 100),
       payment_method: method, deposit_percent: percent, benefit,
     });
   }
 
-  async duyetCoc(bookingCode: string, hopLe: boolean, hienTai = new Date()): Promise<any> {
+  async duyetCoc(
+    bookingCode: string, hopLe: boolean, hienTai = new Date(), soTienDaDoiChieu?: number,
+  ): Promise<any> {
     const don = await this.docDon(bookingCode);
     if (don.status !== 'cho_duyet_coc') throw new Error('Đơn không ở trạng thái chờ duyệt cọc');
-    return this.chuyenTrangThai(don, hopLe ? 'da_dat' : 'da_huy', hopLe ? {} : {
-      cancelled_at: hienTai.toISOString(), cancellation_reason: 'Biên nhận không hợp lệ',
-      deposit_paid: 0, refund_amount: 0, refund_status: 'khong_hoan',
+    if (!hopLe) {
+      return this.chuyenTrangThai(don, 'da_huy', {
+        cancelled_at: hienTai.toISOString(), cancellation_reason: 'Biên nhận không hợp lệ',
+        deposit_paid: 0, refund_amount: 0, refund_deduction: 0, refund_status: 'khong_hoan',
+      });
+    }
+    const total = Number(don.total_price ?? don.totalPrice);
+    if (!Number.isSafeInteger(total) || total <= 0) throw new RangeError('Tổng tiền không hợp lệ');
+    if (soTienDaDoiChieu === undefined || !Number.isSafeInteger(soTienDaDoiChieu) || soTienDaDoiChieu <= 0
+      || (soTienDaDoiChieu !== Math.round(total * 0.3) && soTienDaDoiChieu !== total)) {
+      throw new RangeError('Tiền đã đối chiếu phải bằng 30% hoặc 100% tổng đơn');
+    }
+    const percent = soTienDaDoiChieu === total ? 100 : 30;
+    const benefit = percent === 100 ? don.benefit ?? null : null;
+    kiemTraQuyenLoi(percent, benefit);
+    return this.chuyenTrangThai(don, 'da_dat', {
+      deposit_paid: soTienDaDoiChieu,
+      deposit_percent: percent,
+      benefit,
     });
   }
 

@@ -185,12 +185,13 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 
 ## 8. Lệch giữa mã và schema (cần xử lý)
 
-- `App.jsx`/use case tiếp nhận biên nhận thành `cho_duyet_coc`, trong khi luật quản lý/nhân viên và trigger duyệt còn yêu cầu `cho_thanh_toan`. `20261109_kiem_chuoi_trang.sql` chỉ sửa kiểm chuỗi trắng, chưa sửa sự lệch trạng thái này.
+- #129 đồng bộ tiếp nhận và duyệt chuyển khoản thành `cho_duyet_coc`. Migration `20261118_transfer_receipts.sql` tạo bucket riêng tư `booking-receipts`, kiểm tệp và hạn giữ trong trigger, chỉ cho quản lý ghi tiền lúc duyệt. Cần áp dụng migration trên môi trường kiểm thử sau review để nghiệm thu quyền thật.
 - `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`, nhưng khối `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS` ở cuối tệp và các migration chưa bổ sung cột này cho bảng được dựng từ trước. Chỉ chạy khối `ALTER TABLE` hiện tại sẽ không thêm `completed_at` cho bảng cũ; cần migration bổ sung riêng sau khi nhóm review.
 - `staff-operations.js` ghi các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid` nhưng `schema.sql` và migrations **chưa tạo** các cột này. Trên CSDL dựng từ kho, check-in/check-out qua cổng nhân viên sẽ bị PostgREST từ chối. Cần thêm migration hoặc sửa mã; nhóm quyết định.
 - `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
 - Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` sẽ vào thẳng `da_dat`.
+- **Giới hạn Storage của #129.** Bucket `booking-receipts` giới hạn 10 MB cho mỗi tệp. Trong thời gian giữ phòng còn hạn, khách có mã đơn có thể tải nhiều tệp vì chưa có hạn mức số lượng hoặc tổng dung lượng theo đơn. Thử lại cùng tệp dùng lại đường dẫn, nhưng đổi tệp hoặc dừng sau khi upload có thể để lại tệp không được đơn nào tham chiếu. Hiện người quản trị dọn thủ công theo mục 9. Hạn mức theo đơn và dọn tự động là phần việc còn mở.
 
 ## 9. Di trú
 
@@ -207,6 +208,46 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 9. `migrations/20261107_review_rpc.sql`
 10. `migrations/20261108_td02_kiem_chuoi_trang.sql`
 11. `migrations/20261109_kiem_chuoi_trang.sql` (sau manager access và review RPC)
+12. `migrations/20261118_transfer_receipts.sql` (#129, sau bước 11)
+
+### Chuẩn bị dữ liệu cũ cho #129
+
+Người phụ trách CSDL thực hiện trước khi áp migration, trong thời gian tạm dừng ghi đơn từ ứng dụng cũ:
+
+1. Đối chiếu các đơn `cho_duyet_coc` với quản lý và lấy lại tệp gốc. Nếu có đơn cũ, lưu nguyên dữ liệu trước khi sửa đường dẫn bằng truy vấn dưới đây.
+2. Tạo bucket **riêng tư** `booking-receipts` trong Storage Dashboard nếu chưa có. Tải tệp đã đối chiếu bằng Dashboard hoặc Storage API của người quản trị theo đường dẫn `<booking_code>/<uuid>.jpg|png|pdf`. PostgreSQL chỉ lưu đường dẫn. Dùng Storage để lưu và kiểm tra tệp.
+3. Theo từng ID còn `cho_duyet_coc`, cập nhật `bookings.receipt_url` thành đường dẫn đã tải. Giữ nguyên trạng thái và các trường tiền. Nếu thiếu tệp gốc hoặc chưa đối soát được, tiếp tục xử lý đơn cũ trước khi áp.
+4. Chạy migration chính trên môi trường kiểm thử và kiểm quản lý mở tệp, nhập số tiền đối chiếu, duyệt được đơn. Migration dừng toàn bộ nếu còn đơn chờ duyệt thiếu tệp hợp lệ.
+
+```sql
+select id, booking_code, receipt_url
+from public.bookings where status = 'cho_duyet_coc';
+```
+
+```sql
+begin;
+lock table public.bookings in share row exclusive mode;
+create table if not exists public.bookings_pre129_pending as
+select id, booking_code, deposit_paid, refund_amount, refund_deduction, receipt_url
+from public.bookings where status = 'cho_duyet_coc';
+alter table public.bookings_pre129_pending enable row level security;
+revoke all on table public.bookings_pre129_pending from public, anon, authenticated, service_role;
+commit;
+```
+
+Migration giữ bản sao ban đầu nếu đã tạo, hoặc tự tạo khi chưa có. Sau bước kiểm biên nhận, migration đưa tiền cọc, số tiền hoàn và khấu trừ về 0. Quản lý duyệt và ghi tiền đã đối chiếu theo quy trình thường.
+
+Trigger dành chuyển vắng mặt và kết thúc giữ lịch của đơn `cho_duyet_coc` cho tác vụ nền dùng quyền CSDL `service_role` hoặc kết nối trực tiếp dưới chủ hàm trigger. Theo BR-01, đơn chưa nhận phòng khai chuyển 30% chuyển `no_show` sau 18:00 ngày nhận. Đơn khai chuyển 100% kết thúc ở mốc 12:00 ngày trả hoặc 13:00 khi chọn `tra_muon`, theo giờ Việt Nam. Tiền đã xác minh vẫn bằng 0. Lịch chạy tác vụ thuộc #131.
+
+Khách có quyền INSERT tệp vào hold còn hạn, nhân viên/quản lý có quyền SELECT. Schema `booking_receipts_private` chỉ chứa hàm nội bộ, giữ ngoài danh sách Exposed schemas của Data API. Trên môi trường đang có, người phụ trách kiểm các policy Storage cũ có cấp quyền rộng hơn hai policy mới không.
+
+Thử lại cùng một tệp trong phiên thanh toán dùng lại đường dẫn. Đổi tệp hoặc bỏ dở có thể để lại tệp riêng tư không được tham chiếu. Người quản trị dọn qua Storage sau khi hold tương ứng đã hết và kiểm lại đường dẫn chưa được đơn nào tham chiếu ngay trước khi xóa. Chính sách giới hạn theo từng tệp. Hạn mức theo đơn cần được nhóm chốt trước khi triển khai.
+
+Khi review migration thay đổi `bookings`, N02-A hoặc N02-C chạy harness PostgreSQL offline cùng với `npm test`. Thay đối số bằng đường dẫn đến package PGlite cài ngoài kho.
+
+```powershell
+node tests/support/transfer-receipts-postgres.cjs "<đường dẫn đến @electric-sql/pglite>"
+```
 
 Đơn đã thanh toán mà `deposit_percent` không phải 30 hoặc 100 (dữ liệu tạo trước khi có cột) bị `xuLyDonQuaHan()` bỏ qua kèm cảnh báo "Thiếu tỷ lệ thanh toán, cần quản lý xác minh"; mã không suy tỷ lệ từ số tiền.
 

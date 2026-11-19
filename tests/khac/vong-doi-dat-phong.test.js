@@ -45,16 +45,32 @@ function fixture(status = 'cho_thanh_toan') {
 }
 test('Gửi biên nhận trong hạn → chờ duyệt → duyệt hợp lệ hoặc hủy ngay khi sai', async () => {
   const { app, record } = fixture();
-  const pending = await app.ghiNhanThanhToan('BK-1', 'receipt.png', new Date('2026-11-01T00:14:59Z'));
+  const pending = await app.ghiNhanThanhToan('BK-1', 'receipt.png', new Date('2026-11-01T00:14:59Z'),
+    { depositPercent: 100, benefit: 'tra_muon' });
   assert.equal(pending.status, 'cho_duyet_coc');
-  assert.equal(pending.deposit_paid, 300000);
+  assert.equal(pending.deposit_paid, 0);
   assert.deepEqual(await app.xuLyDonQuaHan(new Date('2026-11-01T01:00:00Z')), []);
-  await app.duyetCoc('BK-1', true);
+  await assert.rejects(() => app.duyetCoc('BK-1', true), /Tiền đã đối chiếu/);
+  await assert.rejects(() => app.duyetCoc('BK-1', true, undefined, 400_000), /Tiền đã đối chiếu/);
+  assert.equal(record().status, 'cho_duyet_coc');
+  await app.duyetCoc('BK-1', true, undefined, 300_000);
   assert.equal(record().status, 'da_dat');
+  assert.equal(record().deposit_paid, 300000);
+  assert.equal(record().deposit_percent, 30);
+  assert.equal(record().benefit, null);
   const invalid = fixture('cho_duyet_coc');
   const cancelled = await invalid.app.duyetCoc('BK-1', false);
   assert.equal(cancelled.status, 'da_huy');
   assert.match(cancelled.cancellation_reason, /Biên nhận/);
+});
+test('Duyệt số tiền bằng tổng đơn giữ quyền lợi trả đủ đã chọn', async () => {
+  const { app } = fixture();
+  await app.ghiNhanThanhToan('BK-1', 'receipt.png', new Date('2026-11-01T00:14:59Z'),
+    { depositPercent: 100, benefit: 'tra_muon' });
+  const approved = await app.duyetCoc('BK-1', true, undefined, 1_000_000);
+  assert.equal(approved.deposit_paid, 1_000_000);
+  assert.equal(approved.deposit_percent, 100);
+  assert.equal(approved.benefit, 'tra_muon');
 });
 test('Không nhận thanh toán muộn hoặc không có biên nhận', async () => {
   const { app } = fixture();

@@ -55,14 +55,14 @@ test('PH3_NV_03_duyet_thanh_toan_chuyen_sang_da_dat', async () => {
   const codeUnique = `NV-PAY-${Date.now().toString().slice(-4)}`
   const don = await repo.khoiTaoDonMau({
     bookingCode: codeUnique,
-    guestName: 'Lê Thanh Thảo',
-    status: 'cho_thanh_toan'
+    guestName: 'KH-03',
+    status: 'cho_duyet_coc'
   })
 
-  assert.equal(don.status, 'cho_thanh_toan')
+  assert.equal(don.status, 'cho_duyet_coc')
 
   // Nhân viên xác nhận thanh toán
-  const donDaDuyet = await repo.xacNhanThanhToan(don.id)
+  const donDaDuyet = await repo.xacNhanThanhToan(don.id, Math.round(Number(don.total_price) * 0.3))
   assert.equal(donDaDuyet.status, 'da_dat', 'Trạng thái đơn phải chuyển sang da_dat sau khi duyệt thanh toán')
 
   // Đọc lại từ CSDL kiểm tra
