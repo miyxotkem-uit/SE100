@@ -1,4 +1,5 @@
 const { supabase } = require('./supabaseClient')
+const { PhongRepository, chuanHoaTrangThai } = require('./phongRepository')
 
 /**
  * Tầng Infra - Quản lý Lưu và Đọc dữ liệu phục vụ phân hệ Nhân viên & Quản lý.
@@ -6,7 +7,7 @@ const { supabase } = require('./supabaseClient')
  */
 class NhanVienRepository {
   constructor() {
-    this._roomCache = new Map()
+    this._phong = new PhongRepository()
     this._bookingCache = new Map()
   }
 
@@ -30,64 +31,19 @@ class NhanVienRepository {
   }
 
   /**
-   * ĐỌC: Lấy toàn bộ danh sách phòng từ bảng rooms.
-   * Đảm bảo luôn trả về trường is_active (mặc định true nếu schema DB chưa có cột).
+   * ĐỌC: Lấy toàn bộ danh sách phòng qua bộ chuyển đọc bản sao.
+   * Đảm bảo luôn trả về trường is_active (mặc định true nếu bản sao thiếu cột).
    */
   async docDanhSachPhong() {
-    if (!supabase) {
-      throw new Error('Chưa kết nối CSDL Supabase')
-    }
-
-    const { data, error } = await supabase
-      .from('rooms')
-      .select('*')
-      .order('id')
-
-    if (error) {
-      throw new Error(`Lỗi khi đọc danh sách phòng: ${error.message}`)
-    }
-
-    return (data || []).map((room) => {
-      const cachedActive = this._roomCache.get(String(room.id))?.is_active
-      const isActive = typeof room.is_active === 'boolean'
-        ? room.is_active
-        : (typeof cachedActive === 'boolean' ? cachedActive : true)
-      return {
-        ...room,
-        is_active: isActive
-      }
-    })
+    return (await this._phong.docDanhSachPhong()).map(chuanHoaTrangThai)
   }
 
   /**
    * ĐỌC: Lấy thông tin một phòng theo id.
    */
   async docPhongTheoId(id) {
-    if (!supabase) {
-      throw new Error('Chưa kết nối CSDL Supabase')
-    }
-
-    const { data, error } = await supabase
-      .from('rooms')
-      .select('*')
-      .eq('id', String(id))
-      .maybeSingle()
-
-    if (error) {
-      throw new Error(`Lỗi khi đọc phòng ${id}: ${error.message}`)
-    }
-
-    if (!data) return null
-
-    const cachedActive = this._roomCache.get(String(data.id))?.is_active
-    const isActive = typeof data.is_active === 'boolean'
-      ? data.is_active
-      : (typeof cachedActive === 'boolean' ? cachedActive : true)
-
-    return {
-      ...data,
-      is_active: isActive
-    }
+    const phong = await this._phong.docPhongTheoId(id)
+    return phong && chuanHoaTrangThai(phong)
   }
 
 

@@ -1,3 +1,4 @@
+import { readPortalRooms } from './room-replica-client.js'
 import { signedReceiptUrl } from './booking-receipts.js'
 
 const URL = ((import.meta.env || {}).VITE_SUPABASE_URL || '').replace(/\/$/, '')
@@ -76,11 +77,11 @@ async function request(path, options = {}) {
 }
 
 export async function readManagerData() {
-  const [rooms, bookings] = await Promise.all([
-    request('rooms?select=*&order=id'),
+  const [{ rooms, roomsError }, bookings] = await Promise.all([
+    readPortalRooms(),
     request('bookings?select=*&order=created_at.desc'),
   ])
-  return { rooms, bookings }
+  return { rooms, roomsError, bookings }
 }
 
 export async function signedManagerReceiptUrl(path) {
@@ -90,12 +91,6 @@ export async function signedManagerReceiptUrl(path) {
 export async function readManagerBooking(id) {
   const rows = await request(`bookings?select=*&id=eq.${encodeURIComponent(id)}&limit=1`)
   if (rows.length !== 1) throw new Error('Không tìm thấy đơn đặt phòng.')
-  return rows[0]
-}
-
-export async function readManagerRoom(id) {
-  const rows = await request(`rooms?select=*&id=eq.${encodeURIComponent(id)}&limit=1`)
-  if (rows.length !== 1) throw new Error('Không tìm thấy phòng.')
   return rows[0]
 }
 
@@ -113,15 +108,6 @@ export async function updateManagerBooking(id, expectedStatus, patch) {
     body: JSON.stringify(patch),
   })
   return oneUpdatedRow(rows, 'Đơn')
-}
-
-export async function updateManagerRoom(id, expectedActive, nextActive) {
-  const rows = await request(`rooms?id=eq.${encodeURIComponent(id)}&is_active=eq.${expectedActive}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: JSON.stringify({ is_active: nextActive }),
-  })
-  return oneUpdatedRow(rows, 'Phòng')
 }
 
 export async function issueBookingOverride(phone, reason) {

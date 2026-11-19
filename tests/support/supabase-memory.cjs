@@ -46,5 +46,20 @@ class Query {
     }).then(resolve, reject);
   }
 }
+// Mô phỏng sync_rooms_snapshot (migration 20261118): tính trên bản chép, chỉ thay bảng khi mọi bước xong.
+async function rpc(name, args) {
+  if (name !== 'sync_rooms_snapshot') throw new Error('RPC chưa được mô phỏng: ' + name);
+  const { p_rooms: rows, p_fetched_at: fetchedAt } = args;
+  if (!Array.isArray(rows) || !rows.length) return { data: null, error: { message: 'TD07_SYNC_EMPTY' } };
+  const next = structuredClone(tables.rooms);
+  for (const r of rows) {
+    const cu = next.find(x => x.id === r.id);
+    if (cu) Object.assign(cu, r, { fetched_at: fetchedAt }); else next.push({ ...r, fetched_at: fetchedAt });
+  }
+  const ids = new Set(rows.map(r => r.id));
+  const removed = next.filter(x => x.is_active !== false && !ids.has(x.id)).map(x => { Object.assign(x, { is_active: false, fetched_at: fetchedAt }); return x.id; }).sort();
+  tables.rooms = next;
+  return { data: removed, error: null };
+}
 const path = require.resolve('../../src/infra/supabaseClient');
-require.cache[path] = { id: path, filename: path, loaded: true, exports: { supabase: { from: table => new Query(table) } } };
+require.cache[path] = { id: path, filename: path, loaded: true, exports: { supabase: { from: table => new Query(table), rpc } } };

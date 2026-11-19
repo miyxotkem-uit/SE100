@@ -8,7 +8,7 @@ const phongRepo = new PhongRepository()
 const datPhongRepo = new DatPhongRepository()
 
 test('PH3_01_doc_danh_sach_phong_tu_supabase', async () => {
-  const { duLieu: dsPhong } = await phongRepo.docDanhSachPhong()
+  const dsPhong = await phongRepo.docDanhSachPhong()
 
   assert.ok(Array.isArray(dsPhong), 'Danh sách phòng phải là một mảng')
   assert.ok(dsPhong.length >= 2, 'Cơ sở dữ liệu phải có ít nhất 2 phòng mẫu')
@@ -21,7 +21,7 @@ test('PH3_01_doc_danh_sach_phong_tu_supabase', async () => {
 })
 
 test('PH3_02_doc_chi_tiet_phong_theo_id', async () => {
-  const { duLieu: phong } = await phongRepo.docPhongTheoId('nook2')
+  const phong = await phongRepo.docPhongTheoId('nook2')
 
   assert.ok(phong, 'Phải đọc được thông tin phòng nook2')
   assert.equal(phong.id, 'nook2')
@@ -30,7 +30,7 @@ test('PH3_02_doc_chi_tiet_phong_theo_id', async () => {
 })
 
 test('PH3_03_doc_danh_sach_phong_theo_danh_sach_ids', async () => {
-  const { duLieu: dsPhong } = await phongRepo.docDanhSachPhongTheoIds(['nook1', 'nook2'])
+  const dsPhong = await phongRepo.docDanhSachPhongTheoIds(['nook1', 'nook2'])
 
   assert.ok(Array.isArray(dsPhong), 'Kết quả phải là một mảng')
   assert.equal(dsPhong.length, 2, 'Phải trả về đúng 2 phòng theo 2 id yêu cầu')

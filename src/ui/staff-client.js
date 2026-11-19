@@ -1,6 +1,8 @@
 import { signedReceiptUrl } from './booking-receipts.js'
 
 // Chỉ dùng publishable key trong trình duyệt. Quyền thật do RLS trên Supabase quyết định.
+import { readPortalRooms } from './room-replica-client.js'
+
 export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
 export const IDENTITY_BUCKET = 'guest-identification'
@@ -96,11 +98,11 @@ export async function signedStaffReceiptUrl(path) {
 }
 
 export async function readStaffData() {
-  const [rooms, bookings] = await Promise.all([
-    request('/rest/v1/rooms?select=*&order=id'),
+  const [{ rooms, roomsError }, bookings] = await Promise.all([
+    readPortalRooms(),
     request('/rest/v1/bookings?select=*&order=created_at.desc'),
   ])
-  return { rooms, bookings }
+  return { rooms, roomsError, bookings }
 }
 
 export async function readBooking(id) {

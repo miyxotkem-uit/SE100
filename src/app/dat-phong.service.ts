@@ -12,17 +12,18 @@ import { QuyenLoiTraDu, kiemTraQuyenLoi, trangThaiQuaHan, THOI_GIAN_GIU_MS } fro
 import { chuanHoaSoDienThoai, kiemTraTaoDonTheoHanMuc } from '../domain/luat-han-muc-don';
 import { danhGiaTuoiDuLieuPhong } from '../domain/luat-tuoi-du-lieu-phong';
 
-// TD-07: mỗi lần đọc trả dữ liệu cùng thời điểm tải thành công cũ nhất của các phòng được đọc;
-// thoiDiemTai null khi bản sao không có dữ liệu hoặc có phòng chưa từng được tải thành công.
-export interface KetQuaDocPhong<T> {
-  duLieu: T;
-  thoiDiemTai: Date | string | null;
+// TD-07 (ADR-0003 T1): rooms là bản sao chỉ đọc; mỗi phòng mang fetched_at của lần đồng bộ thành công.
+export interface PhongBanSao {
+  id: string | number;
+  fetched_at: Date | string | null;
+  [truong: string]: any;
 }
 
+// Bản sao trống phải báo lỗi "Không tải được dữ liệu phòng" chứ không trả mảng rỗng.
 export interface IPhongRepository {
-  docDanhSachPhong(): Promise<KetQuaDocPhong<any[]>>;
-  docPhongTheoId(id: string | number): Promise<KetQuaDocPhong<any | null>>;
-  docDanhSachPhongTheoIds?(ids: (string | number)[]): Promise<KetQuaDocPhong<any[]>>;
+  docDanhSachPhong(): Promise<PhongBanSao[]>;
+  docPhongTheoId(id: string | number): Promise<PhongBanSao | null>;
+  docDanhSachPhongTheoIds?(ids: (string | number)[]): Promise<PhongBanSao[]>;
 }
 
 export interface TinhTrangDuLieuPhong {
@@ -127,12 +128,14 @@ export class DatPhongUseCase {
 
     // 2. Lấy toàn bộ danh sách phòng từ infra
     // Bản sao trống là lỗi tải dữ liệu, không phải "không có phòng trống". Dữ liệu cũ vẫn cho xem (ADR-0003 T3).
-    const { duLieu: danhSachPhong } = await this.phongRepo.docDanhSachPhong();
+    const danhSachPhong = await this.phongRepo.docDanhSachPhong();
     if (!danhSachPhong?.length) throw new Error(LOI_KHONG_TAI_DUOC_PHONG);
 
     // 3. Lọc phòng thỏa sức chứa và không bị trùng lịch
     const ketQua = [];
     for (const phong of danhSachPhong) {
+      // Như LuatDatPhongService.timPhongTrong: phòng is_active = false (TD-07: bị hệ thống ngoài xóa/khóa) không bán.
+      if (phong.is_active === false) continue;
       const sucChua = Number(phong.max_guests || phong.capacity || phong.sucChua || 2);
       if (!this.luatService.kiemTraSucChua(req.soKhach, sucChua)) {
         continue;
@@ -350,13 +353,14 @@ export class DatPhongUseCase {
     const loadedRooms: any[] = [];
     let cuNhat: TinhTrangDuLieuPhong | null = null;
     for (const rid of roomIds) {
-      const { duLieu: phong, thoiDiemTai } = await this.phongRepo.docPhongTheoId(rid);
+      const phong = await this.phongRepo.docPhongTheoId(rid);
       if (!phong) {
-        const { duLieu: tatCa } = await this.phongRepo.docDanhSachPhong();
+        // Phân biệt bản sao trống (không tải được) với mã phòng sai.
+        const tatCa = await this.phongRepo.docDanhSachPhong();
         if (!tatCa?.length) throw new Error(LOI_KHONG_TAI_DUOC_PHONG);
         throw new Error(`Không tìm thấy phòng với mã ${rid}`);
       }
-      const tinhTrang = tinhTrangDuLieuPhong(thoiDiemTai, hienTai);
+      const tinhTrang = tinhTrangDuLieuPhong(phong.fetched_at, hienTai);
       if (!cuNhat || tinhTrang.tuoiMs > cuNhat.tuoiMs) cuNhat = tinhTrang;
       loadedRooms.push(phong);
     }

@@ -1,20 +1,16 @@
 const { supabase } = require('./supabaseClient')
 
-// Hợp đồng IPhongRepository (TD-07): trả kèm fetched_at cũ nhất; null nếu không có hàng hoặc có hàng chưa tải.
-function kemThoiDiemTai(duLieu, rows) {
-  const cuNhat = rows.length && rows.every((r) => r.fetched_at)
-    ? rows.map((r) => r.fetched_at).sort((a, b) => Date.parse(a) - Date.parse(b))[0]
-    : null
-  return { duLieu, thoiDiemTai: cuNhat }
-}
+// Dòng cũ có thể thiếu is_active; mặc định true như cột DEFAULT TRUE trong schema.
+const chuanHoaTrangThai = (room) => ({ ...room, is_active: typeof room.is_active === 'boolean' ? room.is_active : true })
 
 /**
- * Tầng Infra - Quản lý Lưu và Đọc dữ liệu Phòng trên CSDL Supabase.
- * Thuần túy thao tác cơ sở dữ liệu, không chứa quy tắc nghiệp vụ.
+ * Tầng Infra - Bộ chuyển đọc bản sao phòng (TD-07, ADR-0003).
+ * Bảng rooms là bản sao chỉ đọc do dongBoPhong.js ghi; mỗi dòng mang fetched_at để tính tuổi dữ liệu.
+ * Các repository khác đọc phòng qua lớp này, không gọi thẳng bảng rooms.
  */
 class PhongRepository {
   /**
-   * ĐỌC: Lấy toàn bộ danh sách phòng từ bảng rooms.
+   * ĐỌC: Lấy toàn bộ danh sách phòng từ bản sao.
    */
   async docDanhSachPhong() {
     if (!supabase) {
@@ -23,10 +19,14 @@ class PhongRepository {
 
     const { data, error } = await supabase.from('rooms').select('*').order('id')
     if (error) {
-      throw new Error(`Lỗi khi đọc danh sách phòng: ${error.message}`)
+      throw new Error(`Không tải được dữ liệu phòng: ${error.message}`)
+    }
+    // Bản sao trống nghĩa là chưa từng đồng bộ được; báo lỗi để không hiểu nhầm là hết phòng.
+    if (!data?.length) {
+      throw new Error('Không tải được dữ liệu phòng: bản sao phòng trống')
     }
 
-    return kemThoiDiemTai(data || [], data || [])
+    return data
   }
 
   /**
@@ -47,7 +47,7 @@ class PhongRepository {
       throw new Error(`Lỗi khi đọc phòng ${id}: ${error.message}`)
     }
 
-    return kemThoiDiemTai(data ?? null, data ? [data] : [])
+    return data
   }
 
   /**
@@ -57,7 +57,7 @@ class PhongRepository {
     if (!supabase) {
       throw new Error('Chưa kết nối CSDL Supabase')
     }
-    if (!ids || !ids.length) return kemThoiDiemTai([], [])
+    if (!ids || !ids.length) return []
 
     const { data, error } = await supabase
       .from('rooms')
@@ -68,8 +68,8 @@ class PhongRepository {
       throw new Error(`Lỗi khi đọc danh sách phòng theo ids: ${error.message}`)
     }
 
-    return kemThoiDiemTai(data || [], data || [])
+    return data || []
   }
 }
 
-module.exports = { PhongRepository }
+module.exports = { PhongRepository, chuanHoaTrangThai }

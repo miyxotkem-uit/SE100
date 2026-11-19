@@ -21,11 +21,10 @@ function taoApp(phongs) {
   const daLuu = [];
   const phongRepo = {
     async docDanhSachPhong() {
-      return { duLieu: phongs, thoiDiemTai: phongs.length ? phongs[0].fetched_at : null };
+      return phongs;
     },
     async docPhongTheoId(id) {
-      const phong = phongs.find((p) => p.id === String(id)) || null;
-      return { duLieu: phong, thoiDiemTai: phong?.fetched_at ?? null };
+      return phongs.find((p) => p.id === String(id)) || null;
     },
   };
   const app = new DatPhongUseCase(new LuatDatPhongService(), phongRepo, {
@@ -45,30 +44,31 @@ test('TD07_hop_dong_app_khong_import_supabase_fetch_hay_bo_chuyen', () => {
   }
 });
 
-test('TD07_repository_tra_du_lieu_kem_thoi_diem_tai_cho_ca_ba_cach_doc', async () => {
+test('TD07_repository_moi_phong_mang_fetched_at_cho_ca_ba_cach_doc', async () => {
   const repo = new PhongRepository();
   const ds = await repo.docDanhSachPhong();
-  assert.equal(ds.duLieu.length, 2);
-  assert.equal(ds.thoiDiemTai, '2026-11-01T03:00:00.000Z');
-  const mot = await repo.docPhongTheoId('nook1');
-  assert.equal(mot.duLieu.id, 'nook1');
-  assert.equal(mot.thoiDiemTai, '2026-11-01T03:00:00.000Z');
+  assert.equal(ds.length, 2);
+  assert.ok(ds.every((p) => p.fetched_at === '2026-11-01T03:00:00.000Z'));
+  assert.equal((await repo.docPhongTheoId('nook1')).fetched_at, '2026-11-01T03:00:00.000Z');
   const nhieu = await repo.docDanhSachPhongTheoIds(['nook1', 'nook2']);
-  assert.equal(nhieu.duLieu.length, 2);
-  assert.equal(nhieu.thoiDiemTai, '2026-11-01T03:00:00.000Z');
-  assert.deepEqual(await repo.docPhongTheoId('KHONG-CO'), { duLieu: null, thoiDiemTai: null });
+  assert.ok(nhieu.length === 2 && nhieu.every((p) => p.fetched_at === '2026-11-01T03:00:00.000Z'));
 });
 
-test('TD07_repository_lay_moc_cu_nhat_va_null_khi_co_phong_chua_tai', async () => {
+test('TD07_use_case_voi_repository_that_ban_sao_trong_bao_khong_tai_duoc_va_khong_goi_luu', async () => {
   const goc = supabase.from;
-  const voiPhong = (rows) => { supabase.from = () => ({ select: () => ({ order: async () => ({ data: rows, error: null }) }) }); };
+  const rong = { order: async () => ({ data: [], error: null }), eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) };
+  supabase.from = () => ({ select: () => rong });
   try {
-    voiPhong([{ id: 'a', fetched_at: '2026-11-01T03:30:00Z' }, { id: 'b', fetched_at: '2026-11-01T03:00:00Z' }]);
-    assert.equal((await new PhongRepository().docDanhSachPhong()).thoiDiemTai, '2026-11-01T03:00:00Z');
-    voiPhong([{ id: 'a', fetched_at: '2026-11-01T03:30:00Z' }, { id: 'b', fetched_at: null }]);
-    assert.equal((await new PhongRepository().docDanhSachPhong()).thoiDiemTai, null);
-    voiPhong([]);
-    assert.deepEqual(await new PhongRepository().docDanhSachPhong(), { duLieu: [], thoiDiemTai: null });
+    const daLuu = [];
+    const app = new DatPhongUseCase(new LuatDatPhongService(), new PhongRepository(), {
+      async demDonMoTheoSoDienThoai() { return 0; },
+      async docDatPhongTheoPhong() { return []; },
+      async luuDonDatPhong(don) { daLuu.push(don); return don; },
+    });
+    await assert.rejects(app.timKiemPhongTrong({ ngayNhan: '2026-11-10', ngayTra: '2026-11-12', soKhach: 2, homNay: '2026-11-01' }),
+      /Không tải được dữ liệu phòng/);
+    await assert.rejects(app.datPhong(yeuCau({ roomId: 'nook1' })), /Không tải được dữ liệu phòng/);
+    assert.equal(daLuu.length, 0);
   } finally {
     supabase.from = goc;
   }
