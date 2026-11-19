@@ -2,6 +2,7 @@ import type { HieuLucDon } from "./luat-dat-phong.service";
 import {
   duocPhepHuy,
   tiLeHoanCoc,
+  tienCocDaXacMinh,
   TrangThaiDatPhong,
   TiLeHoan,
 } from "./chinh-sach-dat-phong";
@@ -125,11 +126,11 @@ export class LuatHuyPhongService {
     }
 
     const tiLeHoan: TiLeHoanCoc =
-      yeuCau.trangThaiHienTai === "cho_thanh_toan"
+      ["cho_thanh_toan", "cho_duyet_coc"].includes(yeuCau.trangThaiHienTai)
         ? 0
         : this.tinhTiLeHoanCoc(yeuCau.ngayNhan, yeuCau.thoiDiemHuy);
     const { tienHoan, tienKhauTru } = this.tinhTienHoan(
-      yeuCau.tienCocDaTra,
+      tienCocDaXacMinh(yeuCau.trangThaiHienTai, yeuCau.tienCocDaTra),
       tiLeHoan,
     );
     return {

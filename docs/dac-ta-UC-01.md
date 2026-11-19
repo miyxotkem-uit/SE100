@@ -22,7 +22,7 @@ Phụ trách: N02-C
 
 ## Luồng thay thế
 
-- **5a. Chuyển khoản:** tiếp nhận biên nhận trong hạn → cho_duyet_coc. Không áp dụng hạn 15 phút nữa, vẫn chiếm lịch. Chủ duyệt hợp lệ → da_dat; biên nhận sai → da_huy ngay, ghi lý do và nhả lịch.
+- **5a. Chuyển khoản (#129):** khách tải biên nhận lên Storage riêng tư trong hạn. Đơn chuyển `cho_duyet_coc` sau khi lưu được đường dẫn tệp, tiếp tục chiếm lịch và giữ `deposit_paid = 0`. Nhân viên và quản lý mở được tệp theo quyền. Chỉ quản lý duyệt và ghi số tiền đã đối chiếu (30% hoặc 100% tổng đơn) để chuyển `da_dat`. Từ chối biên nhận thì đơn chuyển `da_huy`, ghi lý do, nhả lịch và không hoàn tiền chưa xác minh.
 - **2a. Chọn lại phòng trước tạo đơn:** quay về tìm kiếm, chưa có lượt giữ cần giải phóng.
 - **3a. Hủy đơn chờ thanh toán trước 14:00 ngày nhận:** da_huy, nhả lịch, không phát sinh hoàn vì chưa trả tiền.
 - **3b. Duyệt vượt TD-02:** quản lý có `app_metadata.role=manager` cấp mã qua `issue_booking_override(p_guest_phone, p_reason)` cho đúng SĐT, lý do phải có nội dung. Khách nhập mã khi tạo đơn; nếu đã có ít nhất 3 đơn mở thì CSDL xác minh và tiêu mã để thêm đúng một đơn, lưu người duyệt, lý do, thời điểm. Mã không được coi là hợp lệ chỉ vì Domain/UI chấp nhận; không gửi lại mã khi cập nhật thanh toán.
@@ -33,6 +33,7 @@ Phụ trách: N02-C
 - Xung đột lịch hoặc vượt sức chứa khi xác nhận: từ chối, chọn lại phòng.
 - Đủ 15 phút chưa thanh toán hoặc gửi biên nhận: da_huy, nhả lịch. Đúng 15 phút đã hết hạn.
 - Thanh toán thất bại: vẫn cho_thanh_toan trong hạn, thử lại không gia hạn.
+- Tải biên nhận thất bại: báo lỗi, đơn vẫn `cho_thanh_toan` trong hạn và khách có thể gửi lại.
 - TD-02: đã có 3 đơn mở mà thiếu mã → thông báo giới hạn tối đa 3, không tạo đơn thứ 4. Mã sai/đã dùng/sai SĐT → `TD02_INVALID_CODE`, không ghi đơn và giữ dữ liệu form để sửa. Lỗi đọc số đếm hoặc ghi CSDL không được báo thành công.
 
 ## Ràng buộc liên quan

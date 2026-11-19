@@ -22,7 +22,7 @@ test('review_submit từ chối bình luận chỉ gồm dấu cách, tab hoặc
 
 test('guard_manager_transfer coi biên nhận chỉ gồm ký tự trắng là chưa có', () => {
   const ham = banCuoi('guard_manager_transfer')
-  assert.match(ham, /coalesce\(old\.receipt_url, ''\) !~ '\\S'/)
+  assert.match(ham, /not booking_receipts_private\.path_matches_booking\(old\.booking_code, old\.receipt_url\)/)
   assert.doesNotMatch(ham, /trim\(/)
 })
 

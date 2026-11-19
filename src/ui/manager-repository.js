@@ -1,4 +1,5 @@
 import { readPortalRooms } from './room-replica-client.js'
+import { signedReceiptUrl } from './booking-receipts.js'
 
 const URL = ((import.meta.env || {}).VITE_SUPABASE_URL || '').replace(/\/$/, '')
 const KEY = (import.meta.env || {}).VITE_SUPABASE_ANON_KEY || ''
@@ -81,6 +82,10 @@ export async function readManagerData() {
     request('bookings?select=*&order=created_at.desc'),
   ])
   return { rooms, roomsError, bookings }
+}
+
+export async function signedManagerReceiptUrl(path) {
+  return signedReceiptUrl(URL, KEY, await managerAccessToken(), path)
 }
 
 export async function readManagerBooking(id) {

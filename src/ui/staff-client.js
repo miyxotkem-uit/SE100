@@ -1,3 +1,5 @@
+import { signedReceiptUrl } from './booking-receipts.js'
+
 // Chỉ dùng publishable key trong trình duyệt. Quyền thật do RLS trên Supabase quyết định.
 import { readPortalRooms } from './room-replica-client.js'
 
@@ -32,7 +34,7 @@ function expireSession() {
   throw new Error('Phiên nhân viên đã hết hạn. Vui lòng đăng nhập lại.')
 }
 
-async function accessToken() {
+async function accessToken(requireManager = false) {
   requireConfig()
   const saved = currentSession()
   if (!saved?.session?.access_token || !staffRole(saved.session.user)) expireSession()
@@ -63,7 +65,10 @@ async function accessToken() {
   const userResponse = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${session.access_token}` },
   })
-  if (!userResponse.ok || !staffRole(await userResponse.json())) expireSession()
+  if (!userResponse.ok) expireSession()
+  const verifiedRole = staffRole(await userResponse.json())
+  if (!verifiedRole) expireSession()
+  if (requireManager && verifiedRole !== 'manager') throw new Error('Chỉ quản lý được duyệt chuyển khoản.')
   return session.access_token
 }
 
@@ -87,6 +92,10 @@ async function request(path, options = {}) {
 }
 
 export { accessToken as staffAccessToken }
+
+export async function signedStaffReceiptUrl(path) {
+  return signedReceiptUrl(SUPABASE_URL, SUPABASE_KEY, await accessToken(), path)
+}
 
 export async function readStaffData() {
   const [{ rooms, roomsError }, bookings] = await Promise.all([

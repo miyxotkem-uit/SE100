@@ -62,36 +62,65 @@ function storage() {
   }
 }
 
-function fakeSession() {
+function fakeSession(role = 'staff') {
   global.localStorage = storage()
   global.sessionStorage = storage()
   global.window = { dispatchEvent() {} }
   localStorage.setItem('knock_staff_session', JSON.stringify({
     access_token: 'fake-test-token',
     expires_at: Date.now() + 3_600_000,
-    user: { app_metadata: { role: 'staff' } },
+    user: { app_metadata: { role } },
   }))
 }
 
 test('duyệt chuyển khoản ghi đúng tiền cọc và chỉ cập nhật đơn còn chờ', async () => {
-  fakeSession()
+  fakeSession('manager')
   const booking = {
-    id: 'booking-1', booking_code: 'BOOK-1', status: 'cho_thanh_toan',
+    id: 'booking-1', booking_code: 'BOOK-1', status: 'cho_duyet_coc',
     payment_method: 'bank', receipt_url: 'receipt.png', total_price: 1_000_000,
   }
   let patch = null
   global.fetch = async (url, options = {}) => {
-    if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'staff' } })
+    if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'manager' } })
     if (options.method === 'PATCH') {
       patch = { url, body: JSON.parse(options.body) }
-      return Response.json([{ ...booking, ...patch.body }])
+      return Response.json([{ ...booking, ...patch.body, deposit_percent: 30, benefit: null }])
     }
     return Response.json([booking])
   }
   const updated = await operations.approveTransfer(booking.id, 300_000)
   assert.equal(updated.status, 'da_dat')
   assert.equal(patch.body.deposit_paid, 300_000)
-  assert.match(patch.url, /status=eq\.cho_thanh_toan/)
+  assert.equal(updated.deposit_percent, 30)
+  assert.equal('deposit_percent' in patch.body, false)
+  assert.equal('benefit' in patch.body, false)
+  assert.match(patch.url, /status=eq\.cho_duyet_coc/)
+})
+
+test('duyệt trả đủ cập nhật tỷ lệ thực nhận để không xử lý nhầm no-show cọc 30%', async () => {
+  fakeSession('manager')
+  const booking = { id: 'booking-full', status: 'cho_duyet_coc', payment_method: 'bank',
+    receipt_url: 'receipt.pdf', total_price: 1_000_000, deposit_percent: 30 }
+  global.fetch = async (url, options = {}) => {
+    if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'manager' } })
+    return Response.json([options.method === 'PATCH' ? { ...booking, ...JSON.parse(options.body), deposit_percent: 100 } : booking])
+  }
+  const updated = await operations.approveTransfer(booking.id, 1_000_000)
+  assert.equal(updated.deposit_paid, 1_000_000)
+  assert.equal(updated.deposit_percent, 100)
+})
+
+test('lý do hủy thường do nhân viên nhập không bị nhận là từ chối chuyển khoản', async () => {
+  fakeSession()
+  const booking = { id: 'booking-cancel', status: 'cho_duyet_coc', deposit_paid: 0,
+    check_in: '2999-01-01', check_out: '2999-01-02' }
+  global.fetch = async (url, options = {}) => {
+    if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'staff' } })
+    return Response.json([options.method === 'PATCH' ? { ...booking, ...JSON.parse(options.body) } : booking])
+  }
+  const updated = await operations.cancelBooking(booking.id, 'Biên nhận không hợp lệ')
+  assert.equal(updated.cancellation_reason, 'Nhân viên hủy đơn: Biên nhận không hợp lệ')
+  assert.equal(updated.refund_amount, 0)
 })
 
 test('vai trò lưu trong trình duyệt không thay thế App Metadata từ Supabase Auth', async () => {
@@ -106,13 +135,25 @@ test('vai trò lưu trong trình duyệt không thay thế App Metadata từ Sup
   assert.equal(bookingRead, false)
 })
 
-test('không báo thành công khi trạng thái đơn đã đổi ở Supabase', async () => {
-  fakeSession()
-  global.fetch = async (url, options = {}) => {
+test('nhân viên hợp lệ vẫn không được duyệt chuyển khoản qua API', async () => {
+  fakeSession('manager')
+  let bookingAccessed = false
+  global.fetch = async (url) => {
     if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'staff' } })
+    bookingAccessed = true
+    return Response.json([])
+  }
+  await assert.rejects(operations.approveTransfer('booking-1', 300_000), /Chỉ quản lý/)
+  assert.equal(bookingAccessed, false)
+})
+
+test('không báo thành công khi trạng thái đơn đã đổi ở Supabase', async () => {
+  fakeSession('manager')
+  global.fetch = async (url, options = {}) => {
+    if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'manager' } })
     if (options.method === 'PATCH') return Response.json([])
     return Response.json([{
-      id: 'booking-2', status: 'cho_thanh_toan', payment_method: 'bank',
+      id: 'booking-2', status: 'cho_duyet_coc', payment_method: 'bank',
       receipt_url: 'receipt.png', total_price: 1_000_000,
     }])
   }
@@ -191,3 +232,54 @@ test('tiền hoàn của đơn đã đặt tính trên cọc thực trả', () =
   })
   assert.equal(quote.tienHoan, 300_000)
 })
+
+for (const [depositPercent, benefit, checkInTime, checkOutTime, earlyFee, lateFee, paidOverride] of [
+  [30, null, '13:00', '13:00', 300_000, 500_000],
+  [30, null, '14:00', '12:00', 0, 0],
+  [100, 'nhan_som', '13:00', '13:00', 0, 500_000],
+  [100, 'tra_muon', '13:00', '13:00', 300_000, 0],
+  [100, 'nhan_som', '12:59:59.999', '12:00:00.001', 300_000, 500_000],
+  [100, 'tra_muon', '13:59:59.999', '13:00:00.001', 300_000, 500_000],
+  [null, null, '13:00', '13:00', 300_000, 500_000],
+  [100, 'nhan_som', '13:00', '13:00', 300_000, 500_000, 300_000],
+  [100, 'tra_muon', '13:00', '13:00', 300_000, 500_000, 300_000],
+  [30, 'nhan_som', '13:00', '13:00', 300_000, 500_000],
+  [100, '', '13:00', '13:00', 300_000, 500_000],
+  [50, 'tra_muon', '13:00', '13:00', 300_000, 500_000],
+]) {
+  const paid = paidOverride ?? (depositPercent === 100 ? 1_000_000 : 300_000)
+  test('phụ thu nhận/trả giờ Việt Nam: ' + [depositPercent, benefit, paid, checkInTime, checkOutTime].join('/'), async (t) => {
+    const checkInDate = '2026-11-20'
+    const checkOutDate = '2026-11-21'
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse(checkInDate + 'T' + checkInTime + '+07:00') })
+    fakeSession()
+    let booking = {
+      id: 'booking-124', status: 'da_dat',
+      check_in: checkInDate, check_out: checkOutDate, room_price: 1_000_000,
+      total_price: 1_000_000, deposit_paid: paid,
+      deposit_percent: depositPercent, benefit,
+    }
+    let patch
+    global.fetch = async (url, options = {}) => {
+      if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'staff' } })
+      if (url.includes('/storage/v1/')) return Response.json({})
+      if (options.method === 'PATCH') {
+        patch = JSON.parse(options.body)
+        booking = { ...booking, ...patch }
+      }
+      return Response.json([booking])
+    }
+
+    await operations.checkIn(booking.id, new File(['image'], 'cccd.png', { type: 'image/png' }), 30)
+    assert.equal(patch.early_checkin_fee, earlyFee)
+    t.mock.timers.setTime(Date.parse(checkOutDate + 'T' + checkOutTime + '+07:00'))
+    fakeSession()
+    const quote = operations.checkoutQuote(booking, { lateRate: 50, extraFee: 0 })
+    assert.equal(quote.lateFee, lateFee)
+    assert.equal(quote.dueNow, 1_000_000 - booking.deposit_paid + earlyFee + lateFee)
+    await operations.checkOut(booking.id, { lateRate: 50, extraFee: 0, amountCollected: quote.dueNow })
+    assert.equal(patch.late_checkout_fee, lateFee)
+    assert.equal(patch.additional_paid, quote.dueNow)
+    assert.equal(booking.status, 'da_tra_phong')
+  })
+}

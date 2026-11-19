@@ -5,6 +5,7 @@ import {
   KetQuaHuyPhong,
   TaiKhoanHoanDaNhan,
 } from "../domain/luat-huy-phong.service";
+import { tienCocDaXacMinh } from "../domain/chinh-sach-dat-phong";
 
 export interface IHuyPhongRepository {
   docThongTinHuyPhong(bookingCode: string): Promise<any>;
@@ -56,10 +57,10 @@ export class HuyPhongUseCase {
     if (
       ["cho_thanh_toan", "cho_duyet_coc", "da_dat"].includes(thongTin.status)
     ) {
-      const depositPaid = Number(thongTin.depositPaid || 0);
+      const depositPaid = tienCocDaXacMinh(thongTin.status, Number(thongTin.depositPaid || 0));
       try {
         const tiLe =
-          thongTin.status === "cho_thanh_toan"
+          ["cho_thanh_toan", "cho_duyet_coc"].includes(thongTin.status)
             ? 0
             : this.luatService.tinhTiLeHoanCoc(thongTin.checkIn, thoiDiem);
         const { tienHoan, tienKhauTru } = this.luatService.tinhTienHoan(

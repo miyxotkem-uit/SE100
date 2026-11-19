@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './ManagerPortal.css'
 
 import { managerOperations } from '../manager-operations.js'
+import { signedManagerReceiptUrl } from '../manager-repository.js'
+import ReceiptLink from '../components/ReceiptLink.jsx'
 import { donConChiemLich } from '../../domain/chinh-sach-dat-phong.ts'
 
 const MANAGER_NAV = [
@@ -19,7 +21,9 @@ const roomsIn = (booking) => [...new Set([...(booking.room_ids || []), booking.r
 const cancelled = (booking) => ['da_huy', 'huy', 'cancelled', 'canceled', 'expired'].includes(String(booking.status || '').toLowerCase())
 const statusName = (status) => ({
   da_dat: 'Đã xác nhận',
-  cho_thanh_toan: 'Chờ duyệt cọc',
+  cho_thanh_toan: 'Chờ thanh toán',
+  cho_duyet_coc: 'Chờ duyệt cọc',
+  no_show: 'Vắng mặt',
   da_nhan_phong: 'Đang lưu trú',
   da_tra_phong: 'Đã trả phòng',
   da_huy: 'Đã hủy',
@@ -137,7 +141,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   const bookingForRoomToday = (room) => liveBookings.find((booking) =>
     roomsIn(booking).includes(String(room.id)) && activeOn(booking, currentDay, now))
   const roomsFreeToday = activeRooms.filter((room) => !bookingForRoomToday(room)).length
-  const pendingPayments = bookings.filter((booking) => booking.status === 'cho_thanh_toan')
+  const pendingPayments = bookings.filter((booking) => booking.status === 'cho_duyet_coc')
 
   const filtered = useMemo(() => bookings.filter((booking) => {
     const text = `${booking.booking_code || ''} ${booking.guest_name || ''} ${booking.guest_phone || ''} ${booking.guest_email || ''}`.toLowerCase()
@@ -381,22 +385,22 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                     <label className="staff-search">
                       ⌕<input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Tìm mã đơn hoặc khách..." />
                     </label>
-                    <span className="staff-result-count">{filtered.filter((b) => b.status === 'cho_thanh_toan').length} đơn cần duyệt</span>
+                    <span className="staff-result-count">{filtered.filter((b) => b.status === 'cho_duyet_coc').length} đơn cần duyệt</span>
                   </div>
 
                   <div className="staff-bookings-layout">
                     <section className="staff-panel staff-booking-list-panel">
                       <PanelTitle eyebrow="CHỜ XÁC NHẬN" title="Danh sách đơn chờ thanh toán" />
                       <BookingTable
-                        rows={filtered.filter((b) => b.status === 'cho_thanh_toan')}
+                        rows={filtered.filter((b) => b.status === 'cho_duyet_coc')}
                         roomName={roomName}
                         onSelect={setSelected}
                       />
                     </section>
-                    {(selected || filtered.find((b) => b.status === 'cho_thanh_toan')) && (
+                    {(selected?.status === 'cho_duyet_coc' || filtered.find((b) => b.status === 'cho_duyet_coc')) && (
                       <BookingDetail
                         inline
-                        booking={selected || filtered.find((b) => b.status === 'cho_thanh_toan')}
+                        booking={selected?.status === 'cho_duyet_coc' ? selected : filtered.find((b) => b.status === 'cho_duyet_coc')}
                         rooms={rooms}
                         close={() => setSelected(null)}
                         update={patchBooking}
@@ -702,17 +706,11 @@ function BookingDetail({ booking, rooms, close, update, working = false, inline 
         <p>Tiền phòng / đêm <strong>{money(booking.room_price)}</strong></p>
         <p>Tổng tiền <strong>{money(booking.total_price)}</strong></p>
         <p>Hình thức · {booking.payment_method || 'Chuyển khoản'}</p>
-        {booking.receipt_url && (
-          <p>
-            <a href={booking.receipt_url} target="_blank" rel="noreferrer" style={{ color: '#354c3e', fontWeight: 600 }}>
-              Xem ảnh biên nhận thanh toán ↗
-            </a>
-          </p>
-        )}
+        <ReceiptLink path={booking.receipt_url} signUrl={signedManagerReceiptUrl} />
       </section>
 
       <div className="staff-detail-actions">
-        {booking.status === 'cho_thanh_toan' && (
+        {booking.status === 'cho_duyet_coc' && (
           <>
           <label className="staff-form-field">Tiền cọc đã đối chiếu (30% hoặc 100% tổng đơn)<input type="number" min="0" value={paid} onChange={(event) => setPaid(event.target.value)} /></label>
           <label className="staff-form-field"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> Đã đối chiếu giao dịch ngân hàng</label>
@@ -726,7 +724,7 @@ function BookingDetail({ booking, rooms, close, update, working = false, inline 
           </>
         )}
 
-        {booking.status === 'cho_thanh_toan' && (
+        {booking.status === 'cho_duyet_coc' && (
           <button
             className="staff-button danger"
             disabled={working}

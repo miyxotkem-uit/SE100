@@ -21,6 +21,10 @@ export function donConChiemLich(trangThai: TrangThaiDatPhong, createdAt: string 
 
 export const MO_TA_HOAN_COC = 'Tính theo 14:00 ngày nhận phòng (giờ Việt Nam): trên 72 giờ hoàn 100%; từ 24 đến 72 giờ hoàn 50%; dưới 24 giờ và trước 14:00 hoàn 30%. Từ 14:00 hoặc đã nhận phòng: không được hủy, không hoàn cọc.';
 
+export function tienCocDaXacMinh(trangThai: string, tienCocDaLuu: number): number {
+  return trangThai === 'cho_duyet_coc' ? 0 : tienCocDaLuu;
+}
+
 export function mocGio(ngay: string, gio: string): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(ngay)
     || !Number.isFinite(Date.parse(`${ngay}T00:00:00Z`))
@@ -52,9 +56,26 @@ export function kiemTraQuyenLoi(tyLeThanhToan: number, quyenLoi: QuyenLoiTraDu):
   }
 }
 
-export function gioTraPhong(tyLeThanhToan: number, quyenLoi: QuyenLoiTraDu): string {
-  kiemTraQuyenLoi(tyLeThanhToan, quyenLoi);
-  return tyLeThanhToan === 100 && quyenLoi === 'tra_muon' ? '13:00' : '12:00';
+export interface TienTraTruoc {
+  readonly tongTienDon: number;
+  readonly tienCocDaTra: number;
+}
+
+function daTraDu(tyLeThanhToan: unknown, tien: TienTraTruoc): boolean {
+  return tyLeThanhToan === 100
+    && Number.isSafeInteger(tien.tongTienDon)
+    && tien.tongTienDon > 0
+    && tien.tienCocDaTra === tien.tongTienDon;
+}
+
+export function gioNhanPhong(tyLeThanhToan: unknown, quyenLoi: unknown, tien: TienTraTruoc): string {
+  return quyenLoi === 'nhan_som' && daTraDu(tyLeThanhToan, tien) ? '13:00' : '14:00';
+}
+
+export function gioTraPhong(tyLeThanhToan: unknown, quyenLoi: unknown, tien?: TienTraTruoc): string {
+  // Khi chưa duyệt biên nhận, mốc giữ lịch theo tỷ lệ đã khai.
+  const traDu = tien ? daTraDu(tyLeThanhToan, tien) : tyLeThanhToan === 100;
+  return quyenLoi === 'tra_muon' && traDu ? '13:00' : '12:00';
 }
 
 export interface DonTheoDoi {
@@ -64,6 +85,7 @@ export interface DonTheoDoi {
   createdAt: string;
   depositPercent: 30 | 100;
   benefit: QuyenLoiTraDu;
+  tienTraTruoc?: TienTraTruoc;
 }
 
 // Trả về trạng thái kế tiếp cho tác vụ nền; không giả tạo check-in thực tế.
@@ -81,7 +103,8 @@ export function trangThaiQuaHan(don: DonTheoDoi, hienTai: Date): TrangThaiDatPho
   if (don.depositPercent === 30
     && bayGio > mocGio(don.checkIn, '18:00')) return 'no_show';
   if (don.depositPercent === 100
-    && bayGio >= mocGio(don.checkOut, gioTraPhong(don.depositPercent, don.benefit))) {
+    && bayGio >= mocGio(don.checkOut, gioTraPhong(don.depositPercent, don.benefit,
+      don.status === 'da_dat' ? don.tienTraTruoc : undefined))) {
     return 'da_tra_phong';
   }
   return don.status;

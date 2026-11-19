@@ -1,7 +1,7 @@
 import { LuatNhanVienService } from '../domain/luat-nhan-vien.service.ts'
 import { LuatHuyPhongService } from '../domain/luat-huy-phong.service.ts'
 import {
-  conditionalBookingUpdate, readBooking, removeIdentity, uploadIdentity,
+  conditionalBookingUpdate, readBooking, removeIdentity, uploadIdentity, staffAccessToken,
 } from './staff-client.js'
 
 const staffRules = new LuatNhanVienService()
@@ -20,7 +20,17 @@ function checkRate(value) {
   return number
 }
 
+function bookingPayment(booking) {
+  return {
+    tyLeThanhToan: booking.deposit_percent,
+    quyenLoi: booking.benefit,
+    tongTienDon: Number(booking.total_price),
+    tienCocDaTra: Number(booking.deposit_paid),
+  }
+}
+
 export async function approveTransfer(id, depositAmount) {
+  await staffAccessToken(true)
   const booking = await readBooking(id)
   if (!['bank', 'chuyen_khoan'].includes(booking.payment_method)) {
     throw new RangeError('Chỉ duyệt đơn thanh toán chuyển khoản.')
@@ -48,6 +58,7 @@ export async function checkIn(id, file, earlyRate) {
     thoiDiemCheckIn: now,
     tepCCCD: { tenTep: file?.name, dinhDang: file?.type, kichThuocBytes: file?.size },
     giaMoiDem: money(booking.room_price, 'Giá mỗi đêm'),
+    thanhToan: bookingPayment(booking),
     tiLePhuThuSom: checkRate(earlyRate),
   })
   const path = await uploadIdentity(id, file)
@@ -68,11 +79,13 @@ export function checkoutQuote(booking, { lateRate, extraFee = 0 } = {}) {
   if (!staffRules.kiemTraChuyenTrangThai(booking.status, 'da_tra_phong')) {
     throw new RangeError('Chỉ đơn đang lưu trú mới được check-out.')
   }
+  const payment = bookingPayment(booking)
   const lateFee = staffRules.tinhPhuThuCheckOutTre(
     money(booking.room_price, 'Giá mỗi đêm'), new Date(), booking.check_out, checkRate(lateRate),
+    payment,
   )
   const totals = staffRules.tinhCongNoConLai(
-    money(booking.total_price, 'Tổng đơn'), money(booking.deposit_paid, 'Tiền cọc'),
+    money(payment.tongTienDon, 'Tổng đơn'), money(payment.tienCocDaTra, 'Tiền cọc'),
     money(booking.early_checkin_fee || 0, 'Phụ thu nhận sớm'), lateFee,
     money(extraFee, 'Phụ thu phát sinh'),
   )
@@ -82,8 +95,9 @@ export function checkoutQuote(booking, { lateRate, extraFee = 0 } = {}) {
 
 export async function checkOut(id, { lateRate, extraFee, amountCollected }) {
   const booking = await readBooking(id)
-  const quote = checkoutQuote(booking, { lateRate, extraFee })
   const collected = money(amountCollected, 'Tiền vừa thu')
+  const previouslyPaid = money(booking.additional_paid || 0, 'Tiền đã thu thêm')
+  const payment = bookingPayment(booking)
   const now = new Date()
   const result = staffRules.xacNhanCheckOut({
     maDon: booking.booking_code || booking.id,
@@ -91,19 +105,20 @@ export async function checkOut(id, { lateRate, extraFee, amountCollected }) {
     ngayTra: booking.check_out,
     thoiDiemCheckOut: now,
     giaMoiDem: money(booking.room_price, 'Giá mỗi đêm'),
-    tongTienDon: money(booking.total_price, 'Tổng đơn'),
-    tienCocDaTra: money(booking.deposit_paid, 'Tiền cọc'),
+    ...payment,
+    tongTienDon: money(payment.tongTienDon, 'Tổng đơn'),
+    tienCocDaTra: money(payment.tienCocDaTra, 'Tiền cọc'),
     phuThuCheckInSom: money(booking.early_checkin_fee || 0, 'Phụ thu nhận sớm'),
     phuThuPhatSinh: money(extraFee, 'Phụ thu phát sinh'),
     tiLePhuThuTre: checkRate(lateRate),
-    soTienThuThem: quote.previouslyPaid + collected,
+    soTienThuThem: previouslyPaid + collected,
   })
   return conditionalBookingUpdate(id, booking.status, {
     status: result.trangThaiMoi,
     actual_check_out: now.toISOString(),
     late_checkout_fee: result.phuThuCheckOutTre,
     additional_fee: money(extraFee, 'Phụ thu phát sinh'),
-    additional_paid: quote.previouslyPaid + collected,
+    additional_paid: previouslyPaid + collected,
   })
 }
 
@@ -126,7 +141,7 @@ export async function cancelBooking(id, reason) {
   return conditionalBookingUpdate(id, booking.status, {
     status: result.trangThai,
     cancelled_at: new Date().toISOString(),
-    cancellation_reason: why || 'Nhân viên xác nhận hủy đơn',
+    cancellation_reason: why ? `Nhân viên hủy đơn: ${why}` : 'Nhân viên xác nhận hủy đơn',
     refund_amount: result.tienHoan,
     refund_deduction: result.tienKhauTru,
   })

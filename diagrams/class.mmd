@@ -42,6 +42,8 @@ classDiagram
   }
 
   class chinh-sach-dat-phong {
+    +gioNhanPhong(tyLe, quyenLoi, tien)
+    +gioTraPhong(tyLe, quyenLoi, tien)
     <<module>>
     +donConChiemLich(trangThai, createdAt, now) boolean
   }
@@ -151,6 +153,16 @@ classDiagram
   class ReviewPage
   class RoomReviews
   class StaffPortal
+  class StaffOperations {
+    +checkIn(id, file, earlyRate)
+    +checkoutQuote(booking, options)
+    +checkOut(id, options)
+  }
+  class LuatNhanVienService {
+    +xacNhanCheckIn(thongTin)
+    +tinhPhuThuCheckOutTre(gia, thoiDiem, ngayTra, tiLe, thanhToan)
+    +xacNhanCheckOut(thongTin)
+  }
   class ManagerPortal
 
   class CancellationPage {
@@ -168,6 +180,7 @@ classDiagram
 
   LuatDatPhongModule ..> LuatDatPhongService : đăng ký provider
   DatPhongUseCase --> LuatDatPhongService : kiểm tra luật
+  DatPhongUseCase ..> chinh-sach-dat-phong : xác định mốc kết thúc giữ phòng
   DatPhongUseCase --> LuatHanMucDonTD02 : kiểm hạn mức trước lưu
   DatPhongUseCase ..> IPhongRepository : đọc phòng
   DatPhongUseCase ..> IDatPhongRepository : đọc và lưu đơn
@@ -188,6 +201,9 @@ classDiagram
   ReviewPage --> ReviewOperations : xem và gửi đánh giá
   RoomReviews --> ReviewOperations : đọc đánh giá theo phòng
   StaffPortal --> ReviewOperations : cấp lời mời
+  StaffPortal --> StaffOperations : nhận và trả phòng
+  StaffOperations --> LuatNhanVienService : tính phụ thu BR-03
+  LuatNhanVienService ..> chinh-sach-dat-phong : mốc UTC+07 và quyền lợi
   StaffPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
   ManagerPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
   ReviewOperations --> LuatDanhGiaService : kiểm tra sớm

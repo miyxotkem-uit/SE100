@@ -361,23 +361,42 @@ export class DatPhongUseCase {
     const total = Number(don.total_price ?? don.totalPrice);
     return this.chuyenTrangThai(don, method === 'bank' ? 'cho_duyet_coc' : 'da_dat', {
       receipt_url: method === 'bank' ? receiptUrl : null,
-      deposit_paid: Math.round(total * percent / 100),
+      deposit_paid: method === 'bank' ? 0 : Math.round(total * percent / 100),
       payment_method: method, deposit_percent: percent, benefit,
     });
   }
 
-  async duyetCoc(bookingCode: string, hopLe: boolean, hienTai = new Date()): Promise<any> {
+  async duyetCoc(
+    bookingCode: string, hopLe: boolean, hienTai = new Date(), soTienDaDoiChieu?: number,
+  ): Promise<any> {
     const don = await this.docDon(bookingCode);
     if (don.status !== 'cho_duyet_coc') throw new Error('Đơn không ở trạng thái chờ duyệt cọc');
-    return this.chuyenTrangThai(don, hopLe ? 'da_dat' : 'da_huy', hopLe ? {} : {
-      cancelled_at: hienTai.toISOString(), cancellation_reason: 'Biên nhận không hợp lệ',
-      deposit_paid: 0, refund_amount: 0, refund_status: 'khong_hoan',
+    if (!hopLe) {
+      return this.chuyenTrangThai(don, 'da_huy', {
+        cancelled_at: hienTai.toISOString(), cancellation_reason: 'Biên nhận không hợp lệ',
+        deposit_paid: 0, refund_amount: 0, refund_deduction: 0, refund_status: 'khong_hoan',
+      });
+    }
+    const total = Number(don.total_price ?? don.totalPrice);
+    if (!Number.isSafeInteger(total) || total <= 0) throw new RangeError('Tổng tiền không hợp lệ');
+    if (soTienDaDoiChieu === undefined || !Number.isSafeInteger(soTienDaDoiChieu) || soTienDaDoiChieu <= 0
+      || (soTienDaDoiChieu !== Math.round(total * 0.3) && soTienDaDoiChieu !== total)) {
+      throw new RangeError('Tiền đã đối chiếu phải bằng 30% hoặc 100% tổng đơn');
+    }
+    const percent = soTienDaDoiChieu === total ? 100 : 30;
+    const benefit = percent === 100 ? don.benefit ?? null : null;
+    kiemTraQuyenLoi(percent, benefit);
+    return this.chuyenTrangThai(don, 'da_dat', {
+      deposit_paid: soTienDaDoiChieu,
+      deposit_percent: percent,
+      benefit,
     });
   }
 
   // Điểm vào cho scheduler; không chạy hoặc ghi vào CSDL thật trong phiên agent.
   async xuLyDonQuaHan(hienTai = new Date()): Promise<any[]> {
     if (!this.datPhongRepo.docDanhSachDatPhong) throw new Error('Repository chưa hỗ trợ danh sách đơn');
+    if (!Number.isFinite(hienTai.getTime())) throw new RangeError('Thời điểm không hợp lệ');
     const results = [];
     for (const don of await this.datPhongRepo.docDanhSachDatPhong()) {
       if (!['cho_thanh_toan', 'cho_duyet_coc', 'da_dat'].includes(don.status)) continue;
@@ -385,12 +404,26 @@ export class DatPhongUseCase {
         results.push({ bookingCode: don.booking_code || don.bookingCode, warning: 'Thiếu tỷ lệ thanh toán, cần quản lý xác minh' });
         continue;
       }
-      const next = trangThaiQuaHan({
-        status: don.status, checkIn: don.check_in || don.checkIn, checkOut: don.check_out || don.checkOut,
-        createdAt: don.created_at || don.createdAt,
-        depositPercent: Number(don.deposit_percent ?? don.depositPercent) as 30 | 100,
-        benefit: don.benefit ?? null,
-      }, hienTai);
+      let next;
+      try {
+        next = trangThaiQuaHan({
+          status: don.status, checkIn: don.check_in || don.checkIn, checkOut: don.check_out || don.checkOut,
+          createdAt: don.created_at || don.createdAt,
+          depositPercent: Number(don.deposit_percent ?? don.depositPercent) as 30 | 100,
+          benefit: don.benefit ?? null,
+          tienTraTruoc: {
+            tongTienDon: Number(don.total_price ?? don.totalPrice),
+            tienCocDaTra: Number(don.deposit_paid ?? don.depositPaid),
+          },
+        }, hienTai);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        results.push({
+          bookingCode: don.booking_code || don.bookingCode,
+          warning: `Dữ liệu đơn không hợp lệ, cần quản lý xác minh: ${error.message}`,
+        });
+        continue;
+      }
       if (next === don.status) continue;
       const extra = next === 'da_tra_phong' ? { completed_at: hienTai.toISOString() } : {
         cancelled_at: hienTai.toISOString(),
