@@ -16,7 +16,8 @@ const soNguyen = (v) => (v == null || String(v).trim() === '' ? NaN : Number(v))
 // Giá theo cùng điều kiện calculateBookingPrice (guest-pricing.js) chấp nhận; sức chứa có gửi thì phải là số nguyên dương.
 function chuanHoaPhong(r) {
   const khongHopLe = () => loi(LOI_DU_LIEU, `API phòng trả bản ghi không hợp lệ: ${JSON.stringify(r)?.slice(0, 120)}`)
-  if (!r || typeof r !== 'object' || r.id == null || !String(r.name ?? '').trim()) throw khongHopLe()
+  // id rỗng sẽ thành khóa '' trong bản sao và làm RPC đánh ngừng mọi phòng thật vắng mặt trong ảnh chụp.
+  if (!r || typeof r !== 'object' || !String(r.id ?? '').trim() || !String(r.name ?? '').trim()) throw khongHopLe()
   const price = soNguyen(r.price)
   if (!Number.isSafeInteger(price) || price < 0) throw khongHopLe()
   const [standard_guests, max_guests] = [r.standard_guests ?? 2, r.max_guests ?? 2].map(soNguyen)

@@ -166,10 +166,11 @@ test('TD07 trang kết quả: bản sao trống hoặc đọc lỗi thì không 
 })
 
 // Review PR 142 (lượt sửa sau): các ca dưới chạy sau ca "RPC lỗi" nên bản sao đang đủ 9 phòng hoạt động.
-test('TD07 bộ chuyển thật: giá rỗng (null, chuỗi rỗng, khoảng trắng) hoặc sức chứa sai bị từ chối, bản sao giữ nguyên', async () => {
+test('TD07 bộ chuyển thật: id rỗng, giá rỗng (null, chuỗi rỗng, khoảng trắng) hoặc sức chứa sai bị từ chối, bản sao giữ nguyên', async () => {
   const { LOI_DU_LIEU } = require('../../src/infra/apiPhongClient')
   const truoc = await new PhongRepository().docDanhSachPhong()
-  for (const sai of [{ price: null }, { price: '' }, { price: '  ' }, { price: -1 }, { price: 1.5 }, { max_guests: 'abc' }, { standard_guests: 0 }]) {
+  for (const sai of [{ price: null }, { price: '' }, { price: '  ' }, { price: -1 }, { price: 1.5 }, { max_guests: 'abc' }, { standard_guests: 0 },
+    { id: '' }, { id: '  ' }, { id: null }]) {
     const api = taoApiPhongClient({ baseUrl: 'http://api-phong.test', boGioiHan: taoBoGioiHan(),
       fetchImpl: async () => ({ ok: true, status: 200, json: async () => [{ id: 'nook1', name: 'Nook 1', price: 1200000, ...sai }] }) })
     await assert.rejects(dongBoPhong({ api, db: supabase }), (e) => e.code === LOI_DU_LIEU, JSON.stringify(sai))
