@@ -4,6 +4,9 @@ const ready = import('../../src/ui/guest-booking-client.js')
 const code = '123e4567-e89b-42d3-a456-426614174000'
 const record = { booking_code: 'TD02 + 1', guest_phone: '0901234567', status: 'cho_thanh_toan', admin_override_code: ` ${code} ` }
 const response = (body, status = 200) => ({ ok: status < 400, status, json: async () => body })
+// TD-07: đơn mới phải mang thời điểm tải phòng còn hạn.
+const tuoi = (value) => ({ ...value, rooms_fetched_at: [new Date().toISOString()] })
+
 async function client(fetchImpl, options = {}) {
   const { createGuestBookingClient } = await ready
   return createGuestBookingClient({ baseUrl: 'https://td02.example.test/', publicKey: 'public-test-key', fetchImpl, ...options })
@@ -17,7 +20,7 @@ test('TD02 UI: INSERT gửi mã đã trim và giữ nguyên dữ liệu đầu v
     assert.deepEqual(JSON.parse(options.body), { ...record, admin_override_code: code })
     return response([{ ...record, id: 'booking-1', admin_override_code: null }])
   })
-  assert.equal((await api.save(record, { create: true })).id, 'booking-1')
+  assert.equal((await api.save(tuoi(record), { create: true })).id, 'booking-1')
   assert.equal(record.admin_override_code, ` ${code} `)
 })
 
@@ -37,7 +40,7 @@ test('TD02 UI: tạo đơn rồi thanh toán không gửi lại mã đã tiêu',
     }
     return response([{ ...body, id: 'booking-1', admin_override_code: null }])
   })
-  await api.save(record, { create: true })
+  await api.save(tuoi(record), { create: true })
   for (const status of ['cho_thanh_toan', 'cho_duyet_coc', 'da_dat']) {
     assert.equal((await api.save({ ...record, status })).status, status)
   }
@@ -48,7 +51,7 @@ test('TD02 UI: mã không bắt buộc trên INSERT; gửi null nếu để tr�
     assert.equal(JSON.parse(options.body).admin_override_code, null)
     return response([{ id: 'booking-1' }])
   })
-  await api.save({ ...record, admin_override_code: '' }, { create: true })
+  await api.save(tuoi({ ...record, admin_override_code: '' }), { create: true })
 })
 
 test('TD02 UI: create=false luôn PATCH mà không gửi admin_override_code', async () => {
@@ -73,7 +76,7 @@ test('TD02 UI: mã sai định dạng UUID bị chặn trước API; PATCH bỏ 
   assert.equal(isOverrideCodeValid(code), true)
   assert.equal(isOverrideCodeValid('ma-khong-hop-le'), false)
   const api = await client(() => assert.fail('không gọi API khi mã INSERT sai định dạng'))
-  await assert.rejects(api.save({ ...record, admin_override_code: 'sai-ma' }, { create: true }), /không đúng định dạng/)
+  await assert.rejects(api.save(tuoi({ ...record, admin_override_code: 'sai-ma' }), { create: true }), /không đúng định dạng/)
   const updating = await client(async (_url, options) => {
     assert.equal(Object.hasOwn(JSON.parse(options.body), 'admin_override_code'), false)
     return response([{ id: 'booking-1' }])
@@ -89,13 +92,13 @@ for (const [message, expected] of [
 ]) {
   test(`TD02 UI: ánh xạ riêng ${message.split(':')[0]}`, async () => {
     const api = await client(async () => response({ code: 'P0001', message }, 400))
-    await assert.rejects(api.save(record, { create: true }), expected)
+    await assert.rejects(api.save(tuoi(record), { create: true }), expected)
   })
 }
 
 test('#128 UI: CSDL chặn trùng lịch thì báo phòng vừa được đặt', async () => {
   const api = await client(async () => response({ code: '23P01', message: 'conflicting key value violates exclusion constraint "bookings_no_room_overlap"' }, 409))
-  await assert.rejects(api.save(record, { create: true }), /Phòng vừa được khách khác đặt/)
+  await assert.rejects(api.save(tuoi(record), { create: true }), /Phòng vừa được khách khác đặt/)
 })
 
 test('TD02 UI: lỗi SQL khác không bị nhận nhầm là lỗi hạn mức', async () => {

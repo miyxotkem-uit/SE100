@@ -6,6 +6,7 @@ actor ChuNha as Chủ homestay
 participant DatPhongUseCase
 participant LuatDatPhongService
 participant LuatHanMucDonTD02
+participant LuatTuoiDuLieuPhong
 participant PhongRepository
 participant DatPhongRepository
 participant Supabase
@@ -13,9 +14,12 @@ participant Supabase
 KhachHang->>DatPhongUseCase: timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
 DatPhongUseCase->>PhongRepository: docDanhSachPhong()
 PhongRepository->>Supabase: SELECT rooms
-Supabase-->>PhongRepository: Danh sách phòng
-PhongRepository-->>DatPhongUseCase: Danh sách phòng và fetched_at (TD-07 dự kiến)
-Note over PhongRepository,Supabase: TD-07 dự kiến: rooms là bản sao chỉ đọc của API ngoài, dongBoPhong.js cập nhật qua giới hạn dùng chung. Hiện mã chưa có fetched_at hoặc tác vụ đồng bộ.
+Supabase-->>PhongRepository: Danh sách phòng kèm fetched_at
+PhongRepository-->>DatPhongUseCase: Danh sách phòng, mỗi phòng mang fetched_at, bản sao trống thì báo lỗi
+Note over PhongRepository,Supabase: TD-07: rooms là bản sao chỉ đọc do dongBoPhong.js (#135) ghi kèm fetched_at. Điểm kích hoạt đồng bộ chưa chốt.
+alt Bản sao trống
+    DatPhongUseCase-->>KhachHang: Lỗi "Không tải được dữ liệu phòng", không trả danh sách rỗng
+end
 loop Từng phòng
     DatPhongUseCase->>DatPhongRepository: docDatPhongTheoPhong(roomId)
     DatPhongRepository-->>DatPhongUseCase: Đơn hiện có
@@ -24,9 +28,21 @@ loop Từng phòng
 end
 DatPhongUseCase-->>KhachHang: Phòng trống theo sức chứa và lịch
 Note over KhachHang,DatPhongUseCase: Chọn phòng, điền thông tin chưa giữ lịch
+opt UI cần tình trạng dữ liệu
+    KhachHang->>DatPhongUseCase: kiemTraDuLieuPhong(roomIds, hienTai)
+    DatPhongUseCase-->>KhachHang: { thoiDiemTai, tuoiMs, conDungDuoc }
+end
 KhachHang->>DatPhongUseCase: datPhong(thongTinDayDu)
-Note over KhachHang,DatPhongUseCase: TD-07 dự kiến: trước xác nhận, bản sao quá 1 giờ chỉ cho xem kèm cảnh báo, chặn tạo đơn, bản sao rỗng báo lỗi. Đường ghi trực tiếp UI cũng phải được bảo vệ.
 DatPhongUseCase->>LuatDatPhongService: kiemTraNgay(ngayNhan, ngayTra, homNay)
+DatPhongUseCase->>PhongRepository: docPhongTheoId(roomId) cho từng phòng
+PhongRepository-->>DatPhongUseCase: Phòng kèm fetched_at, hoặc null
+DatPhongUseCase->>LuatTuoiDuLieuPhong: danhGiaTuoiDuLieuPhong(fetched_at, hienTai)
+alt Không có thời điểm tải hoặc bản sao trống
+    DatPhongUseCase-->>KhachHang: Lỗi "Không tải được dữ liệu phòng", không gọi lưu đơn
+else Có phòng tải quá 1 giờ
+    DatPhongUseCase-->>KhachHang: Lỗi dữ liệu phòng đã cũ hơn 1 giờ, không gọi lưu đơn
+end
+Note over KhachHang,Supabase: Đường UI App.jsx → guestBookingClient.save(record, { create: true }) kiểm cùng luật trên rooms_fetched_at trước POST bookings.<br/>Kiểm tại CSDL trong giao dịch ghi thuộc #132, chưa có.
 DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
 DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
 DatPhongUseCase->>LuatHanMucDonTD02: chuanHoaSoDienThoai(guestPhone)

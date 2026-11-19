@@ -325,8 +325,8 @@ export default function App() {
   }
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false, receiptPath } = {}) {
-    const record = createBookingRecord({ rooms: selectedRooms, search, details, code, status,
-      depositPercent, benefit, paymentMethod, receiptPath })
+    const record = { ...createBookingRecord({ rooms: selectedRooms, search, details, code, status,
+      depositPercent, benefit, paymentMethod, receiptPath }), rooms_fetched_at: selectedRooms.map((room) => room.fetched_at ?? null) }
     return guestBookingClient.save(record, { create })
   }
 
