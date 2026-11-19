@@ -191,6 +191,7 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 - `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
 - Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` sẽ vào thẳng `da_dat`.
+- **Giới hạn Storage của #129.** Bucket `booking-receipts` giới hạn 10 MB cho mỗi tệp. Trong thời gian giữ phòng còn hạn, khách có mã đơn có thể tải nhiều tệp vì chưa có hạn mức số lượng hoặc tổng dung lượng theo đơn. Thử lại cùng tệp dùng lại đường dẫn, nhưng đổi tệp hoặc dừng sau khi upload có thể để lại tệp không được đơn nào tham chiếu. Hiện người quản trị dọn thủ công theo mục 9. Hạn mức theo đơn và dọn tự động là phần việc còn mở.
 
 ## 9. Di trú
 
