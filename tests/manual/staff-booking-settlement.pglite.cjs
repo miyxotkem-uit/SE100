@@ -32,10 +32,10 @@ test('BR-03: khách giữ được luồng đặt đơn, chỉ nhân viên đư�
                            room_price, total_price, deposit_percent, deposit_paid)
       VALUES ('fixture', '0000000000', DATE '2026-11-20', DATE '2026-11-21', 'da_dat',
               1000000, 1000000, 30, 300000)
-      RETURNING id, identity_path, early_checkin_fee, late_checkout_fee, additional_paid
+      RETURNING id, identity_path, early_checkin_fee, late_checkout_fee, additional_fee, additional_paid
     `)
     assert.deepEqual(initial, {
-      identity_path: null, early_checkin_fee: '0', late_checkout_fee: '0', additional_paid: '0',
+      identity_path: null, early_checkin_fee: '0', late_checkout_fee: '0', additional_fee: '0', additional_paid: '0',
     })
     await assert.rejects(
       db.query('UPDATE bookings SET early_checkin_fee = 100000 WHERE id = $1', [id]),
@@ -75,6 +75,18 @@ test('BR-03: khách giữ được luồng đặt đơn, chỉ nhân viên đư�
       status: 'da_tra_phong', early_checkin_fee: '300000', late_checkout_fee: '500000',
       additional_fee: '50000', additional_paid: '1550000', deposit_paid: '300000',
     })
+    await db.exec('SET ROLE anon')
+    await assert.rejects(
+      db.query('UPDATE bookings SET additional_fee = 0 WHERE id = $1', [id]),
+      { code: '42501' },
+    )
+    await assert.rejects(
+      db.exec(`INSERT INTO bookings(guest_name, guest_phone, check_in, check_out, additional_fee)
+        VALUES ('fixture', '0000000000', DATE '2026-11-20', DATE '2026-11-21', 50000)`),
+      { code: '42501' },
+    )
+    const { rows: [stored] } = await db.query('SELECT additional_fee FROM bookings WHERE id = $1', [id])
+    assert.equal(stored.additional_fee, '50000')
   } finally {
     await db.close()
   }
