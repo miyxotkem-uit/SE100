@@ -1,3 +1,4 @@
+import { gioNhanPhong, gioTraPhong, mocGio, type TienTraTruoc } from './chinh-sach-dat-phong';
 import type { HieuLucDon } from './luat-dat-phong.service';
 
 export type TrangThaiLuuTru =
@@ -24,6 +25,11 @@ export interface SuKienTrangThai {
   readonly thoiDiem: Date;
 }
 
+export interface ThanhToanPhuThu extends TienTraTruoc {
+  readonly tyLeThanhToan?: unknown;
+  readonly quyenLoi?: unknown;
+}
+
 export interface ThongTinCheckIn {
   readonly maDon: string;
   readonly trangThaiHienTai: TrangThaiLuuTru;
@@ -31,6 +37,7 @@ export interface ThongTinCheckIn {
   readonly thoiDiemCheckIn: Date;
   readonly tepCCCD: TepCCCD;
   readonly giaMoiDem: number;
+  readonly thanhToan?: ThanhToanPhuThu;
   readonly tiLePhuThuSom?: TiLePhuThu;
 }
 
@@ -41,14 +48,12 @@ export interface KetQuaCheckIn {
   readonly suKien: SuKienTrangThai;
 }
 
-export interface ThongTinCheckOut {
+export interface ThongTinCheckOut extends ThanhToanPhuThu {
   readonly maDon: string;
   readonly trangThaiHienTai: TrangThaiLuuTru;
   readonly ngayTra: string;
   readonly thoiDiemCheckOut: Date;
   readonly giaMoiDem: number;
-  readonly tongTienDon: number;
-  readonly tienCocDaTra: number;
   readonly phuThuCheckInSom?: number;
   readonly phuThuPhatSinh?: number;
   readonly tiLePhuThuTre?: TiLePhuThu;
@@ -80,10 +85,7 @@ export interface DonTheoCa {
   readonly receiptUrl?: string;
 }
 
-const GIO_VIET_NAM_MS = 7 * 60 * 60 * 1000;
 const HAN_GIU_MS = 15 * 60 * 1000;
-const GIO_BAT_DAU_PHU_THU_SOM = 12 * 60;
-const GIO_BAT_DAU_PHU_THU_TRE = 14 * 60;
 const GIOI_HAN_TEP_BYTES = 10 * 1024 * 1024;
 const DINH_DANG_CCCD = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -99,15 +101,6 @@ function laThoiDiemHopLe(thoiDiem: Date): boolean {
 
 function laTienHopLe(soTien: number): boolean {
   return Number.isSafeInteger(soTien) && soTien >= 0;
-}
-
-function thoiGianVietNam(thoiDiem: Date): { ngay: string; phutTrongNgay: number } {
-  if (!laThoiDiemHopLe(thoiDiem)) throw new RangeError('Thời điểm không hợp lệ');
-  const gioDiaPhuong = new Date(thoiDiem.getTime() + GIO_VIET_NAM_MS);
-  return {
-    ngay: gioDiaPhuong.toISOString().slice(0, 10),
-    phutTrongNgay: gioDiaPhuong.getUTCHours() * 60 + gioDiaPhuong.getUTCMinutes(),
-  };
 }
 
 function tienPhuThu(giaMoiDem: number, tiLe?: TiLePhuThu): number {
@@ -151,28 +144,30 @@ export class LuatNhanVienService {
 
   tinhPhuThuCheckInSom(
     giaMoiDem: number, thoiDiemCheckIn: Date, ngayNhan: string, tiLe?: TiLePhuThu,
+    thanhToan?: ThanhToanPhuThu,
   ): number {
     if (!laTienHopLe(giaMoiDem) || !laNgayISO(ngayNhan)) {
       throw new RangeError('Giá phòng hoặc ngày nhận không hợp lệ');
     }
-    const thucTe = thoiGianVietNam(thoiDiemCheckIn);
-    if (thucTe.ngay < ngayNhan) throw new RangeError('Chưa đến ngày nhận phòng');
-    return thucTe.ngay === ngayNhan && thucTe.phutTrongNgay < GIO_BAT_DAU_PHU_THU_SOM
-      ? tienPhuThu(giaMoiDem, tiLe)
-      : 0;
+    if (!laThoiDiemHopLe(thoiDiemCheckIn)) throw new RangeError('Thời điểm không hợp lệ');
+    const thucTe = thoiDiemCheckIn.getTime();
+    if (thucTe < mocGio(ngayNhan, '00:00')) throw new RangeError('Chưa đến ngày nhận phòng');
+    const gioMienPhuThu = thanhToan
+      ? gioNhanPhong(thanhToan.tyLeThanhToan, thanhToan.quyenLoi, thanhToan) : '14:00';
+    return thucTe < mocGio(ngayNhan, gioMienPhuThu) ? tienPhuThu(giaMoiDem, tiLe) : 0;
   }
 
   tinhPhuThuCheckOutTre(
     giaMoiDem: number, thoiDiemCheckOut: Date, ngayTra: string, tiLe?: TiLePhuThu,
+    thanhToan?: ThanhToanPhuThu,
   ): number {
     if (!laTienHopLe(giaMoiDem) || !laNgayISO(ngayTra)) {
       throw new RangeError('Giá phòng hoặc ngày trả không hợp lệ');
     }
-    const thucTe = thoiGianVietNam(thoiDiemCheckOut);
-    return thucTe.ngay > ngayTra
-      || (thucTe.ngay === ngayTra && thucTe.phutTrongNgay > GIO_BAT_DAU_PHU_THU_TRE)
-      ? tienPhuThu(giaMoiDem, tiLe)
-      : 0;
+    if (!laThoiDiemHopLe(thoiDiemCheckOut)) throw new RangeError('Thời điểm không hợp lệ');
+    const gioMienPhuThu = gioTraPhong(thanhToan?.tyLeThanhToan, thanhToan?.quyenLoi, thanhToan);
+    return thoiDiemCheckOut.getTime() > mocGio(ngayTra, gioMienPhuThu)
+      ? tienPhuThu(giaMoiDem, tiLe) : 0;
   }
 
   xacNhanCheckIn(thongTin: ThongTinCheckIn): KetQuaCheckIn {
@@ -184,6 +179,7 @@ export class LuatNhanVienService {
     }
     const phuThuCheckInSom = this.tinhPhuThuCheckInSom(
       thongTin.giaMoiDem, thongTin.thoiDiemCheckIn, thongTin.ngayNhan, thongTin.tiLePhuThuSom,
+      thongTin.thanhToan,
     );
     return {
       trangThaiMoi: 'da_nhan_phong',
@@ -219,6 +215,7 @@ export class LuatNhanVienService {
     }
     const phuThuCheckOutTre = this.tinhPhuThuCheckOutTre(
       thongTin.giaMoiDem, thongTin.thoiDiemCheckOut, thongTin.ngayTra, thongTin.tiLePhuThuTre,
+      thongTin,
     );
     const { tongTienCuoiCung, tienConPhaiThu } = this.tinhCongNoConLai(
       thongTin.tongTienDon, thongTin.tienCocDaTra,

@@ -20,8 +20,8 @@ Phụ trách: N02-A
 
 ## Luồng thay thế
 
-**2a. Khách hàng đến sớm hơn giờ check-in quy định (trước 12:00):**
-- 2a.1. Hệ thống tính phí phụ thu nhận phòng sớm (30% - 50% tiền phòng) theo quy định BR-03.
+**2a. Khách hàng đến sớm hơn giờ check-in quy định (trước 14:00, UTC+07:00):**
+- 2a.1. Hệ thống tính phí phụ thu nhận phòng sớm (lễ tân chọn 30% hoặc 50% tiền phòng) theo BR-03. Đơn trả đủ 100% đã chọn `nhan_som` được miễn phụ thu nhận từ 13:00 ngày nhận; `tra_muon` không miễn phụ thu nhận sớm. Đúng 14:00 không phụ thu.
 - 2a.2. Nhân viên lễ tân thu phí bổ sung, sau đó tiếp tục bước 3.
 
 **3a. Hệ thống khóa thông minh gặp sự cố kết nối:**
@@ -40,7 +40,8 @@ Phụ trách: N02-A
 
 ## Giờ nhận/trả và quyền lợi trả đủ
 
-- Chuẩn nhận 14:00, trả 12:00, giờ Việt Nam.
+- Chuẩn nhận 14:00, trả 12:00, giờ Việt Nam (UTC+07:00). BR-03 thu nhận trước 14:00, trả sau 12:00; đúng các mốc này không phụ thu.
+- Khi trả phòng: lễ tân chọn phụ thu 30% hoặc 50% nếu trả trễ. Đơn trả đủ 100% đã chọn `tra_muon` được miễn phụ thu trả đến 13:00 ngày trả; `nhan_som` không miễn phụ thu trả trễ. Ngoài mốc quyền lợi tương ứng vẫn phụ thu.
 - Trả đủ 100% chọn một quyền lợi tại bước thanh toán: nhận 13:00 hoặc trả 13:00; cọc 30% không có quyền lợi. Lễ tân đối chiếu trường benefit.
 - Mốc hủy và hoàn cọc luôn là 14:00, không đổi theo quyền lợi. Đã nhận phòng thực tế thì không được hủy dù chưa tới 14:00.
 - Sau 18:00 chỉ đơn cọc 30% chưa nhận phòng chuyển no_show. Trả đủ giữ đến checkout; nếu không đến, kết thúc thành da_tra_phong khi đến giờ checkout, không tạo actual_check_in giả.

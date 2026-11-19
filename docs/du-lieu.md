@@ -76,6 +76,9 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | deposit_percent | INT | NULL | 30 hoặc 100 do khách chọn; repository ghi 100 nếu không truyền; NULL ở dữ liệu cũ chưa xác minh |
 | deposit_paid | NUMERIC | 0 | Tiền đã trả; 0 khi chờ thanh toán/chờ duyệt |
 | benefit | TEXT | NULL | `nhan_som` hoặc `tra_muon`, chỉ một giá trị, chỉ với đơn trả đủ 100% |
+| early_checkin_fee | NUMERIC NOT NULL | 0 | Phụ thu nhận sớm theo BR-03 |
+| late_checkout_fee | NUMERIC NOT NULL | 0 | Phụ thu trả trễ theo BR-03 |
+| additional_paid | NUMERIC NOT NULL | 0 | Tiền đã thu thêm ngoài khoản trả trước |
 | additional_fee | NUMERIC NOT NULL | 0 | Phụ thu phát sinh khi quyết toán check-out (migration `20261028_booking_additional_fee.sql`) |
 | smart_lock_code | TEXT | | Mã khóa cửa do quản lý cấp (`QuanLyRepository.capPhatSmartLock`) |
 
@@ -86,6 +89,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | status | TEXT | `'da_dat'` (repository ghi `cho_thanh_toan` khi tạo) | Xem mục 4 |
 | created_at | TIMESTAMPTZ | NOW() | Bắt đầu hạn giữ 15 phút của đơn chờ thanh toán |
 | actual_check_in, actual_check_out | TIMESTAMPTZ | | Thời điểm thực tế do lễ tân xác nhận |
+| identity_path | TEXT | NULL | Đường dẫn đối tượng ảnh giấy tờ trong bucket riêng `guest-identification`; không lưu ảnh hay URL đã ký trong cột này |
 | completed_at | TIMESTAMPTZ | | Kết thúc giữ phòng của đơn trả đủ mà khách không đến; không giả tạo `actual_check_in` |
 | cancelled_at, cancellation_reason | TIMESTAMPTZ, TEXT | | Thời điểm, lý do hủy / hết hạn / no-show / quản lý từ chối chuyển khoản |
 
@@ -187,7 +191,7 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 
 - #129 đồng bộ tiếp nhận và duyệt chuyển khoản thành `cho_duyet_coc`. Migration `20261118_transfer_receipts.sql` tạo bucket riêng tư `booking-receipts`, kiểm tệp và hạn giữ trong trigger, chỉ cho quản lý ghi tiền lúc duyệt. Cần áp dụng migration trên môi trường kiểm thử sau review để nghiệm thu quyền thật.
 - `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`, nhưng khối `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS` ở cuối tệp và các migration chưa bổ sung cột này cho bảng được dựng từ trước. Chỉ chạy khối `ALTER TABLE` hiện tại sẽ không thêm `completed_at` cho bảng cũ; cần migration bổ sung riêng sau khi nhóm review.
-- `staff-operations.js` ghi các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid` nhưng `schema.sql` và migrations **chưa tạo** các cột này. Trên CSDL dựng từ kho, check-in/check-out qua cổng nhân viên sẽ bị PostgREST từ chối. Cần thêm migration hoặc sửa mã; nhóm quyết định.
+- `staff-operations.js` cần các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid`. Migration `20261118_staff_booking_settlement.sql` bổ sung chúng. CSDL kiểm thử và các CSDL đã dựng cần có migration này trước khi nghiệm thu nhận/trả phòng. Policy truy cập `bookings` và Storage vẫn theo cấu hình riêng của từng môi trường.
 - `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
 - Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` sẽ vào thẳng `da_dat`.
@@ -198,7 +202,7 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong SQL Editor sau khi review, agent không chạy):
 
 1. `src/infra/schema.sql` — chỉ phần CREATE TABLE và RLS khi dựng mới; với bảng đang có thì chỉ chạy khối `ALTER TABLE … ADD COLUMN IF NOT EXISTS` ở cuối, không chạy lại phần nạp dữ liệu mẫu.
-2. `migrations/20261028_booking_additional_fee.sql`
+2. Áp `migrations/20261028_booking_additional_fee.sql` và `migrations/20261118_staff_booking_settlement.sql` để bổ sung các cột nhận/trả phòng. Sau đó áp `migrations/20261118_staff_booking_settlement_guard.sql` để giới hạn ghi đường dẫn ảnh, phụ thu theo giờ, phụ thu phát sinh và tiền thu thêm cho staff/manager hoặc vai trò quản trị tin cậy.
 3. `migrations/20261028_staff_identity_storage.sql` (migration chỉ tạo policy, không tạo bucket `guest-identification`)
 4. `migrations/20261029_manager_access.sql`
 5. `migrations/20261029_refund_account_once.sql`
@@ -250,6 +254,8 @@ node tests/support/transfer-receipts-postgres.cjs "<đường dẫn đến @elec
 ```
 
 Đơn đã thanh toán mà `deposit_percent` không phải 30 hoặc 100 (dữ liệu tạo trước khi có cột) bị `xuLyDonQuaHan()` bỏ qua kèm cảnh báo "Thiếu tỷ lệ thanh toán, cần quản lý xác minh"; mã không suy tỷ lệ từ số tiền.
+
+Tác vụ cũng cảnh báo và bỏ qua từng đơn có quyền lợi hoặc ngày không hợp lệ để quản lý đối soát. Các đơn hợp lệ trong cùng lượt vẫn được xử lý.
 
 ## 10. Lưu ý preflight và hồ sơ môi trường từ main
 

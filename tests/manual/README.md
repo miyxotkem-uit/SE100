@@ -11,3 +11,14 @@ node --test tests/manual/td02-preflight.pglite.cjs
 ```
 
 Sau khi áp cả ba migration trong môi trường giả lập, test kiểm trigger dọn đúng hold và hạn mức vẫn chặn nếu thực sự đã có ba đơn mở. Test không xác nhận JWT/RLS hoặc dữ liệu của CSDL thật, cũng không kiểm giao dịch đồng thời trên nhiều kết nối.
+
+## Kiểm migration lưu phí nhận/trả phòng (#124)
+
+Sau khi cài PGlite và đặt `NODE_PATH` như trên, chạy từ gốc repo:
+
+```powershell
+$env:NODE_OPTIONS='--require=./tests/support/td02-offline.cjs'
+node --test tests/manual/staff-booking-settlement.pglite.cjs
+```
+
+Hai ca dùng PostgreSQL trong bộ nhớ để kiểm quyền ghi đường dẫn ảnh và phí khi nhận/trả phòng, rồi kiểm chạy lại migration trên bảng đã có một phần cột và dữ liệu. Ca phân quyền dùng các vai trò PostgreSQL và JWT giả lập để xác nhận khách vẫn tạo được đơn, khách bị chặn ghi cột quyết toán và nhân viên lưu được cả nhận lẫn trả phòng. Nghiệm thu Supabase kiểm thử vẫn cần xác nhận chính sách truy cập và bucket Storage.
