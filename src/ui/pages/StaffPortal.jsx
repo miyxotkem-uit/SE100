@@ -97,6 +97,7 @@ export default function StaffPortal({ user, onLogout, preview = false }) {
         const data = await readStaffData()
         setRooms(data.rooms || [])
         setBookings(data.bookings || [])
+        if (data.roomsError) setError(data.roomsError)
       }
     } catch (err) {
       setError(err.message || 'Không thể kết nối Supabase.')

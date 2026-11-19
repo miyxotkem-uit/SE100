@@ -3,130 +3,7 @@ import RoomSearchForm from '../components/RoomSearchForm.jsx'
 import RoomReviews from '../components/RoomReviews.jsx'
 import { calculateBookingPrice, suggestRoomGuests } from '../guest-pricing.js'
 import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
-import roomNook1 from '../assets/room-nook1.png'
-import roomNook2 from '../assets/room-nook2.png'
-import gardenSide from '../assets/garden-side.png'
-import porchSide from '../assets/porch-side.png'
-
-const DEFAULT_ROOMS = [
-  {
-    id: 'nook1',
-    name: 'VIP Trung Tâm · The Center Signature',
-    type: 'Tiêu chuẩn 2 · Tối đa 4 khách',
-    description: 'Phòng độc bản với tầm nhìn 360°, hồ bơi mini/Jacuzzi, máy chiếu và dịch vụ Butler.',
-    price: 2500000, price_min: 2500000, price_max: 3500000, standard_guests: 2,
-    max_guests: 4,
-    image: roomNook1,
-    photos: [roomNook1, gardenSide, porchSide],
-    amenities: ['WiFi', 'Điều hòa', 'Bếp', 'Ban công', 'Nước nóng'],
-    area: '42 m²',
-    bed: '1 giường đôi Queen'
-  },
-  {
-    id: 'nook2',
-    name: 'Khu Đông · Sunrise Studio 1',
-    type: 'Tiêu chuẩn 2 · Tối đa 2 khách',
-    description: 'Ban công rộng để ngắm bình minh, có máy pha cà phê và võng lưới.',
-    price: 800000, price_min: 800000, price_max: 1200000, standard_guests: 2,
-    max_guests: 2,
-    image: roomNook2,
-    photos: [roomNook2, porchSide, gardenSide],
-    amenities: ['WiFi', 'Điều hòa', 'Bếp', 'Ban công', 'Bồn tắm'],
-    area: '38 m²',
-    bed: '1 giường đôi Queen'
-  },
-  {
-    id: 'nook3',
-    name: 'Khu Đông · Sunrise Studio 2',
-    type: 'Tiêu chuẩn 2 · Tối đa 2 khách',
-    description: 'Ban công rộng để ngắm bình minh, có máy pha cà phê và võng lưới.',
-    price: 800000, price_min: 800000, price_max: 1200000, standard_guests: 2,
-    max_guests: 2,
-    image: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=800&q=80',
-    photos: ['https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=800&q=80'],
-    amenities: ['WiFi', 'Điều hòa', 'Ban công', 'Máy sấy', 'Nước nóng'],
-    area: '32 m²',
-    bed: '1 giường đôi Queen'
-  },
-  {
-    id: 'nook4',
-    name: 'Khu Tây · Sunset Loft 1',
-    type: 'Tiêu chuẩn 2 · Tối đa 3 khách',
-    description: 'Loft dành cho cặp đôi, ban công rộng ngắm hoàng hôn, máy pha cà phê và võng lưới.',
-    price: 800000, price_min: 800000, price_max: 1200000, standard_guests: 2,
-    max_guests: 3,
-    image: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=800&q=80',
-    photos: ['https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=800&q=80'],
-    amenities: ['WiFi', 'Điều hòa', 'Bếp mini', 'Cửa sổ trời', 'Nước nóng'],
-    area: '30 m²',
-    bed: '1 giường đôi Queen'
-  },
-  {
-    id: 'nook5',
-    name: 'Khu Tây · Sunset Loft 2',
-    type: 'Tiêu chuẩn 2 · Tối đa 3 khách',
-    description: 'Loft dành cho cặp đôi, ban công rộng ngắm hoàng hôn, máy pha cà phê và võng lưới.',
-    price: 800000, price_min: 800000, price_max: 1200000, standard_guests: 2,
-    max_guests: 3,
-    image: 'https://images.unsplash.com/photo-1540518614846-7ede433c4ef5?auto=format&fit=crop&w=800&q=80',
-    photos: ['https://images.unsplash.com/photo-1540518614846-7ede433c4ef5?auto=format&fit=crop&w=800&q=80'],
-    amenities: ['WiFi', 'Điều hòa', 'Bếp đầy đủ', 'Ban công lớn', 'Sofa', 'Tủ lạnh'],
-    area: '56 m²',
-    bed: '2 giường đôi Queen'
-  },
-  {
-    id: 'nook6',
-    name: 'Khu Nam · Garden Family 1',
-    type: 'Tiêu chuẩn 4 · Tối đa 6 khách',
-    description: 'Phòng rộng với hai giường Queen, bếp nhỏ và sân vườn BBQ chung.',
-    price: 1500000, price_min: 1500000, price_max: 2200000, standard_guests: 4,
-    max_guests: 6,
-    image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80',
-    photos: ['https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=800&q=80'],
-    amenities: ['WiFi', 'Điều hòa', 'Bàn làm việc', 'Ban công', 'Máy pha cà phê'],
-    area: '36 m²',
-    bed: '1 giường đôi King'
-  },
-  {
-    id: 'nook7',
-    name: 'Khu Nam · Garden Family 2',
-    type: 'Tiêu chuẩn 4 · Tối đa 6 khách',
-    description: 'Phòng rộng với hai giường Queen, bếp nhỏ và sân vườn BBQ chung.',
-    price: 1500000, price_min: 1500000, price_max: 2200000, standard_guests: 4,
-    max_guests: 6,
-    image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80',
-    photos: ['https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80'],
-    amenities: ['WiFi', 'Điều hòa', 'Tủ lạnh mini', 'Nước nóng'],
-    area: '30 m²',
-    bed: '2 giường đơn 1m2'
-  },
-  {
-    id: 'nook8',
-    name: 'Khu Bắc · Cozy Attic 1',
-    type: 'Tiêu chuẩn 2 · Tối đa 2 khách',
-    description: 'Gác mái ấm cúng, riêng tư, hướng ra rừng thông yên tĩnh.',
-    price: 700000, price_min: 700000, price_max: 1000000, standard_guests: 2,
-    max_guests: 2,
-    image: 'https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=800&q=80',
-    photos: ['https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=800&q=80'],
-    amenities: ['WiFi', 'Điều hòa', 'Hiên thưởng trà', 'Bếp mini'],
-    area: '40 m²',
-    bed: '1 giường Queen + 1 sofa bed'
-  },
-  {
-    id: 'nook9',
-    name: 'Khu Bắc · Cozy Attic 2',
-    type: 'Tiêu chuẩn 2 · Tối đa 2 khách',
-    description: 'Gác mái ấm cúng, riêng tư, hướng ra rừng thông yên tĩnh.',
-    price: 700000, price_min: 700000, price_max: 1000000, standard_guests: 2,
-    max_guests: 2,
-    image: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
-    photos: ['https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80'],
-    amenities: ['WiFi', 'Điều hòa', 'Bồn tắm view núi', 'Bếp cao cấp', 'Ban công Panorama'],
-    area: '68 m²',
-    bed: '2 giường King lớn'
-  }
-]
+import { readResultRooms } from '../room-replica-client.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 const formatDate = (value) => value ? new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`)) : '24/10/2026'
@@ -172,7 +49,8 @@ function RoomCard({ room, selected, recommended = false, onToggle, onDetails }) 
 }
 
 export default function RoomResultsPage({ search, onSearch, onBook, focusBookingAction = false, onFocusRestored }) {
-  const [rooms, setRooms] = useState(DEFAULT_ROOMS)
+  const [rooms, setRooms] = useState([])
+  const [roomsStatus, setRoomsStatus] = useState({ loading: true, error: '' })
   const [existingBookings, setExistingBookings] = useState([])
   const [selectedIds, setSelectedIds] = useState([])
   const [detailRoom, setDetailRoom] = useState(null)
@@ -180,37 +58,12 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
   const bookingActionRef = useRef(null)
 
   useEffect(() => {
-    if (!SUPABASE_URL || !SUPABASE_KEY) return
-    // 1. Lấy danh sách phòng
-    fetch(`${SUPABASE_URL}/rest/v1/rooms?select=*&order=id`, {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`
-      }
+    // 1. Lấy danh sách phòng từ bản sao; lỗi thì hiện rõ và không cho đặt (#135).
+    readResultRooms().then(({ rooms: loaded, error }) => {
+      setRooms(loaded)
+      setRoomsStatus({ loading: false, error })
     })
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          const formatted = data.map((r) => {
-            const fallback = DEFAULT_ROOMS.find((room) => room.id === String(r.id))
-            const standardFromType = Number(String(r.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1])
-            return {
-              ...fallback,
-              ...r,
-              price: Number(r.price ?? fallback?.price ?? 0),
-              price_min: Number(r.price_min ?? r.price ?? fallback?.price ?? 0),
-              price_max: Number(r.price_max ?? r.price ?? fallback?.price ?? 0),
-              standard_guests: Number(r.standard_guests ?? standardFromType ?? fallback?.standard_guests ?? 2),
-              max_guests: Number(r.max_guests ?? r.capacity ?? fallback?.max_guests ?? 2),
-              photos: Array.isArray(r.photos) && r.photos.length > 0 ? r.photos : fallback?.photos ?? [r.image],
-              image: r.image || fallback?.image,
-              amenities: Array.isArray(r.amenities) ? r.amenities : fallback?.amenities ?? []
-            }
-          })
-          setRooms(formatted)
-        }
-      })
-      .catch((err) => console.warn('Không tải được danh sách phòng từ Supabase:', err))
+    if (!SUPABASE_URL || !SUPABASE_KEY) return
 
     // 2. Lấy danh sách các đơn đã đặt để loại trừ phòng bị trùng lịch
     fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, {
@@ -343,10 +196,10 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
       </section>
       <RoomSearchForm compact initialValues={search} onSearch={onSearch} />
       <div className="results-heading">
-        <h2>{availableRooms.length} phòng đang trống</h2>
+        <h2>{roomsStatus.loading ? 'Đang tìm phòng trống' : roomsStatus.error ? 'Chưa có dữ liệu phòng' : `${availableRooms.length} phòng đang trống`}</h2>
         <span>{formatDate(search?.checkIn)}–{formatDate(search?.checkOut)} · {search?.nights ?? 1} đêm</span>
       </div>
-      {recommendation ? <aside className="room-recommendation">
+      {!roomsStatus.loading && !roomsStatus.error && (recommendation ? <aside className="room-recommendation">
         <div className="room-recommendation-copy">
           <span className="room-recommendation-eyebrow">GỢI Ý TỰ ĐỘNG</span>
           <strong>{recommendation.count} phòng cho {guestTotal} khách ({adults} người lớn, {children} trẻ em)</strong>
@@ -359,8 +212,16 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
         </button>
       </aside> : <aside className="room-recommendation unavailable" role="status">
         <div className="room-recommendation-copy"><span className="room-recommendation-eyebrow">CHƯA CÓ TỔ HỢP PHÙ HỢP</span><strong>Chưa tìm được {requestedRoomCount} phòng trở lên cho {guestTotal} khách</strong><p>Hãy thử tăng số phòng hoặc đổi ngày nhận phòng.</p></div>
-      </aside>}
-      {availableRooms.length > 0 ? (
+      </aside>)}
+      {roomsStatus.error ? (
+        <div className="empty-rooms-banner" role="alert">
+          <p className="empty-rooms-eyebrow">CHƯA TẢI ĐƯỢC DỮ LIỆU PHÒNG</p>
+          <h3>Tạm thời chưa đặt phòng được</h3>
+          <p>{roomsStatus.error} Vui lòng thử lại sau ít phút.</p>
+        </div>
+      ) : roomsStatus.loading ? (
+        <p role="status">Đang tải dữ liệu phòng…</p>
+      ) : availableRooms.length > 0 ? (
         <div className="room-grid">
           {availableRooms.map((room) => (
             <RoomCard key={room.id} room={room} selected={selectedIds.includes(room.id)} recommended={recommendedIds.includes(room.id)} onToggle={toggle} onDetails={setDetailRoom} />
@@ -389,7 +250,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
           <strong>{chosenPrice ? formatMoney(chosenPrice.total) : 'Chưa đủ thông tin để tính giá'}</strong>
           <p>Giá tạm tính theo phân bổ mặc định; bạn có thể chỉnh phân bổ ở bước đặt phòng.</p>
         </div>
-        <button ref={bookingActionRef} className="primary-button" type="button" disabled={!chosenPrice} onClick={() => setShowCapacityConfirm(true)}>
+        <button ref={bookingActionRef} className="primary-button" type="button" disabled={!chosenPrice || Boolean(roomsStatus.error)} onClick={() => setShowCapacityConfirm(true)}>
           Tiếp tục nhập thông tin ↗
         </button>
       </div>

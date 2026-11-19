@@ -15,18 +15,11 @@ function mockRepo(booking = pending) {
     get room() { return currentRoom },
     async readManagerData() { return { rooms: [currentRoom], bookings: [currentBooking] } },
     async readManagerBooking() { return { ...currentBooking } },
-    async readManagerRoom() { return { ...currentRoom } },
     async updateManagerBooking(id, expected, patch) {
       if (currentBooking.id !== id || currentBooking.status !== expected) throw new Error('Đơn đã thay đổi')
       writes++
       currentBooking = { ...currentBooking, ...patch }
       return { ...currentBooking }
-    },
-    async updateManagerRoom(id, expected, next) {
-      if (currentRoom.id !== id || currentRoom.is_active !== expected) throw new Error('Phòng đã thay đổi')
-      writes++
-      currentRoom = { ...currentRoom, is_active: next }
-      return { ...currentRoom }
     },
   }
 }
@@ -66,15 +59,13 @@ test('Từ chối chỉ đơn chờ chưa nhận cọc', async () => {
   await assert.rejects((await operations(paidRepo)).reject('B1'), /đã nhận tiền cọc/)
 })
 
-test('Không khóa phòng có đơn xác nhận, khóa và mở phòng trống', async () => {
-  const occupied = mockRepo({ ...pending, status: 'da_dat' })
-  await assert.rejects((await operations(occupied)).toggleRoom('P1'), /đơn hiệu lực/)
-  assert.equal(occupied.writes, 0)
+test('TD-07: khóa/mở phòng báo làm ở hệ thống ngoài và không ghi gì', async () => {
   const free = mockRepo({ ...pending, status: 'da_huy' })
-  const op = await operations(free)
-  assert.equal((await op.toggleRoom('P1')).is_active, false)
-  assert.equal((await op.toggleRoom('P1')).is_active, true)
-  assert.equal(free.writes, 2)
+  await assert.rejects((await operations(free)).toggleRoom('P1'), /hệ thống phòng ngoài/)
+  assert.equal(free.writes, 0)
+  const { readManagerRoom, updateManagerRoom } = await import('../../src/ui/manager-repository.js')
+  assert.equal(readManagerRoom, undefined)
+  assert.equal(updateManagerRoom, undefined)
 })
 
 test('Báo cáo combo cộng tiền một lần, lấp đầy theo từng phòng', async () => {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import RoomReviews from '../components/RoomReviews.jsx'
 import { reviewApi } from '../review-api.js'
 import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
+import { readRoomReplica } from '../room-replica-client.js'
 import './LandingPage.css'
 import heroVisible from '../assets/landing-hero-visible.png'
 import heroHidden from '../assets/landing-hero-hidden.png'
@@ -64,16 +65,7 @@ export default function LandingPage({ onFindRooms }) {
 
   useEffect(() => {
     if (!SUPABASE_URL || !SUPABASE_KEY) return
-    fetch(`${SUPABASE_URL}/rest/v1/rooms?select=id,name,type,description,price,max_guests,image,photos,amenities&order=id`, {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`
-      }
-    })
-      .then((response) => {
-        if (!response.ok) throw new Error(`Supabase rooms returned ${response.status}`)
-        return response.json()
-      })
+    readRoomReplica({ select: 'id,name,type,description,price,max_guests,image,photos,amenities,fetched_at' })
       .then((data) => {
         if (Array.isArray(data)) setSupabaseRooms(data)
       })
