@@ -6,7 +6,7 @@ import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
 import { readResultRooms } from '../room-replica-client.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
-const formatDate = (value) => value ? new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`)) : '24/10/2026'
+const formatDate = (value) => new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`))
 
 function RoomCard({ room, selected, recommended = false, onToggle, onDetails }) {
   const [photoIndex, setPhotoIndex] = useState(0)
@@ -49,6 +49,7 @@ function RoomCard({ room, selected, recommended = false, onToggle, onDetails }) 
 }
 
 export default function RoomResultsPage({ search, onSearch, onBook, focusBookingAction = false, onFocusRestored }) {
+  const { checkIn, checkOut } = search
   const [rooms, setRooms] = useState([])
   const [roomsStatus, setRoomsStatus] = useState({ loading: true, error: '' })
   const [existingBookings, setExistingBookings] = useState([])
@@ -89,9 +90,6 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
 
   // Tìm phòng theo ngày và mức sức chứa tối đa cho từng căn.
   const availableRooms = useMemo(() => {
-    const checkIn = search?.checkIn || '2026-10-24'
-    const checkOut = search?.checkOut || '2026-10-25'
-
     return rooms.filter((room) => {
       if (room.is_active === false) return false
       const biTrungLich = existingBookings.some((don) => {
@@ -111,7 +109,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
 
       return !biTrungLich
     })
-  }, [rooms, search?.checkIn, search?.checkOut, existingBookings])
+  }, [rooms, checkIn, checkOut, existingBookings])
 
   const recommendation = useMemo(() => {
     const maxRooms = Math.min(9, availableRooms.length)
@@ -197,7 +195,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
       <RoomSearchForm compact initialValues={search} onSearch={onSearch} />
       <div className="results-heading">
         <h2>{roomsStatus.loading ? 'Đang tìm phòng trống' : roomsStatus.error ? 'Chưa có dữ liệu phòng' : `${availableRooms.length} phòng đang trống`}</h2>
-        <span>{formatDate(search?.checkIn)}–{formatDate(search?.checkOut)} · {search?.nights ?? 1} đêm</span>
+        <span>{formatDate(checkIn)}–{formatDate(checkOut)} · {nights} đêm</span>
       </div>
       {!roomsStatus.loading && !roomsStatus.error && (recommendation ? <aside className="room-recommendation">
         <div className="room-recommendation-copy">

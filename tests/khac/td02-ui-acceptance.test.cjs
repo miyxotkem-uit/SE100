@@ -110,7 +110,7 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
   }
   try {
     await act(async () => root.render(element))
-    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openSearch, searchRooms, openBooking, openOverride, remount: async () => {
+    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openSearch, searchRooms, openBooking, openOverride, setNow: (value) => { now = value }, remount: async () => {
       await act(async () => root.unmount())
       root = createRoot(container)
       await act(async () => root.render(element))
@@ -154,6 +154,34 @@ test('#126: tìm ngay với ngày mặc định và giữ khoảng ngày hợp l
     expectRange('02/01/2027', '04/01/2027', 2)
     await chooseDate('check-in', 2027, 0, 5)
     expectRange('05/01/2027', '06/01/2027', 1)
+  })
+})
+
+test('#126: quay lại kết quả sau nửa đêm yêu cầu tìm lại với khoảng ngày hợp lệ', async () => {
+  const now = new NativeDate(2026, 11, 30, 23, 50).getTime()
+  const room = { ...ROOM, fetched_at: new NativeDate(now).toISOString() }
+  await withPage({ now, room }, async ({ document, window, click, openSearch, searchRooms, setNow }) => {
+    await openSearch()
+    await searchRooms()
+    assert.ok(document.querySelector('.compact-search'))
+    await click(document.querySelector('.main-nav a[href="#policy"]'))
+
+    setNow(new NativeDate(2026, 11, 31, 0, 10).getTime())
+    await act(async () => {
+      const restored = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      window.history.back()
+      await restored
+    })
+
+    assert.equal(document.querySelector('.compact-search'), null)
+    assert.match(document.querySelector('.search-error').textContent, /Vui lòng tìm phòng lại/)
+    assert.equal(document.querySelector('#check-in').value, '31/12/2026')
+    assert.equal(document.querySelector('#check-out').value, '01/01/2027')
+    await searchRooms()
+    assert.ok(document.querySelector('.compact-search'))
+    assert.equal(document.querySelector('.search-error'), null)
+    assert.equal(document.querySelector('#check-in').value, '31/12/2026')
+    assert.equal(document.querySelector('#check-out').value, '01/01/2027')
   })
 })
 
