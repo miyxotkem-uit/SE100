@@ -74,11 +74,6 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
     return repo.updateManagerBooking(id, booking.status, patch)
   }
 
-  // TD-07: N02 không còn ghi phòng. Nút trên ManagerPortal được gỡ ở #136; tới lúc đó bấm nút chỉ nhận lỗi này.
-  async function toggleRoom() {
-    throw new Error('Khóa/mở phòng thực hiện ở hệ thống phòng ngoài; N02 chỉ đọc trạng thái phòng.')
-  }
-
   async function issueOverride(phone, reason) {
     const normalizedPhone = String(phone ?? '').replace(/\s+/g, '')
     if (!/^0\d{9,10}$/.test(normalizedPhone)) throw new RangeError('Số điện thoại phải có 10–11 chữ số và bắt đầu bằng 0.')
@@ -87,7 +82,7 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
     return repo.issueBookingOverride(normalizedPhone, normalizedReason)
   }
 
-  return { load, summarize, approve: (id, paid) => transfer(id, true, paid), reject: (id) => transfer(id, false, 0), toggleRoom, issueOverride }
+  return { load, summarize, approve: (id, paid) => transfer(id, true, paid), reject: (id) => transfer(id, false, 0), issueOverride }
 }
 
 export const managerOperations = createManagerOperations()

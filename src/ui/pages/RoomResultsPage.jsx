@@ -3,6 +3,7 @@ import RoomSearchForm from '../components/RoomSearchForm.jsx'
 import RoomReviews from '../components/RoomReviews.jsx'
 import { calculateBookingPrice, suggestRoomGuests } from '../guest-pricing.js'
 import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
+import RoomReplicaNotice, { useRoomFreshness } from '../components/RoomReplicaNotice.jsx'
 import { readResultRooms } from '../room-replica-client.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
@@ -156,6 +157,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
   }, [availableRooms, adults, children, guestTotal, requestedRoomCount, nights])
 
   const chosen = useMemo(() => availableRooms.filter((room) => selectedIds.includes(room.id)), [availableRooms, selectedIds])
+  const freshness = useRoomFreshness(chosen.length ? chosen : rooms)
   const chosenCapacity = chosen.reduce((sum, room) => sum + Number(room.max_guests || 0), 0)
   const chosenPrice = useMemo(() => {
     if (!chosen.length) return null
@@ -199,6 +201,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
         <h2>{roomsStatus.loading ? 'Đang tìm phòng trống' : roomsStatus.error ? 'Chưa có dữ liệu phòng' : `${availableRooms.length} phòng đang trống`}</h2>
         <span>{formatDate(search?.checkIn)}–{formatDate(search?.checkOut)} · {search?.nights ?? 1} đêm</span>
       </div>
+      {!roomsStatus.loading && !roomsStatus.error && <RoomReplicaNotice {...freshness} />}
       {!roomsStatus.loading && !roomsStatus.error && (recommendation ? <aside className="room-recommendation">
         <div className="room-recommendation-copy">
           <span className="room-recommendation-eyebrow">GỢI Ý TỰ ĐỘNG</span>
