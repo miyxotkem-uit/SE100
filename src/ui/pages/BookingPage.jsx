@@ -6,15 +6,23 @@ import { isOverrideCodeValid } from '../guest-booking-client.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 
-function InfoField({ label, value, onChange, type = 'text', required = false, placeholder = '', error = '', inputRef, maxLength, inputMode, autoComplete }) {
-  return <label className={`form-field${error ? ' invalid' : ''}`}><span>{label}{required ? ' *' : ''}</span><input ref={inputRef} type={type} required={required} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} aria-invalid={error ? 'true' : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{error && <small className="field-error">{error}</small>}</label>
+function InfoField({ label, value, onChange, type = 'text', required = false, placeholder = '', error = '', inputRef, maxLength, inputMode, autoComplete, readOnly = false }) {
+  return <label className={`form-field${error ? ' invalid' : ''}`}><span>{label}{required ? ' *' : ''}</span><input ref={inputRef} type={type} readOnly={readOnly} required={required} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} aria-invalid={error ? 'true' : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{error && <small className="field-error">{error}</small>}</label>
 }
 
-export default function BookingPage({ rooms, search, initialGuest, onDraftChange, onBack, onContinue }) {
+export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt, heldPhone, onDraftChange, onBack, onContinue }) {
   const [details, setDetails] = useState(() => ({
     name: '', phone: '', email: '', note: '', adminOverrideCode: '', ...initialGuest,
     roomGuests: initialGuest?.roomGuests?.length === rooms.length && initialGuest.roomGuests.every((entry, index) => entry.roomId === rooms[index].id) ? initialGuest.roomGuests : suggestRoomGuests(rooms, Math.max(1, Number(search?.adults) || 1), Math.max(0, Number(search?.children) || 0)),
   }))
+  const [now, setNow] = useState(() => Date.now())
+  const phoneLocked = Boolean(holdExpiresAt && now < holdExpiresAt)
+  useEffect(() => {
+    if (!holdExpiresAt) return
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, holdExpiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [holdExpiresAt])
+
   const [fieldErrors, setFieldErrors] = useState({})
   const [accepted, setAccepted] = useState(false)
   const [showLeaveDialog, setShowLeaveDialog] = useState(false)
@@ -68,7 +76,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
   function submit(event) {
     event.preventDefault()
     const errors = {}
-    const phoneClean = details.phone.trim().replace(/\s+/g, '')
+    const phoneClean = (phoneLocked ? heldPhone : details.phone).trim().replace(/\s+/g, '')
     if (!phoneClean) {
       errors.phone = 'Vui lòng nhập số điện thoại.'
     } else if (!/^0\d{9,10}$/.test(phoneClean)) {
@@ -103,7 +111,8 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
             <p className="form-hint">Các trường có dấu * là bắt buộc.</p>
             <InfoField label="Họ và tên người đặt" value={details.name} onChange={(value) => update('name', value)} autoComplete="name" maxLength={100} required placeholder="Nguyễn Minh Anh" error={fieldErrors.name} inputRef={(element) => { inputRefs.current.name = element }} />
             <div className="form-row">
-              <InfoField label="Số điện thoại" value={details.phone} onChange={(value) => update('phone', value)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
+              <InfoField label="Số điện thoại" value={phoneLocked ? heldPhone : details.phone} readOnly={phoneLocked} onChange={(value) => update('phone', value)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
+              {phoneLocked && <small>Số điện thoại đã khóa trong thời gian giữ chỗ. Muốn đổi ngay, hãy hủy và đặt lại.</small>}
               <InfoField label="Email" value={details.email} onChange={(value) => update('email', value)} type="email" autoComplete="email" required placeholder="minhanh@example.com" error={fieldErrors.email} inputRef={(element) => { inputRefs.current.email = element }} />
             </div>
             <InfoField label="Mã duyệt vượt hạn mức (nếu được quản lý cấp)" value={details.adminOverrideCode || ''} onChange={(value) => update('adminOverrideCode', value)} autoComplete="off" placeholder="Nhập mã duyệt" error={fieldErrors.adminOverrideCode} inputRef={(element) => { inputRefs.current.adminOverrideCode = element }} />

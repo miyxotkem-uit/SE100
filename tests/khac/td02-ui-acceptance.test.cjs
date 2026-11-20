@@ -38,6 +38,7 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
       assert.equal(method, 'POST')
       return response({ items: [], total: 0, summary: { count: 0, average: 0 } })
     }
+    if (parsed.pathname.startsWith('/storage/v1/object/') && method === 'POST') return response({})
     if (method !== 'GET') { const call = { url: parsed, method, body: JSON.parse(options.body) }; writes.push(call); return write(call) }
     if (parsed.pathname === '/auth/v1/user') return response({ app_metadata: { role } })
     if (parsed.pathname === '/rest/v1/rooms') return response([room])
@@ -260,3 +261,63 @@ test('#133: phòng tải quá 1 giờ thì App không gửi POST đơn và báo 
     assert.ok(document.querySelector('.checkout-page form'))
   })
 })
+
+
+test('#130: giữ chỗ khóa số điện thoại và chuyển về cọc 30% xóa quyền lợi', async () => {
+  await withPage({ write: ({ body }) => response([savedBooking(body)]) }, async ({ document, window, writes, button, click, openBooking, submit }) => {
+    await submit(await openBooking())
+    assert.equal(writes[0].method, 'POST')
+    await click(button('100%'))
+    const options = () => [...document.querySelectorAll('input[name="booking-benefit"]')]
+    assert.equal(options().length, 2)
+    await click(options()[0])
+    assert.equal(options()[0].checked, true)
+    await click(options()[1])
+    assert.equal(options()[0].checked, false)
+    assert.equal(options()[1].checked, true)
+    await click(button('30%'))
+    assert.equal(options().length, 0)
+    await click(button('100%'))
+    assert.equal(options().some((option) => option.checked), false)
+    const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    await click(button('Trở lại thông tin'))
+    await act(async () => back)
+    const phone = document.querySelector('.checkout-page input[type="tel"]')
+    assert.equal(phone.readOnly, true)
+    assert.equal(phone.value, writes[0].body.guest_phone)
+    await click(document.querySelector('.policy-check input'))
+    await submit(document.querySelector('.checkout-page form'))
+    assert.equal(writes[1].method, 'PATCH')
+    assert.equal(writes[1].body.guest_phone, writes[0].body.guest_phone)
+    assert.equal(Object.hasOwn(writes[1].body, 'admin_override_code'), false)
+  })
+})
+
+for (const [method, percent, choice, expected] of [
+  ['vnpay', 100, 0, 'nhan_som'],
+  ['bank', 100, 1, 'tra_muon'],
+  ['vnpay', 30, null, null],
+]) {
+  test(`#130: ${method} ${percent}% gửi benefit ${expected}`, async () => {
+    await withPage({ write: ({ body }) => response([savedBooking(body)]) }, async ({ document, window, writes, button, click, openBooking, submit }) => {
+      await submit(await openBooking())
+      await click(button('100%'))
+      const form = document.querySelector('.booking-form-column')
+      await submit(form)
+      assert.equal(writes.length, 1)
+      await click(document.querySelectorAll('input[name="booking-benefit"]')[choice ?? 0])
+      if (percent === 30) await click(button('30%'))
+      if (method === 'bank') {
+        await click(document.querySelector('input[value="bank"]'))
+        const fileInput = document.querySelector('input[type="file"]')
+        Object.defineProperty(fileInput, 'files', { value: [new window.File(['mock'], 'receipt.png', { type: 'image/png' })] })
+        await act(async () => fileInput.dispatchEvent(new window.Event('change', { bubbles: true })))
+      }
+      await submit(form)
+      assert.equal(writes.length, 2)
+      assert.equal(writes[1].method, 'PATCH')
+      assert.equal(writes[1].body.deposit_percent, percent)
+      assert.equal(writes[1].body.benefit, expected)
+    })
+  })
+}

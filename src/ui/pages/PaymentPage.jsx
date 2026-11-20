@@ -9,7 +9,7 @@ function BankQrIllustration() {
   return <img className="transfer-qr-image" src={decorativeCode} alt="Mã QR trang trí, không dùng để chuyển khoản" />
 }
 
-export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, depositPercent = 30, onDepositPercentChange = () => {}, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false, holdExpiresAt, paymentRecorded = false, saving = false }) {
+export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, depositPercent = 30, onDepositPercentChange = () => {}, benefit, onBenefitChange, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false, holdExpiresAt, paymentRecorded = false, saving = false }) {
   const [secondsLeft, setSecondsLeft] = useState(15 * 60)
   const [warningDismissed, setWarningDismissed] = useState(false)
   const [receiptError, setReceiptError] = useState('')
@@ -39,6 +39,7 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
   function submit(event) {
     event.preventDefault()
     if (saving || (method === 'bank' && !receipt)) return
+    if (depositPercent === 100 && !benefit) return
     onFinish()
   }
 
@@ -79,6 +80,13 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
                 <span className="deposit-option-note">{percent === 30 ? '70% còn lại thanh toán khi nhận phòng' : 'Không còn khoản cần thanh toán'}</span>
               </button>)}
             </div>
+            {depositPercent === 100 && (
+              <fieldset disabled={saving || paymentRecorded}>
+                <legend>Quyền lợi khi trả đủ</legend>
+                <label><input type="radio" name="booking-benefit" required checked={benefit === 'nhan_som'} onChange={() => onBenefitChange('nhan_som')} /> Nhận phòng lúc 13:00 ngày nhận</label>
+                <label><input type="radio" name="booking-benefit" required checked={benefit === 'tra_muon'} onChange={() => onBenefitChange('tra_muon')} /> Trả phòng lúc 13:00 ngày trả</label>
+              </fieldset>
+            )}
             <div className="deposit-amount"><span>{depositPercent === 30 ? 'Thanh toán ngay' : 'Tổng thanh toán ngay'}</span><strong>{formatMoney(depositAmount)}</strong><small>{depositPercent === 30 ? `Còn lại ${formatMoney(remainingAmount)} thanh toán khi nhận phòng` : 'Bạn đã thanh toán toàn bộ tiền phòng và phụ thu'}</small></div>
             <label className={`payment-method${method === 'vnpay' ? ' selected' : ''}`}>
               <input type="radio" name="payment-method" value="vnpay" checked={method === 'vnpay'} onChange={() => onMethodChange('vnpay')} />
