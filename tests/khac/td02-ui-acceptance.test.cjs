@@ -11,7 +11,7 @@ const NOW = Date.parse('2026-10-24T03:00:00Z')
 const NativeDate = Date
 const CODE = '123e4567-e89b-42d3-a456-426614174000'
 const ROOM = { id: 'nook-test', name: 'Phòng kiểm thử', price: 1000000, standard_guests: 2, max_guests: 4, photos: [], amenities: [], is_active: true, fetched_at: new NativeDate(NOW - 10 * 60000).toISOString() }
-let server, App, ManagerPortal
+let server, App, ManagerPortal, getRoomFreshness
 const response = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) })
 const savedBooking = (body = {}) => ({ ...body, id: 'booking-test', booking_code: 'DB-TD02-001', created_at: new NativeDate(NOW).toISOString(), admin_override_code: null })
 const deferred = () => { let resolve; const promise = new Promise((done) => { resolve = done }); return { promise, resolve } }
@@ -21,19 +21,17 @@ before(async () => {
   const { default: react } = await import(pathToFileURL(uiRequire.resolve('@vitejs/plugin-react')).href)
   server = await createServer({ root: uiRoot, configFile: false, plugins: [react()], logLevel: 'error', server: { middlewareMode: true, hmr: false }, define: { 'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: 'https://td02.example.test', VITE_SUPABASE_ANON_KEY: 'public-test-key' }) } })
   ;({ default: App } = await server.ssrLoadModule('/App.jsx'))
+  ;({ getRoomFreshness } = await server.ssrLoadModule('/components/RoomReplicaNotice.jsx'))
   ;({ default: ManagerPortal } = await server.ssrLoadModule('/pages/ManagerPortal.jsx'))
 })
 after(async () => server?.close())
 
-async function withPage({ room = ROOM, manager = false, role = 'manager', preview = false, now = NOW, write = () => assert.fail('unexpected write') } = {}, check) {
-  class FixedDate extends NativeDate {
-    constructor(...args) { super(...(args.length ? args : [now])) }
-    static now() { return now }
-  }
+async function withPage({ room = ROOM, roomRows = [room], controlClock = false, manager = false, role = 'manager', preview = false, now = NOW, write = () => assert.fail('unexpected write') } = {}, check) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
   const writes = []
-  const globals = { window, document: window.document, navigator: window.navigator, localStorage: window.localStorage, sessionStorage: window.sessionStorage, Date: FixedDate, IS_REACT_ACT_ENVIRONMENT: true, IntersectionObserver: class { observe() {} disconnect() {} }, fetch: async (url, options = {}) => {
+  class PageDate extends NativeDate { constructor(...args) { super(...(args.length ? args : [now])) } static now() { return now } }
+  const globals = { window, document: window.document, navigator: window.navigator, localStorage: window.localStorage, sessionStorage: window.sessionStorage, Date: PageDate, IS_REACT_ACT_ENVIRONMENT: true, IntersectionObserver: class { observe() {} disconnect() {} }, fetch: async (url, options = {}) => {
     const parsed = new URL(url)
     const method = options.method || 'GET'
     // Luồng đánh giá trên main đọc qua POST RPC; đây không phải ghi đơn/mã duyệt.
@@ -43,19 +41,39 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
     }
     if (method !== 'GET') { const call = { url: parsed, method, body: JSON.parse(options.body) }; writes.push(call); return write(call) }
     if (parsed.pathname === '/auth/v1/user') return response({ app_metadata: { role } })
-    if (parsed.pathname === '/rest/v1/rooms') return response([room])
+    if (parsed.pathname === '/rest/v1/rooms') return response(roomRows)
     if (parsed.pathname === '/rest/v1/bookings') return response([])
     assert.fail(`unexpected mocked request: ${parsed.pathname}`)
   } }
   const saved = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
-  window.Date = FixedDate
+  window.Date = PageDate
   window.scrollTo = () => {}
   window.HTMLElement.prototype.scrollIntoView = () => {}
   window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} })
   const delayedSearch = []
   const originalTimeout = window.setTimeout.bind(window)
-  window.setTimeout = (callback, ms, ...args) => ms === 650 ? (delayedSearch.push(() => callback(...args)), -1) : originalTimeout(callback, ms, ...args)
+  const clockTimers = new Map()
+  const originalClearTimeout = window.clearTimeout.bind(window)
+  let nextTimer = -2
+  window.setTimeout = (callback, ms, ...args) => {
+    if (ms === 650) return (delayedSearch.push(() => callback(...args)), -1)
+    if (!controlClock) return originalTimeout(callback, ms, ...args)
+    const id = nextTimer--
+    clockTimers.set(id, { at: now + ms, run: () => callback(...args) })
+    return id
+  }
+  window.clearTimeout = (id) => {
+    if (!clockTimers.delete(id)) originalClearTimeout(id)
+  }
+  async function advance(ms) {
+    now += ms
+    await act(async () => {
+      for (const [id, timer] of clockTimers) {
+        if (timer.at <= now) { clockTimers.delete(id); timer.run() }
+      }
+    })
+  }
   if (manager) window.localStorage.setItem('knock_manager_session', JSON.stringify({ access_token: 'mock-session-token', expires_at: now + 3600000, user: { app_metadata: { role } } }))
   const { createRoot } = uiRequire('react-dom/client')
   const container = window.document.getElementById('root')
@@ -82,10 +100,13 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
   }
   const button = (text, scope = window.document) => [...scope.querySelectorAll('button')].find((node) => node.textContent.includes(text))
   const field = (text) => [...window.document.querySelectorAll('.checkout-page label')].find((node) => node.textContent.startsWith(text))?.querySelector('input')
-  async function openBooking(overrideCode = '') {
+  async function openResults() {
     await openSearch()
     await searchRooms()
     assert.ok(window.document.querySelector('.room-results-page') || window.document.querySelector('.selection-summary'))
+  }
+  async function openBooking(overrideCode = '') {
+    await openResults()
     await click(window.document.querySelector('.selection-summary button'))
     await click(button('Tiếp tục nhập thông tin', window.document.querySelector('[role="dialog"]')))
     await fill(field('Họ và tên'), 'KH-UI-TD02')
@@ -110,7 +131,7 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
   }
   try {
     await act(async () => root.render(element))
-    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openSearch, searchRooms, openBooking, openOverride, setNow: (value) => { now = value }, remount: async () => {
+    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openSearch, searchRooms, openBooking, openResults, openOverride, advance, remount: async () => {
       await act(async () => root.unmount())
       root = createRoot(container)
       await act(async () => root.render(element))
@@ -160,13 +181,13 @@ test('#126: tìm ngay với ngày mặc định và giữ khoảng ngày hợp l
 test('#126: quay lại kết quả sau nửa đêm yêu cầu tìm lại với khoảng ngày hợp lệ', async () => {
   const now = new NativeDate(2026, 11, 30, 23, 50).getTime()
   const room = { ...ROOM, fetched_at: new NativeDate(now).toISOString() }
-  await withPage({ now, room }, async ({ document, window, click, openSearch, searchRooms, setNow }) => {
+  await withPage({ now, room }, async ({ document, window, click, openSearch, searchRooms, advance }) => {
     await openSearch()
     await searchRooms()
     assert.ok(document.querySelector('.compact-search'))
     await click(document.querySelector('.main-nav a[href="#policy"]'))
 
-    setNow(new NativeDate(2026, 11, 31, 0, 10).getTime())
+    await advance(new NativeDate(2026, 11, 31, 0, 10).getTime() - now)
     await act(async () => {
       const restored = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
       window.history.back()
@@ -328,4 +349,104 @@ test('#133: phòng tải quá 1 giờ thì App không gửi POST đơn và báo 
     assert.match(document.body.textContent, /đã cũ hơn 1 giờ/)
     assert.ok(document.querySelector('.checkout-page form'))
   })
+})
+
+test('#136: đúng 1 giờ cho xác nhận, thêm 1 ms khóa ngay trên form', async () => {
+  const room = { ...ROOM, fetched_at: new NativeDate(NOW - 3600000).toISOString() }
+  await withPage({ room, controlClock: true }, async ({ document, openBooking, advance, submit, writes }) => {
+    const form = await openBooking()
+    assert.equal(form.querySelector('time').dateTime, room.fetched_at)
+    assert.equal(form.querySelector('button[type="submit"]').disabled, false)
+    await advance(1)
+    assert.equal(form.querySelector('button[type="submit"]').disabled, true)
+    assert.match(form.textContent, /đã cũ hơn 1 giờ/)
+    await submit(form)
+    assert.equal(writes.length, 0)
+  })
+})
+
+test('#136: combo dùng phòng cũ nhất; thiếu thời điểm tải bị chặn', () => {
+  const old = new NativeDate(NOW - 3600001).toISOString()
+  assert.deepEqual(getRoomFreshness([ROOM, { fetched_at: old }], NOW), {
+    loadedAt: NativeDate.parse(old), canBook: false,
+  })
+  assert.deepEqual(getRoomFreshness([ROOM, {}], NOW), { loadedAt: null, canBook: false })
+})
+
+test('#136: bản sao trống báo lỗi đọc phòng', async () => {
+  await withPage({ roomRows: [] }, async ({ document, openResults, writes }) => {
+    await openResults()
+    assert.match(document.body.textContent, /Không tải được dữ liệu phòng/)
+    assert.doesNotMatch(document.body.textContent, /0 phòng đang trống/)
+    assert.equal(writes.length, 0)
+  })
+})
+
+test('#136: quản lý chỉ xem danh mục và trạng thái phòng', async () => {
+  await withPage({ manager: true }, async ({ document, button, click, writes }) => {
+    await click(button('Danh sách phòng'))
+    assert.match(document.body.textContent, /Danh mục chỉ xem/)
+    assert.match(document.body.textContent, /Phòng kiểm thử/)
+    assert.doesNotMatch(document.body.textContent, /Chuyển sang (?:Active|Inactive)/)
+    assert.equal(writes.length, 0)
+  })
+})
+
+test('#136: trang chủ giữ ảnh và mô tả; phòng ngừng hoạt động bị ẩn khi tìm', async () => {
+  const room = { ...ROOM, image: '/mock-room.png', description: 'Mô tả phòng từ bản sao' }
+  await withPage({ roomRows: [room, { ...room, id: 'inactive-test', name: 'Phòng ngừng bán', is_active: false }] },
+    async ({ document, button, click, openResults }) => {
+      await click(button('Phòng kiểm thử'))
+      const dialog = document.querySelector('[role="dialog"]')
+      assert.match(dialog.textContent, /Mô tả phòng từ bản sao/)
+      assert.equal(dialog.querySelector('img[src="/mock-room.png"]').getAttribute('src'), '/mock-room.png')
+      await click(dialog.querySelector('button[aria-label="Đóng thông tin phòng"]'))
+      await openResults()
+      assert.doesNotMatch(document.body.textContent, /Phòng ngừng bán/)
+    })
+})
+
+test('#136: giữ chỗ hợp lệ vẫn thanh toán khi bản sao vượt 1 giờ', async () => {
+  const room = { ...ROOM, fetched_at: new NativeDate(NOW - 3600000).toISOString() }
+  await withPage({ room, controlClock: true, write: ({ body }) => response([savedBooking(body)]) },
+    async ({ document, openBooking, submit, advance, writes }) => {
+      await submit(await openBooking())
+      assert.equal(writes[0].method, 'POST')
+      await advance(1)
+      await submit(document.querySelector('.booking-form-column'))
+      assert.equal(writes[1].method, 'PATCH')
+      assert.equal(writes[1].body.status, 'da_dat')
+    })
+})
+
+test('#136: đổi phòng sau mốc 1 giờ không dùng lượt giữ của phòng cũ', async () => {
+  const room = { ...ROOM, fetched_at: new NativeDate(NOW - 3600000).toISOString() }
+  const roomB = { ...room, id: 'room-b', name: 'Phòng B', price: room.price * 2 }
+  await withPage({ roomRows: [room, roomB], controlClock: true, write: ({ body }) => response([savedBooking(body)]) },
+    async ({ document, window, openBooking, submit, advance, writes, button, click }) => {
+      await submit(await openBooking())
+      assert.equal(writes[0].body.room_id, room.id)
+      await advance(1)
+      async function back(node) {
+        const arrived = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+        await click(node)
+        await act(async () => arrived)
+      }
+      await back(button('Trở lại thông tin'))
+      await click(button('Trở lại chọn phòng'))
+      await back(button('Trở lại chọn phòng', document.querySelector('[role="dialog"]')))
+      for (const card of document.querySelectorAll('.room-card')) {
+        const input = card.querySelector('input[type="checkbox"]')
+        const selected = card.querySelector('h2').textContent === roomB.name
+        if (input.checked !== selected) await click(input)
+      }
+      await click(document.querySelector('.selection-summary button'))
+      await click(button('Tiếp tục nhập thông tin', document.querySelector('[role="dialog"]')))
+      const form = document.querySelector('.checkout-page form')
+      await click(form.querySelector('.policy-check input'))
+      assert.match(form.textContent, /đã cũ hơn 1 giờ/)
+      assert.equal(form.querySelector('button[type="submit"]').disabled, true)
+      await submit(form)
+      assert.equal(writes.length, 1)
+    })
 })

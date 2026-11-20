@@ -169,21 +169,6 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
     } finally { setWorking(false) }
   }
 
-  async function toggleRoomInactive(room) {
-    if (working) return
-    setWorking(true)
-    setError('')
-    setNotice('')
-    try {
-      if (preview) throw new Error('Chế độ xem thử không ghi dữ liệu.')
-      const updated = await managerOperations.toggleRoom(room.id)
-      await refresh()
-      setNotice(updated.is_active ? `Đã mở phòng ${updated.name}.` : `Đã khóa phòng ${updated.name}.`)
-    } catch (err) {
-      setError(`Không đổi được trạng thái phòng: ${err.message}`)
-    } finally { setWorking(false) }
-  }
-
   async function issueOverride(event) {
     event.preventDefault()
     if (working || overrideRequestInFlight.current) return
@@ -445,7 +430,7 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                   <div className="staff-page-heading">
                     <div>
                       <h1>{roomMode === 'rooms' ? 'Danh sách phòng' : 'Hạng phòng'}</h1>
-                      <p>{roomMode === 'rooms' ? 'Danh sách phòng, thông tin giá phòng và khóa/mở hoạt động phòng (Active/Inactive).' : 'Danh sách các hạng phòng cấu hình trong hệ thống.'}</p>
+                      <p>{roomMode === 'rooms' ? 'Danh mục chỉ xem. Giá và trạng thái phòng được đồng bộ từ hệ thống ngoài.' : 'Danh sách các hạng phòng cấu hình trong hệ thống.'}</p>
                     </div>
                     {roomMode === 'rooms' && (
                       <button className="staff-button secondary" onClick={() => exportRoomsToExcel(rooms)}>
@@ -458,7 +443,6 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                     <RoomDirectory
                       rooms={rooms}
                       liveBookings={liveBookings}
-                      onToggleInactive={toggleRoomInactive}
                     />
                   ) : (
                     <section className="staff-panel">
@@ -544,7 +528,7 @@ function PanelTitle({ eyebrow, title, action, onAction }) {
   )
 }
 
-function RoomDirectory({ rooms, liveBookings, onToggleInactive }) {
+function RoomDirectory({ rooms, liveBookings }) {
   const groups = Object.entries(rooms.reduce((all, room) => {
     const type = room.type || 'Chưa phân hạng'
     all[type] ||= []
@@ -566,7 +550,6 @@ function RoomDirectory({ rooms, liveBookings, onToggleInactive }) {
                   <th>GIÁ / ĐÊM</th>
                   <th>KHÁCH / GIƯỜNG</th>
                   <th>TRẠNG THÁI HOẠT ĐỘNG</th>
-                  <th>THAO TÁC</th>
                 </tr>
               </thead>
               <tbody>
@@ -589,16 +572,6 @@ function RoomDirectory({ rooms, liveBookings, onToggleInactive }) {
                         <span className={`status-pill ${inactive ? 'cancelled' : 'confirmed'}`}>
                           {inactive ? 'Inactive' : 'Active'}
                         </span>
-                      </td>
-                      <td className="staff-room-actions">
-                        <button
-                          type="button"
-                          className="staff-button secondary"
-                          style={{ minHeight: '32px', padding: '0 10px', fontSize: '11px' }}
-                          onClick={() => onToggleInactive(room)}
-                        >
-                          {inactive ? 'Chuyển sang Active' : 'Chuyển sang Inactive'}
-                        </button>
                       </td>
                     </tr>
                   )

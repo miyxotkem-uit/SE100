@@ -59,9 +59,11 @@ test('Từ chối chỉ đơn chờ chưa nhận cọc', async () => {
   await assert.rejects((await operations(paidRepo)).reject('B1'), /đã nhận tiền cọc/)
 })
 
-test('TD-07: khóa/mở phòng báo làm ở hệ thống ngoài và không ghi gì', async () => {
+test('TD-07: danh mục quản lý chỉ đọc và không còn thao tác khóa/mở', async () => {
   const free = mockRepo({ ...pending, status: 'da_huy' })
-  await assert.rejects((await operations(free)).toggleRoom('P1'), /hệ thống phòng ngoài/)
+  const op = await operations(free)
+  await op.load()
+  assert.equal(op.toggleRoom, undefined)
   assert.equal(free.writes, 0)
   const { readManagerRoom, updateManagerRoom } = await import('../../src/ui/manager-repository.js')
   assert.equal(readManagerRoom, undefined)
