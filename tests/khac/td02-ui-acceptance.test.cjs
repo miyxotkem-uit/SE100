@@ -423,3 +423,42 @@ for (const outcome of ['success', 'conflict', 'http-error', 'declined']) {
     })
   })
 }
+
+for (const delayLookup of [false, true]) {
+  test(`#130: xác minh hủy đã ghi nhưng mất phản hồi (đọc lại trễ: ${delayLookup})`, async () => {
+    let cancelled = false
+    let reads = 0
+    let patches = 0
+    await withPage({
+      readBookings: (url) => {
+        if (url.searchParams.get('select') !== 'booking_code,status') return []
+        assert.equal(url.searchParams.get('booking_code'), 'eq.DB-TD02-001')
+        if (++reads === 1 && delayLookup) throw new Error('Mất kết nối khi đọc lại')
+        return cancelled ? [{ booking_code: 'DB-TD02-001', status: 'da_huy' }] : []
+      },
+      write: ({ body }) => {
+        if (body.status !== 'da_huy') return response([savedBooking(body)])
+        if (++patches > 1) return response([])
+        cancelled = true
+        throw new Error('Mất phản hồi sau khi hủy')
+      },
+    }, async ({ document, window, button, click, openBooking, submit }) => {
+      await submit(await openBooking())
+      const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      await click(button('Trở lại thông tin'))
+      await act(async () => back)
+      window.confirm = () => true
+      const phone = () => document.querySelector('.checkout-page input[type="tel"]')
+      await click(button('Hủy lượt giữ chỗ'))
+      if (delayLookup) {
+        assert.equal(phone().readOnly, true)
+        assert.match(document.querySelector('[role="alert"]').textContent, /Chưa xác minh/)
+        await click(button('Hủy lượt giữ chỗ'))
+      }
+      assert.equal(phone().readOnly, false)
+      assert.equal(phone().value, '')
+      assert.equal(reads, delayLookup ? 2 : 1)
+      assert.equal(patches, delayLookup ? 2 : 1)
+    })
+  })
+}
