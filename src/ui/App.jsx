@@ -462,7 +462,7 @@ export default function App() {
 
         {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); navigate('results') }} />}
 
-        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={bookingDraft} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
+        {screen === 'booking' && <BookingPage rooms={selectedRooms} search={search} initialGuest={bookingDraft} freshnessHoldExpiresAt={holdStartedAt === null ? null : holdStartedAt + THOI_GIAN_GIU_MS} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
           <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} saving={saving} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={expirePayment} isRedirecting={screen === 'redirect'} />
