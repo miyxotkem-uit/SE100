@@ -588,3 +588,45 @@ test('#136: đổi phòng sau mốc 1 giờ không dùng lượt giữ của ph�
       assert.equal(writes.length, 1)
     })
 })
+
+for (const variant of ['same', 'room', 'date', 'phone', 'missing']) {
+  test(`#130/#136: thử lại POST khi bản sao vừa quá 1 giờ (${variant})`, async () => {
+    const room = { ...ROOM, fetched_at: new NativeDate(NOW - 59 * 60_000).toISOString() }
+    let stored
+    let reads = 0
+    await withPage({
+      room, controlClock: true,
+      readBookings: (url) => {
+        if (!stored || url.searchParams.get('booking_code') !== `eq.${stored.booking_code}`) return []
+        reads++
+        return variant === 'missing' ? [] : [stored]
+      },
+      write: ({ method, body }) => {
+        if (method === 'POST' && !stored) {
+          stored = { ...savedBooking(body), booking_code: body.booking_code }
+          if (variant === 'room') Object.assign(stored, { room_id: 'other-room', room_ids: ['other-room'] })
+          if (variant === 'date') stored.check_out = '2026-11-10'
+          if (variant === 'phone') stored.guest_phone = '0912345678'
+          throw new Error('Mất phản hồi sau POST')
+        }
+        return response([{ ...stored, ...body }])
+      },
+    }, async ({ document, openBooking, advance, submit, writes }) => {
+      const form = await openBooking()
+      await submit(form)
+      await advance(2 * 60_000)
+      assert.equal(form.querySelector('button[type="submit"]').disabled, false)
+      await submit(form)
+      assert.equal(reads, 1)
+      if (variant === 'same') {
+        assert.equal(writes.length, 2)
+        assert.equal(writes[1].method, 'PATCH')
+        assert.equal(writes[1].url.searchParams.get('booking_code'), `eq.${stored.booking_code}`)
+        assert.match(document.body.textContent, /13:00/)
+      } else {
+        assert.equal(writes.length, 1)
+        assert.match(document.querySelector('[role="alert"]').textContent, /đã cũ hơn 1 giờ|đã được khóa/)
+      }
+    })
+  })
+}

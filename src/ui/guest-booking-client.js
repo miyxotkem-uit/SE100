@@ -117,7 +117,7 @@ export function createGuestBookingClient({
     // Dùng khi thử lại sau lần tạo đơn bị mất phản hồi.
     async findPendingHold(code) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
-      const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/rest/v1/bookings?select=booking_code,guest_phone,status,created_at&booking_code=eq.${encodeURIComponent(code)}`, {
+      const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/rest/v1/bookings?select=booking_code,guest_phone,status,created_at,room_id,room_ids,check_in,check_out&booking_code=eq.${encodeURIComponent(code)}`, {
         headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
       })
       if (!response.ok) throw new Error('Không kiểm tra được đơn vừa gửi. Vui lòng thử lại.')
