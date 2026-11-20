@@ -354,3 +354,35 @@ test('#136: giữ chỗ hợp lệ vẫn thanh toán khi bản sao vượt 1 gi�
       assert.equal(writes[1].body.status, 'da_dat')
     })
 })
+
+test('#136: đổi phòng sau mốc 1 giờ không dùng lượt giữ của phòng cũ', async () => {
+  const room = { ...ROOM, fetched_at: new NativeDate(NOW - 3600000).toISOString() }
+  const roomB = { ...room, id: 'room-b', name: 'Phòng B', price: room.price * 2 }
+  await withPage({ roomRows: [room, roomB], controlClock: true, write: ({ body }) => response([savedBooking(body)]) },
+    async ({ document, window, openBooking, submit, advance, writes, button, click }) => {
+      await submit(await openBooking())
+      assert.equal(writes[0].body.room_id, room.id)
+      await advance(1)
+      async function back(node) {
+        const arrived = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+        await click(node)
+        await act(async () => arrived)
+      }
+      await back(button('Trở lại thông tin'))
+      await click(button('Trở lại chọn phòng'))
+      await back(button('Trở lại chọn phòng', document.querySelector('[role="dialog"]')))
+      for (const card of document.querySelectorAll('.room-card')) {
+        const input = card.querySelector('input[type="checkbox"]')
+        const selected = card.querySelector('h2').textContent === roomB.name
+        if (input.checked !== selected) await click(input)
+      }
+      await click(document.querySelector('.selection-summary button'))
+      await click(button('Tiếp tục nhập thông tin', document.querySelector('[role="dialog"]')))
+      const form = document.querySelector('.checkout-page form')
+      await click(form.querySelector('.policy-check input'))
+      assert.match(form.textContent, /đã cũ hơn 1 giờ/)
+      assert.equal(form.querySelector('button[type="submit"]').disabled, true)
+      await submit(form)
+      assert.equal(writes.length, 1)
+    })
+})
