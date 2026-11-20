@@ -375,3 +375,51 @@ for (const mode of ['same', 'different', 'expired', 'closed', 'missing']) {
     })
   })
 }
+
+for (const outcome of ['success', 'conflict', 'http-error', 'declined']) {
+  test(`#130: hủy lượt giữ để đổi số (${outcome})`, async () => {
+    await withPage({
+      write: ({ body }) => {
+        if (body.status !== 'da_huy') return response([savedBooking(body)])
+        if (outcome === 'conflict') return response([])
+        if (outcome === 'http-error') return response({}, 403)
+        return response([{ booking_code: 'DB-TD02-001', status: 'da_huy' }])
+      },
+    }, async ({ document, window, writes, button, click, fill, openBooking, submit }) => {
+      await submit(await openBooking())
+      const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      await click(button('Trở lại thông tin'))
+      await act(async () => back)
+      window.confirm = () => outcome !== 'declined'
+      const getPhone = () => document.querySelector('.checkout-page input[type="tel"]')
+      assert.equal(getPhone().readOnly, true)
+      await click(button('Hủy lượt giữ chỗ'))
+      if (outcome === 'declined') {
+        assert.equal(writes.length, 1)
+        assert.equal(getPhone().readOnly, true)
+        return
+      }
+      const cancel = writes[1]
+      assert.equal(cancel.method, 'PATCH')
+      assert.equal(cancel.url.searchParams.get('booking_code'), 'eq.DB-TD02-001')
+      assert.equal(cancel.url.searchParams.get('status'), 'eq.cho_thanh_toan')
+      assert.equal(cancel.url.searchParams.get('deposit_paid'), 'eq.0')
+      assert.equal(cancel.url.searchParams.get('receipt_url'), 'is.null')
+      assert.equal(cancel.body.status, 'da_huy')
+      assert.equal(cancel.body.refund_amount, 0)
+      if (outcome !== 'success') {
+        assert.equal(getPhone().readOnly, true)
+        assert.match(document.querySelector('[role="alert"]').textContent, /đã thay đổi|Không hủy được/)
+        return
+      }
+      assert.equal(getPhone().readOnly, false)
+      assert.equal(getPhone().value, '')
+      await fill(getPhone(), '0912345678')
+      await click(document.querySelector('.policy-check input'))
+      await submit(document.querySelector('.checkout-page form'))
+      assert.equal(writes[2].method, 'POST')
+      assert.notEqual(writes[2].body.booking_code, writes[0].body.booking_code)
+      assert.equal(writes[2].body.guest_phone, '0912345678')
+    })
+  })
+}

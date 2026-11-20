@@ -76,6 +76,33 @@ export function createGuestBookingClient({
       return path
     },
     // Dùng khi thử lại sau lần gửi lỗi: biết đơn đã được lưu chưa để không POST thêm.
+    async cancelHold(code) {
+      if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
+      const query = new URLSearchParams({
+        booking_code: 'eq.' + code,
+        status: 'eq.cho_thanh_toan',
+        deposit_paid: 'eq.0',
+        receipt_url: 'is.null',
+        select: 'booking_code,status',
+      })
+      const response = await fetchImpl(bookingsUrl + '?' + query, {
+        method: 'PATCH',
+        headers: { apikey: publicKey, Authorization: 'Bearer ' + publicKey, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({
+          status: 'da_huy',
+          cancelled_at: new Date().toISOString(),
+          cancellation_reason: 'Khách hủy lượt giữ chỗ để đặt lại',
+          refund_amount: 0,
+          refund_deduction: 0,
+          refund_status: 'khong_hoan',
+        }),
+      })
+      if (!response.ok) throw new Error('Không hủy được lượt giữ chỗ. Vui lòng thử lại.')
+      const rows = await response.json()
+      if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.booking_code !== code || rows[0]?.status !== 'da_huy') {
+        throw new Error('Lượt giữ chỗ đã thay đổi. Vui lòng kiểm tra lại đơn.')
+      }
+    },
     async findPendingHold(code) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
       const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/rest/v1/bookings?select=booking_code,guest_phone,status,created_at&booking_code=eq.${encodeURIComponent(code)}`, {
