@@ -32,7 +32,7 @@ Bộ gồm bốn agent viết dưới dạng tệp chỉ dẫn Markdown. Nhóm d
 1. Tạo một nhánh riêng cho phiên, ví dụ `se100/phieu-dot1`.
 2. Tệp chưa nằm trong kho (bản xuất, kết quả kiểm gói đã chép) đặt vào `.se100/dau-vao/` và nói cho agent biết. Thư mục này không commit.
 3. Mở agent tại gốc kho và ra lệnh, ví dụ:
-   `Đọc .se100/01_mo_phong_thay_doi.md và làm theo. Mã nhóm N07, đợt 1, mã đợt <mã đợt>, người chạy N07-C.`
+   `Đọc .se100/01_mo_phong_thay_doi.md và làm theo. Mã nhóm N02, đợt 1, mã đợt <mã đợt>, người chạy N02-C.`
 4. Đọc lại tệp agent ghi ra, rồi đưa vào nhánh chính bằng PR theo mẫu PR của kho và ba quy tắc dưới đây; PR phải qua `kiem-pr`. PR chỉ chứa phiếu và log phiên là PR tài liệu: chỉ cần dòng ba thông tin, không cần `Đóng #`. Kết quả phải có trên nhánh chính trước khi gắn thẻ gói thì mới được nộp.
 
 Agent 2, 3, 4 chỉ đọc. Nhóm sửa tệp theo gợi ý thì sửa qua PR như mọi thay đổi khác.
@@ -60,12 +60,12 @@ Công cụ agent dùng được ở bậc miễn phí: xem tờ `cong-cu-mien-ph
 ## Quy tắc khi dùng
 
 - **Không đưa dữ liệu ra ngoài tài khoản của nhóm.** Không dán dữ liệu đồ án vào cuộc hội thoại dùng chung với người ngoài nhóm, không bật liên kết chia sẻ công khai.
-- **Giữ bút danh.** Mọi tệp đưa vào agent gọi thành viên bằng mã `N07-A`, `N07-B`… theo thứ tự gửi biểu mẫu Gói 1; không họ tên, không MSSV, không email, không tên tài khoản GitHub. Không đưa `THANH-VIEN.md` vào agent. Không cần đổi cấu hình git; chỉ cần dùng lệnh xuất ở trên. Kho của nhóm sẽ được agent đọc, và theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15, môn học hạn chế tối đa dữ liệu cá nhân đưa vào công cụ.
+- **Giữ bút danh.** Mọi tệp đưa vào agent gọi thành viên bằng mã `N02-A`, `N02-B`… theo thứ tự gửi biểu mẫu Gói 1; không họ tên, không MSSV, không email, không tên tài khoản GitHub. Không đưa `THANH-VIEN.md` vào agent. Không cần đổi cấu hình git; chỉ cần dùng lệnh xuất ở trên. Kho của nhóm sẽ được agent đọc, và theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15, môn học hạn chế tối đa dữ liệu cá nhân đưa vào công cụ.
 - **Lưu log phiên.** Với agent 1, log là bắt buộc, lưu tại `log-tac-tu/phieu-dot<k>.md` và nộp cùng phiếu. Phiên agent nào dẫn tới một PR khác thì lưu log tại `log-tac-tu/PR-<số PR>.md`.
 - **Không làm nhẹ phiếu thay đổi.** Mã phiếu xác định theo ma trận vị trí; tham số cố định. Giảng viên chạy lại agent 1 với cùng mã để đối chiếu loại phiếu, tham số và các chi tiết tính từ mã của phiếu nộp.
 - Ba quy tắc agent áp dụng cho mọi phiên, kể cả phiên dùng Bộ agent:
   1. **Agent không merge.** Mọi thay đổi vào nhánh chính do người merge, sau khi một thành viên khác người điều khiển phiên agent đó đã review.
-  2. **Mỗi PR ghi ba thông tin**: `Agent: <công cụ> · Điều khiển: N07-B · Review: N07-A`. PR không dùng agent ghi `Agent: không`.
+  2. **Mỗi PR ghi ba thông tin**: `Agent: <công cụ> · Điều khiển: N02-B · Review: N02-A`. PR không dùng agent ghi `Agent: không`.
   3. **Agent chỉ làm trên nhánh riêng**, không giữ khoá triển khai, không ghi vào cơ sở dữ liệu thật.
 - Phụ lục phản tỉnh cá nhân của Gói 6 do từng người tự viết, không dùng agent.
 

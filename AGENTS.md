@@ -7,10 +7,10 @@
 ## Quy tắc làm việc (giữ nguyên)
 
 1. Agent không merge và không đẩy thẳng lên nhánh chính. Mọi thay đổi vào nhánh chính đi qua PR, do người merge sau khi một thành viên khác người điều khiển đã review.
-2. Mỗi PR ghi ba thông tin ở dòng đầu: `Agent: <công cụ> · Điều khiển: N07-B · Review: N07-A`, dòng sau ghi đúng một `Đóng #<số hạng mục>`. PR tài liệu (chỉ sửa `bao-cao/`, `docs/`, `diagrams/`, `adr/`, `phieu-thay-doi/`, `log-tac-tu/phieu-dot<k>.md` hoặc `.md` ở gốc) không cần `Đóng #`.
+2. Mỗi PR ghi ba thông tin ở dòng đầu: `Agent: <công cụ> · Điều khiển: N02-B · Review: N02-A`, dòng sau ghi đúng một `Đóng #<số hạng mục>`. PR tài liệu (chỉ sửa `bao-cao/`, `docs/`, `diagrams/`, `adr/`, `phieu-thay-doi/`, `log-tac-tu/phieu-dot<k>.md` hoặc `.md` ở gốc) không cần `Đóng #`.
 3. Agent chỉ làm trên nhánh riêng, không giữ khoá triển khai, không ghi vào cơ sở dữ liệu thật.
 4. PR do agent tạo kèm `log-tac-tu/PR-<số>.md` theo khuôn trong `log-tac-tu/README.md`: yêu cầu ban đầu, số vòng, kết quả chạy test cuối, tóm tắt diff, người điều khiển, thời điểm. PR đưa phiếu thay đổi vào kho kèm log phiên `log-tac-tu/phieu-dot<k>.md`.
-5. Gọi thành viên bằng mã `N07-A`, `N07-B`… Không ghi họ tên, MSSV, email vào tệp, commit hay log.
+5. Gọi thành viên bằng mã `N02-A`, `N02-B`… Không ghi họ tên, MSSV, email vào tệp, commit hay log.
 6. Agent không viết phụ lục phản tỉnh cá nhân trong `bao-cao/goi6-tong-ket.md`.
 7. Test trong `tests/luat/` do người viết và là đặc tả. Agent không sửa, không xoá, không đổi tên, không đánh dấu bỏ qua test nào trong đó, không nới assert, không viết mã xử lý riêng đúng đầu vào của test.
 8. Test mâu thuẫn với đặc tả, với test khác, hoặc không qua được nếu không sửa test: dừng lại, báo người điều khiển test nào, mâu thuẫn chỗ nào. Không tự chọn cách hiểu.

@@ -27,7 +27,7 @@
 
 ## Phương án chọn và người quyết
 
-Chọn **__**. Người quyết: N07-_. Vì: (một đoạn, nêu cái mất đã chấp nhận)
+Chọn **__**. Người quyết: N02-_. Vì: (một đoạn, nêu cái mất đã chấp nhận)
 
 ## Đánh đổi và sơ đồ phải cập nhật
 
