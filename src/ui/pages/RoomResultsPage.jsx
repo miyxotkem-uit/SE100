@@ -242,7 +242,7 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
       <div className="selection-summary">
         <div>
           <strong>Đã chọn {chosen.length} phòng · sức chứa tối đa {chosenCapacity} khách</strong>
-          <p>{chosen.map((room) => room.name).join(' + ') || 'Chưa chọn phòng'} · {guestTotal} khách · {search?.nights ?? 1} đêm</p>
+          <p>{chosen.map((room) => room.name).join(' + ') || 'Chưa chọn phòng'} · {guestTotal} khách · {nights} đêm</p>
         </div>
         <div className="selection-total">
           <strong>{chosenPrice ? formatMoney(chosenPrice.total) : 'Chưa đủ thông tin để tính giá'}</strong>
