@@ -18,7 +18,7 @@ import ManagerPortal from './pages/ManagerPortal.jsx'
 import ReviewPage from './pages/ReviewPage.jsx'
 import { clearManagerSession, managerRole } from './manager-repository.js'
 import { calculateBookingPrice } from './guest-pricing.js'
-import { createReceiptPath, guestBookingClient } from './guest-booking-client.js'
+import { createReceiptPath, guestBookingClient, kiemTuoiDuLieuPhong } from './guest-booking-client.js'
 import { createBookingRecord } from './booking-record.js'
 import { chayMotLuot, guiBienNhanMotLan, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
@@ -295,6 +295,15 @@ export default function App() {
     navigate('booking')
   }
 
+  function matchesHeldRoomsAndDates() {
+    const held = confirmedBookingRef.current
+    if (!held || !search || selectedRooms.length !== held.roomIds.length) return false
+    const heldIds = new Set(held.roomIds.map(String))
+    return selectedRooms.every((room) => heldIds.has(String(room.id)))
+      && search.checkIn === held.search.checkIn
+      && search.checkOut === held.search.checkOut
+  }
+
   function confirmBooking(details) {
     return chayMotLuot(confirmingRef, async () => {
       setSaving(true)
@@ -332,7 +341,12 @@ export default function App() {
           }
           return true
         }
-        const luu = (code, create) => saveBookingToDatabase('cho_thanh_toan', { code, details, create })
+        const luu = (code, create) => {
+          if (!create && !matchesHeldRoomsAndDates()) {
+            kiemTuoiDuLieuPhong(selectedRooms.map((room) => room.fetched_at))
+          }
+          return saveBookingToDatabase('cho_thanh_toan', { code, details, create })
+        }
         const { saved, createdAt } = reuseHold
           ? { saved: await luu(bookingCode, false), createdAt: holdStartedAt }
           : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: recoverHold, luu })
@@ -530,7 +544,7 @@ export default function App() {
 
         {screen === 'empty' && <SearchPage initialValues={search} showNoRooms onSearch={(criteria) => { setSearch(criteria); navigate('results') }} />}
 
-        {screen === 'booking' && <BookingPage key={bookingFormVersion} rooms={selectedRooms} onCancelHold={cancelHeldBooking} saving={saving} search={search} initialGuest={bookingDraft} holdExpiresAt={holdStartedAt ? holdStartedAt + THOI_GIAN_GIU_MS : null} heldPhone={confirmedGuestRef.current.phone} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
+        {screen === 'booking' && <BookingPage key={bookingFormVersion} rooms={selectedRooms} onCancelHold={cancelHeldBooking} saving={saving} search={search} initialGuest={bookingDraft} holdExpiresAt={holdStartedAt ? holdStartedAt + THOI_GIAN_GIU_MS : null} freshnessHoldExpiresAt={holdStartedAt !== null && matchesHeldRoomsAndDates() ? holdStartedAt + THOI_GIAN_GIU_MS : null} heldPhone={confirmedGuestRef.current.phone} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
           <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} saving={saving} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={expirePayment} isRedirecting={screen === 'redirect'} />

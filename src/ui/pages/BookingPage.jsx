@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import roomNook1 from '../assets/room-nook1.png'
 import roomNook2 from '../assets/room-nook2.png'
 import { calculateBookingPrice, getRoomCapacity, suggestRoomGuests } from '../guest-pricing.js'
+import RoomReplicaNotice, { getRoomFreshness, useRoomFreshness } from '../components/RoomReplicaNotice.jsx'
 import { isOverrideCodeValid } from '../guest-booking-client.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
@@ -10,7 +11,7 @@ function InfoField({ label, value, onChange, type = 'text', required = false, pl
   return <label className={`form-field${error ? ' invalid' : ''}`}><span>{label}{required ? ' *' : ''}</span><input ref={inputRef} type={type} readOnly={readOnly} required={required} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} aria-invalid={error ? 'true' : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{error && <small className="field-error">{error}</small>}</label>
 }
 
-export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt, heldPhone, onCancelHold, saving = false, onDraftChange, onBack, onContinue }) {
+export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt, freshnessHoldExpiresAt = null, heldPhone, onCancelHold, saving = false, onDraftChange, onBack, onContinue }) {
   const [details, setDetails] = useState(() => ({
     name: '', phone: '', email: '', note: '', adminOverrideCode: '', ...initialGuest,
     roomGuests: initialGuest?.roomGuests?.length === rooms.length && initialGuest.roomGuests.every((entry, index) => entry.roomId === rooms[index].id) ? initialGuest.roomGuests : suggestRoomGuests(rooms, Math.max(1, Number(search?.adults) || 1), Math.max(0, Number(search?.children) || 0)),
@@ -24,6 +25,7 @@ export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt
     return () => window.clearTimeout(timer)
   }, [holdExpiresAt])
 
+  const freshness = useRoomFreshness(rooms, freshnessHoldExpiresAt)
   const [fieldErrors, setFieldErrors] = useState({})
   const [accepted, setAccepted] = useState(false)
   const [showLeaveDialog, setShowLeaveDialog] = useState(false)
@@ -76,6 +78,8 @@ export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt
 
   function submit(event) {
     event.preventDefault()
+    const now = Date.now()
+    if (!(freshnessHoldExpiresAt > now) && !getRoomFreshness(rooms, now).canBook) return
     const errors = {}
     const phoneClean = (phoneLocked ? heldPhone : details.phone).trim().replace(/\s+/g, '')
     if (!phoneClean) {
@@ -107,6 +111,7 @@ export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt
       </section>
       <div className="checkout-grid">
         <form className="booking-form-column" noValidate onSubmit={submit}>
+          <RoomReplicaNotice {...freshness} />
           <section className="checkout-card">
             <h2>Thông tin liên hệ người đặt</h2>
             <p className="form-hint">Các trường có dấu * là bắt buộc.</p>
@@ -156,7 +161,7 @@ export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt
           <section className="checkout-card confirm-card">
             <label className="policy-check"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>Tôi đã đọc và đồng ý với chính sách đặt phòng, hủy phòng và phụ thu của Knock.</span></label>
             <aside className="info-banner hold-banner"><span className="info-icon">i</span><div><strong>Giữ phòng trong 15 phút</strong><p>Sau khi xác nhận đặt phòng, bạn có 15 phút để hoàn tất bước thanh toán cọc.</p></div></aside>
-            <button className="primary-button wide-button" type="submit" disabled={saving || !accepted || !hasCapacity}>Xác nhận đặt phòng ↗</button>
+            <button className="primary-button wide-button" type="submit" disabled={saving || !accepted || !hasCapacity || (!freshness.canBook && !freshness.holdActive)}>Xác nhận đặt phòng ↗</button>
             <button ref={leaveTriggerRef} className="secondary-button wide-button" type="button" onClick={() => setShowLeaveDialog(true)}>Trở lại chọn phòng ↗</button>
             <button className="simulate-failure" type="button" onClick={() => setShowConflictDialog(true)}>Mô phỏng phòng vừa được đặt</button>
           </section>
