@@ -9,7 +9,6 @@ const { JSDOM } = uiRequire('jsdom')
 const { act, createElement } = uiRequire('react')
 const NOW = Date.parse('2026-10-24T03:00:00Z')
 const NativeDate = Date
-class FixedDate extends NativeDate { constructor(...args) { super(...(args.length ? args : [NOW])) } static now() { return NOW } }
 const CODE = '123e4567-e89b-42d3-a456-426614174000'
 const ROOM = { id: 'nook-test', name: 'Phòng kiểm thử', price: 1000000, standard_guests: 2, max_guests: 4, photos: [], amenities: [], is_active: true, fetched_at: new NativeDate(NOW - 10 * 60000).toISOString() }
 let server, App, ManagerPortal
@@ -26,7 +25,11 @@ before(async () => {
 })
 after(async () => server?.close())
 
-async function withPage({ room = ROOM, manager = false, role = 'manager', preview = false, write = () => assert.fail('unexpected write') } = {}, check) {
+async function withPage({ room = ROOM, manager = false, role = 'manager', preview = false, now = NOW, write = () => assert.fail('unexpected write') } = {}, check) {
+  class FixedDate extends NativeDate {
+    constructor(...args) { super(...(args.length ? args : [now])) }
+    static now() { return now }
+  }
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
   const writes = []
@@ -53,7 +56,7 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
   const delayedSearch = []
   const originalTimeout = window.setTimeout.bind(window)
   window.setTimeout = (callback, ms, ...args) => ms === 650 ? (delayedSearch.push(() => callback(...args)), -1) : originalTimeout(callback, ms, ...args)
-  if (manager) window.localStorage.setItem('knock_manager_session', JSON.stringify({ access_token: 'mock-session-token', expires_at: NOW + 3600000, user: { app_metadata: { role } } }))
+  if (manager) window.localStorage.setItem('knock_manager_session', JSON.stringify({ access_token: 'mock-session-token', expires_at: now + 3600000, user: { app_metadata: { role } } }))
   const { createRoot } = uiRequire('react-dom/client')
   const container = window.document.getElementById('root')
   let root = createRoot(container)
@@ -80,9 +83,8 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
   const button = (text, scope = window.document) => [...scope.querySelectorAll('button')].find((node) => node.textContent.includes(text))
   const field = (text) => [...window.document.querySelectorAll('.checkout-page label')].find((node) => node.textContent.startsWith(text))?.querySelector('input')
   async function openBooking(overrideCode = '') {
-    await click(button('Tìm phòng', window.document.querySelector('.landing-header')))
-    await submit(window.document.querySelector('.search-page form'))
-    await act(async () => delayedSearch.splice(0).forEach((callback) => callback()))
+    await openSearch()
+    await searchRooms()
     assert.ok(window.document.querySelector('.room-results-page') || window.document.querySelector('.selection-summary'))
     await click(window.document.querySelector('.selection-summary button'))
     await click(button('Tiếp tục nhập thông tin', window.document.querySelector('[role="dialog"]')))
@@ -93,6 +95,13 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
     await click(window.document.querySelector('.policy-check input'))
     return window.document.querySelector('.checkout-page form')
   }
+  async function openSearch() {
+    await click(button('Tìm phòng', window.document.querySelector('.landing-header')))
+  }
+  async function searchRooms() {
+    await submit(window.document.querySelector('.search-page form'))
+    await act(async () => delayedSearch.splice(0).forEach((callback) => callback()))
+  }
   async function openOverride() {
     await click(button('Duyệt vượt hạn mức'))
     await fill(window.document.querySelector('.override-form input'), '0901234567')
@@ -101,7 +110,7 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
   }
   try {
     await act(async () => root.render(element))
-    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openBooking, openOverride, remount: async () => {
+    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openSearch, searchRooms, openBooking, openOverride, remount: async () => {
       await act(async () => root.unmount())
       root = createRoot(container)
       await act(async () => root.render(element))
@@ -115,6 +124,38 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
     }
   }
 }
+
+test('#126: tìm ngay với ngày mặc định và giữ khoảng ngày hợp lệ khi đổi ngày nhận', async () => {
+  const now = new NativeDate(2026, 11, 30, 12).getTime()
+  const room = { ...ROOM, fetched_at: new NativeDate(now).toISOString() }
+  await withPage({ now, room }, async ({ document, click, openSearch, searchRooms }) => {
+    function expectRange(checkIn, checkOut, nights) {
+      assert.equal(document.querySelector('#check-in').value, checkIn)
+      assert.equal(document.querySelector('#check-out').value, checkOut)
+      assert.match(document.querySelector('.search-summary').textContent, new RegExp(` · ${nights} đêm$`))
+    }
+
+    async function chooseDate(field, year, month, day) {
+      await click(document.querySelector(`#${field}`))
+      const label = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full' })
+        .format(new Date(year, month, day))
+      await click(document.querySelector(`[role="dialog"] button[aria-label="${label}"]`))
+    }
+
+    await openSearch()
+    expectRange('30/12/2026', '31/12/2026', 1)
+    await searchRooms()
+    assert.ok(document.querySelector('.compact-search'))
+
+    await chooseDate('check-in', 2026, 11, 31)
+    expectRange('31/12/2026', '01/01/2027', 1)
+    await chooseDate('check-out', 2027, 0, 4)
+    await chooseDate('check-in', 2027, 0, 2)
+    expectRange('02/01/2027', '04/01/2027', 2)
+    await chooseDate('check-in', 2027, 0, 5)
+    expectRange('05/01/2027', '06/01/2027', 1)
+  })
+})
 
 test('#98: nhập liên tiếp tên, SĐT, email giữ đủ dữ liệu khi quay lại form và gửi đơn', async () => {
   await withPage({ write: ({ body }) => response([savedBooking(body)]) }, async ({ document, window, writes, field, fillBatch, button, click, openBooking, submit }) => {
