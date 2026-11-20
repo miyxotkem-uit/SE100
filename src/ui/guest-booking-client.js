@@ -76,19 +76,22 @@ export function createGuestBookingClient({
       return path
     },
     // Dùng khi thử lại sau lần gửi lỗi: biết đơn đã được lưu chưa để không POST thêm.
-    async exists(code) {
+    async findPendingHold(code) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
-      const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/rest/v1/bookings?select=id&booking_code=eq.${encodeURIComponent(code)}`, {
+      const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/rest/v1/bookings?select=booking_code,guest_phone,status,created_at&booking_code=eq.${encodeURIComponent(code)}`, {
         headers: { apikey: publicKey, Authorization: `Bearer ${publicKey}` },
       })
       if (!response.ok) throw new Error('Không kiểm tra được đơn vừa gửi. Vui lòng thử lại.')
-      return (await response.json()).length > 0
+      const rows = await response.json()
+      if (!Array.isArray(rows) || rows.length > 1) throw new Error('Không đọc được đơn vừa gửi. Vui lòng thử lại.')
+      return rows[0] ?? null
     },
     async save(record, { create = false } = {}) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
       // The database consumes the grant at INSERT. Updating the hold must not submit it again.
       const { admin_override_code: overrideCode, rooms_fetched_at: roomsFetchedAt, ...recordFields } = record
       if (create) kiemTuoiDuLieuPhong(roomsFetchedAt)
+      else delete recordFields.guest_phone
       const sendingReceipt = !create && record.status === 'cho_duyet_coc'
       const payload = sendingReceipt ? {
         status: record.status,

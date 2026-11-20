@@ -304,10 +304,37 @@ export default function App() {
         if (reuseHold && phone !== confirmedGuestRef.current.phone) {
           throw new Error('Số điện thoại đã được khóa. Hãy hủy lượt giữ chỗ và đặt lại nếu muốn đổi số.')
         }
+        let recoveredCreatedAt
+        async function recoverHold(code) {
+          const previous = await guestBookingClient.findPendingHold(code)
+          if (!previous) return false
+          const createdAt = Date.parse(previous.created_at)
+          if (previous.booking_code !== code || !Number.isFinite(createdAt)
+            || typeof previous.guest_phone !== 'string' || !previous.guest_phone.trim()) {
+            throw new Error('Thông tin đơn vừa gửi chưa đầy đủ. Vui lòng thử lại.')
+          }
+          if (previous.status !== 'cho_thanh_toan' || Date.now() >= createdAt + THOI_GIAN_GIU_MS) {
+            pendingCodeRef.current = null
+            throw new Error('Lượt giữ chỗ trước đã kết thúc. Hãy xác nhận lại để tạo đơn mới.')
+          }
+          recoveredCreatedAt = createdAt
+          const heldPhone = previous.guest_phone.trim().replace(/\s+/g, '')
+          confirmedGuestRef.current = { ...confirmedGuestRef.current, phone: heldPhone }
+          const draft = { ...details, phone: heldPhone, adminOverrideCode: '' }
+          bookingDraftRef.current = draft
+          setBookingDraft(draft)
+          setBookingCode(code)
+          setHoldStartedAt(recoveredCreatedAt ?? createdAt)
+          pendingCodeRef.current = null
+          if (phone !== heldPhone) {
+            throw new Error('Số điện thoại đã được khóa. Hãy hủy lượt giữ chỗ và đặt lại nếu muốn đổi số.')
+          }
+          return true
+        }
         const luu = (code, create) => saveBookingToDatabase('cho_thanh_toan', { code, details, create })
         const { saved, createdAt } = reuseHold
           ? { saved: await luu(bookingCode, false), createdAt: holdStartedAt }
-          : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: guestBookingClient.exists, luu })
+          : await taoDonMotLan(pendingCodeRef, () => `KNOCK-${crypto.randomUUID()}`, { coDon: recoverHold, luu })
         if (reuseHold) kiemDonVuaLuu(saved)
         const confirmed = { ...details, adminOverrideCode: '' }
         confirmedGuestRef.current = confirmed
@@ -318,7 +345,7 @@ export default function App() {
         setBookingDraft(confirmed)
         setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
         setBookingCode(saved.booking_code)
-        setHoldStartedAt(createdAt)
+        setHoldStartedAt(recoveredCreatedAt ?? createdAt)
         navigate('payment')
       } catch (err) {
         setBookingError(err.message)

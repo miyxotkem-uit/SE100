@@ -26,7 +26,7 @@ before(async () => {
 })
 after(async () => server?.close())
 
-async function withPage({ room = ROOM, manager = false, role = 'manager', preview = false, write = () => assert.fail('unexpected write') } = {}, check) {
+async function withPage({ room = ROOM, manager = false, role = 'manager', preview = false, readBookings = () => [], write = () => assert.fail('unexpected write') } = {}, check) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
   const writes = []
@@ -42,7 +42,7 @@ async function withPage({ room = ROOM, manager = false, role = 'manager', previe
     if (method !== 'GET') { const call = { url: parsed, method, body: JSON.parse(options.body) }; writes.push(call); return write(call) }
     if (parsed.pathname === '/auth/v1/user') return response({ app_metadata: { role } })
     if (parsed.pathname === '/rest/v1/rooms') return response([room])
-    if (parsed.pathname === '/rest/v1/bookings') return response([])
+    if (parsed.pathname === '/rest/v1/bookings') return response(readBookings(parsed))
     assert.fail(`unexpected mocked request: ${parsed.pathname}`)
   } }
   const saved = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
@@ -288,7 +288,7 @@ test('#130: giữ chỗ khóa số điện thoại và chuyển về cọc 30% x
     await click(document.querySelector('.policy-check input'))
     await submit(document.querySelector('.checkout-page form'))
     assert.equal(writes[1].method, 'PATCH')
-    assert.equal(writes[1].body.guest_phone, writes[0].body.guest_phone)
+    assert.equal(Object.hasOwn(writes[1].body, 'guest_phone'), false)
     assert.equal(Object.hasOwn(writes[1].body, 'admin_override_code'), false)
   })
 })
@@ -318,6 +318,60 @@ for (const [method, percent, choice, expected] of [
       assert.equal(writes[1].method, 'PATCH')
       assert.equal(writes[1].body.deposit_percent, percent)
       assert.equal(writes[1].body.benefit, expected)
+    })
+  })
+}
+
+for (const mode of ['same', 'different', 'expired', 'closed', 'missing']) {
+  test(`#130: khôi phục phản hồi POST bị mất (${mode})`, async () => {
+    let previous
+    const createdAt = NOW - (mode === 'expired' ? 15 : 4) * 60_000
+    await withPage({
+      readBookings: (url) => previous && mode !== 'missing'
+        && url.searchParams.get('booking_code') === `eq.${previous.booking_code}` ? [previous] : [],
+      write: ({ body, method }) => {
+        if (!previous) {
+          previous = { ...savedBooking(body), booking_code: body.booking_code,
+            status: mode === 'closed' ? 'da_huy' : body.status,
+            created_at: new NativeDate(createdAt).toISOString() }
+          throw new Error('Mất phản hồi POST')
+        }
+        return response([{ ...previous, ...body, status: body.status,
+          booking_code: method === 'PATCH' ? previous.booking_code : body.booking_code }])
+      },
+    }, async ({ document, writes, fill, openBooking, submit }) => {
+      const form = await openBooking()
+      await submit(form)
+      assert.match(document.body.textContent, /Mất phản hồi POST/)
+      if (mode === 'different') await fill(form.querySelector('input[type="tel"]'), '0912345678')
+      await submit(form)
+      if (mode === 'different') {
+        assert.equal(writes.length, 1)
+        assert.match(document.querySelector('[role="alert"]').textContent, /đã được khóa/)
+        const phone = form.querySelector('input[type="tel"]')
+        assert.equal(phone.readOnly, true)
+        assert.equal(phone.value, previous.guest_phone)
+        await submit(form)
+      }
+      if (mode === 'expired' || mode === 'closed') {
+        assert.equal(writes.length, 1)
+        assert.match(document.querySelector('[role="alert"]').textContent, /đã kết thúc/)
+        await fill(form.querySelector('input[type="tel"]'), '0912345678')
+        await submit(form)
+        assert.equal(writes[1].method, 'POST')
+        assert.notEqual(writes[1].body.booking_code, previous.booking_code)
+        assert.equal(writes[1].body.guest_phone, '0912345678')
+      } else if (mode === 'missing') {
+        assert.equal(writes[1].method, 'POST')
+        assert.equal(writes[1].body.booking_code, previous.booking_code)
+      } else {
+        assert.equal(writes[1].method, 'PATCH')
+        assert.equal(writes[1].url.searchParams.get('booking_code'), `eq.${previous.booking_code}`)
+        assert.equal(Object.hasOwn(writes[1].body, 'guest_phone'), false)
+        assert.equal(Object.hasOwn(writes[1].body, 'created_at'), false)
+        assert.equal(Object.hasOwn(writes[1].body, 'admin_override_code'), false)
+        assert.match(document.body.textContent, /11:00/)
+      }
     })
   })
 }

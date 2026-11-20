@@ -19,6 +19,7 @@ export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt
   const phoneLocked = Boolean(holdExpiresAt && now < holdExpiresAt)
   useEffect(() => {
     if (!holdExpiresAt) return
+    setNow(Date.now())
     const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, holdExpiresAt - Date.now()))
     return () => window.clearTimeout(timer)
   }, [holdExpiresAt])
