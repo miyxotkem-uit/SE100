@@ -91,6 +91,4 @@ Nguồn theo dõi các sai lệch mã/schema là [`docs/du-lieu.md` mục 8](doc
 - Test cho luật nghiệp vụ nằm trong `tests/luat/`, đặt tên theo mã luật (`test_BR03_quay_da_nhan_thi_khong_huy_duoc`), chạy không cần cơ sở dữ liệu.
 - Test agent viết thêm đặt ngoài `tests/luat/`, ví dụ `tests/khac/`.
 - Xong việc thì chạy toàn bộ test và dán kết quả cuối vào log.
-<!-- Ghi lệnh chạy test của nhóm, ví dụ:
-- Chạy: `python -m pytest tests -v` / `node --test` / `npm test`
--->
+- Chạy `npm test` ở gốc kho.
