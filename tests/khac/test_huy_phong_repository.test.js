@@ -6,7 +6,7 @@ const { HuyPhongRepository } = require('../../src/infra/huyPhongRepository')
 const repo = new HuyPhongRepository()
 
 test('PH3_HUY_01_khoi_tao_va_doc_thong_tin_don_can_huy', async () => {
-  const maDon = `TEST-HUY-${Date.now().toString().slice(-4)}`
+  const maDon = 'TEST-HUY-01'
 
   // 1. Tạo đơn đặt phòng mẫu trên Supabase
   const don = await repo.khoiTaoDonMauHuyPhong({
@@ -42,7 +42,7 @@ test('PH3_HUY_01_khoi_tao_va_doc_thong_tin_don_can_huy', async () => {
 })
 
 test('PH3_HUY_02_xac_nhan_huy_phong_chuyen_sang_trang_thai_cap_nhat_tai_khoan', async () => {
-  const maDon = `TEST-HUY-${Date.now().toString().slice(-4)}`
+  const maDon = 'TEST-HUY-02'
   await repo.khoiTaoDonMauHuyPhong({
     bookingCode: maDon,
     roomId: 'nook2',
@@ -68,7 +68,7 @@ test('PH3_HUY_02_xac_nhan_huy_phong_chuyen_sang_trang_thai_cap_nhat_tai_khoan', 
 })
 
 test('PH3_HUY_03_cap_nhat_tai_khoan_ngan_hang_chuyen_sang_da_nhan_tai_khoan', async () => {
-  const maDon = `TEST-HUY-${Date.now().toString().slice(-4)}`
+  const maDon = 'TEST-HUY-03'
   await repo.khoiTaoDonMauHuyPhong({ bookingCode: maDon, totalPrice: 2000000, guestEmail: 'test3@test.com' })
   await repo.xacNhanHuyPhong(maDon)
 
@@ -91,7 +91,7 @@ test('PH3_HUY_03_cap_nhat_tai_khoan_ngan_hang_chuyen_sang_da_nhan_tai_khoan', as
 })
 
 test('PH3_HUY_04_hoan_tat_hoan_tien_chuyen_sang_trang_thai_refunded', async () => {
-  const maDon = `TEST-HUY-${Date.now().toString().slice(-4)}`
+  const maDon = 'TEST-HUY-04'
   await repo.khoiTaoDonMauHuyPhong({ bookingCode: maDon, guestEmail: 'test4@test.com' })
   await repo.xacNhanHuyPhong(maDon)
   await repo.capNhatTaiKhoanHoanTien(maDon, {
