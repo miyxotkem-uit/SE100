@@ -16,7 +16,7 @@
 ## 3. Thẩm định
 
 1. **PR #119, [log](../log-tac-tu/PR-119.md):** N02-C đọc diff, đối chiếu diagrams/class.mmd với schema và mã luật, phát hiện sơ đồ rooms thiếu standard_guests, max_guests và chưa nối repository với hai bảng. Nhóm sửa cả sơ đồ lẫn docs/mo-hinh-lop.md, chạy kiem_moc.py M3 lại đạt 8/8. Kết luận bản đầu **chưa đủ**, bản sửa đã qua kiểm sơ đồ; PR chỉ đổi tài liệu.
-2. **PR #120, [log](../log-tac-tu/PR-120.md):** nhóm đối chiếu commit nền, tham số phiếu TD-07, phép đếm 11 tệp sửa + 3 tệp thêm và diff ADR. PR #118 dùng nền sơ đồ chưa vào main nên được thay bằng phiên chạy lại sau PR #119. Các lượt review tiếp theo chỉ ra tác động UC5/UC7, độ tươi dữ liệu, rủi ro giá/trạng thái cũ; ADR được sửa và kiem-pr đạt. Kết luận **phiếu và ADR đạt kiểm tài liệu**, chưa chứng minh API ngoài hay CSDL thật hoạt động.
+2. **PR #120, [log](../log-tac-tu/PR-120.md):** nhóm đối chiếu commit nền, tham số phiếu TD-07, phép đếm 11 tệp sửa + 3 tệp thêm và diff ADR. PR #118 dùng nền sơ đồ chưa vào main nên được thay bằng phiên chạy lại sau PR #119. Các lượt review tiếp theo chỉ ra tác động UC-06/UC-07 (mã cũ UC5/UC7), độ tươi dữ liệu, rủi ro giá/trạng thái cũ; ADR được sửa và kiem-pr đạt. Kết luận **phiếu và ADR đạt kiểm tài liệu**, chưa chứng minh API ngoài hay CSDL thật hoạt động.
 
 ## 4. Retro ba dòng
 
