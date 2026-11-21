@@ -27,7 +27,7 @@ end
 
 Note over KhachHang, Supabase: GIAI ĐOẠN 2: XÁC NHẬN HỦY VÀ CUNG CẤP TÀI KHOẢN HOÀN TIỀN
 
-KhachHang->>HuyPhongUseCase: xacNhanHuy(bookingCode, reason)
+KhachHang->>HuyPhongUseCase: xacNhanHuyPhong(req)
 HuyPhongUseCase->>HuyPhongRepository: xacNhanHuyPhong(bookingCode, options)
 HuyPhongRepository->>Supabase: UPDATE bookings SET status = 'da_huy', cancellation_reason = reason
 Supabase-->>HuyPhongRepository: Cập nhật thành công
