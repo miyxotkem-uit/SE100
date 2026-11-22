@@ -7,15 +7,24 @@ import { isOverrideCodeValid } from '../guest-booking-client.js'
 
 const formatMoney = (value) => new Intl.NumberFormat('vi-VN').format(value) + 'đ'
 
-function InfoField({ label, value, onChange, type = 'text', required = false, placeholder = '', error = '', inputRef, maxLength, inputMode, autoComplete }) {
-  return <label className={`form-field${error ? ' invalid' : ''}`}><span>{label}{required ? ' *' : ''}</span><input ref={inputRef} type={type} required={required} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} aria-invalid={error ? 'true' : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{error && <small className="field-error">{error}</small>}</label>
+function InfoField({ label, value, onChange, type = 'text', required = false, placeholder = '', error = '', inputRef, maxLength, inputMode, autoComplete, readOnly = false }) {
+  return <label className={`form-field${error ? ' invalid' : ''}`}><span>{label}{required ? ' *' : ''}</span><input ref={inputRef} type={type} readOnly={readOnly} required={required} maxLength={maxLength} inputMode={inputMode} autoComplete={autoComplete} aria-invalid={error ? 'true' : undefined} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />{error && <small className="field-error">{error}</small>}</label>
 }
 
-export default function BookingPage({ rooms, search, initialGuest, onDraftChange, freshnessHoldExpiresAt = null, onBack, onContinue }) {
+export default function BookingPage({ rooms, search, initialGuest, holdExpiresAt, freshnessHoldExpiresAt = null, heldPhone, onCancelHold, canRecoverPendingHold = false, saving = false, onDraftChange, onBack, onContinue }) {
   const [details, setDetails] = useState(() => ({
     name: '', phone: '', email: '', note: '', adminOverrideCode: '', ...initialGuest,
     roomGuests: initialGuest?.roomGuests?.length === rooms.length && initialGuest.roomGuests.every((entry, index) => entry.roomId === rooms[index].id) ? initialGuest.roomGuests : suggestRoomGuests(rooms, Math.max(1, Number(search?.adults) || 1), Math.max(0, Number(search?.children) || 0)),
   }))
+  const [now, setNow] = useState(() => Date.now())
+  const phoneLocked = Boolean(holdExpiresAt && now < holdExpiresAt)
+  useEffect(() => {
+    if (!holdExpiresAt) return
+    setNow(Date.now())
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.max(0, holdExpiresAt - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [holdExpiresAt])
+
   const freshness = useRoomFreshness(rooms, freshnessHoldExpiresAt)
   const [fieldErrors, setFieldErrors] = useState({})
   const [accepted, setAccepted] = useState(false)
@@ -70,9 +79,9 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
   function submit(event) {
     event.preventDefault()
     const now = Date.now()
-    if (!(freshnessHoldExpiresAt > now) && !getRoomFreshness(rooms, now).canBook) return
+    if (!canRecoverPendingHold && !(freshnessHoldExpiresAt > now) && !getRoomFreshness(rooms, now).canBook) return
     const errors = {}
-    const phoneClean = details.phone.trim().replace(/\s+/g, '')
+    const phoneClean = (phoneLocked ? heldPhone : details.phone).trim().replace(/\s+/g, '')
     if (!phoneClean) {
       errors.phone = 'Vui lòng nhập số điện thoại.'
     } else if (!/^0\d{9,10}$/.test(phoneClean)) {
@@ -103,12 +112,21 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
       <div className="checkout-grid">
         <form className="booking-form-column" noValidate onSubmit={submit}>
           <RoomReplicaNotice {...freshness} />
+          {canRecoverPendingHold && !freshness.canBook && (
+            <p className="form-hint">Bạn có thể kiểm tra lại lượt giữ chỗ vừa gửi.</p>
+          )}
           <section className="checkout-card">
             <h2>Thông tin liên hệ người đặt</h2>
             <p className="form-hint">Các trường có dấu * là bắt buộc.</p>
             <InfoField label="Họ và tên người đặt" value={details.name} onChange={(value) => update('name', value)} autoComplete="name" maxLength={100} required placeholder="Nguyễn Minh Anh" error={fieldErrors.name} inputRef={(element) => { inputRefs.current.name = element }} />
             <div className="form-row">
-              <InfoField label="Số điện thoại" value={details.phone} onChange={(value) => update('phone', value)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
+              <InfoField label="Số điện thoại" value={phoneLocked ? heldPhone : details.phone} readOnly={phoneLocked} onChange={(value) => update('phone', value)} type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} required placeholder="0901234567" error={fieldErrors.phone} inputRef={(element) => { inputRefs.current.phone = element }} />
+              {phoneLocked && (
+                <div>
+                  <small>Số điện thoại đã khóa trong thời gian giữ chỗ. Muốn đổi ngay, hãy hủy và đặt lại.</small>
+                  <button type="button" className="secondary-button" disabled={saving} onClick={onCancelHold}>Hủy lượt giữ chỗ</button>
+                </div>
+              )}
               <InfoField label="Email" value={details.email} onChange={(value) => update('email', value)} type="email" autoComplete="email" required placeholder="minhanh@example.com" error={fieldErrors.email} inputRef={(element) => { inputRefs.current.email = element }} />
             </div>
             <InfoField label="Mã duyệt vượt hạn mức (nếu được quản lý cấp)" value={details.adminOverrideCode || ''} onChange={(value) => update('adminOverrideCode', value)} autoComplete="off" placeholder="Nhập mã duyệt" error={fieldErrors.adminOverrideCode} inputRef={(element) => { inputRefs.current.adminOverrideCode = element }} />
@@ -146,7 +164,7 @@ export default function BookingPage({ rooms, search, initialGuest, onDraftChange
           <section className="checkout-card confirm-card">
             <label className="policy-check"><input type="checkbox" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} /><span>Tôi đã đọc và đồng ý với chính sách đặt phòng, hủy phòng và phụ thu của Knock.</span></label>
             <aside className="info-banner hold-banner"><span className="info-icon">i</span><div><strong>Giữ phòng trong 15 phút</strong><p>Sau khi xác nhận đặt phòng, bạn có 15 phút để hoàn tất bước thanh toán cọc.</p></div></aside>
-            <button className="primary-button wide-button" type="submit" disabled={!accepted || !hasCapacity || (!freshness.canBook && !freshness.holdActive)}>Xác nhận đặt phòng ↗</button>
+            <button className="primary-button wide-button" type="submit" disabled={saving || !accepted || !hasCapacity || (!freshness.canBook && !freshness.holdActive && !canRecoverPendingHold)}>Xác nhận đặt phòng ↗</button>
             <button ref={leaveTriggerRef} className="secondary-button wide-button" type="button" onClick={() => setShowLeaveDialog(true)}>Trở lại chọn phòng ↗</button>
             <button className="simulate-failure" type="button" onClick={() => setShowConflictDialog(true)}>Mô phỏng phòng vừa được đặt</button>
           </section>
