@@ -14,7 +14,7 @@ System_Boundary(homestay, "Hệ thống Homestay vài phòng") {
 }
 
 Boundary(ngoai, "Hệ thống ngoài") {
-    System_Ext(supabase, "Supabase", "Data API và RPC cho PostgreSQL; Auth cho phiên; Storage cho ảnh giấy tờ")
+    System_Ext(supabase, "Supabase", "Data API và RPC cho PostgreSQL; Auth cho phiên; Storage cho ảnh giấy tờ và biên nhận")
     System_Ext(phong_ngoai, "Hệ thống phòng ngoài (giả định)", "Sở hữu danh mục, giá và khóa phòng; chạy thử bằng bản giả apiPhongGia.js")
 }
 
@@ -29,7 +29,7 @@ Rel(sync_phong, phong_ngoai, "Đọc phòng tối đa 60 yêu cầu/phút", "API
 Rel(sync_phong, supabase, "RPC sync_rooms_snapshot (service role)", "HTTPS / JSON")
 
 %% Cùng ranh giới với C4 context: Supabase là hệ thống ngoài, không tách nội bộ nhà cung cấp.
-%% PostgreSQL giữ rooms, bookings, reviews, review_invitations, booking_override_grants; Storage giữ ảnh giấy tờ.
+%% PostgreSQL giữ rooms, bookings, reviews, review_invitations, booking_override_grants; Storage giữ ảnh giấy tờ (guest-identification) và biên nhận chuyển khoản (booking-receipts).
 %% App gọi guest-booking-client; quản lý cấp mã qua issue_booking_override.
 %% Hai frontend cùng dùng một nguồn dữ liệu; review_web là đầu ra triển khai tùy chọn.
 %% CancellationPage dùng chung main.jsx/App.jsx và build mặc định; các tuyến #/dat-phong/<ma>/huy hoặc #cancellation.

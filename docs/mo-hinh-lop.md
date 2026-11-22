@@ -4,7 +4,7 @@ Sơ đồ lớp trong `diagrams/class.mmd` phản ánh các thành phần xử l
 
 - `DatPhongUseCase` điều phối tìm phòng, tạo đơn đặt phòng, ghi nhận thanh toán và duyệt cọc.
 - `bookings` là bản ghi đơn có `room_id` cho phòng chính và `room_ids` cho tổ hợp phòng; `room_id` hiện là khóa ngoại có thể rỗng tới `rooms.id`, còn các phần tử `room_ids` chưa có khóa ngoại SQL riêng.
-- `rooms` là bản ghi danh mục phòng với mã, tên, giá, sức chứa tiêu chuẩn (`standard_guests`), sức chứa tối đa (`max_guests`) và trạng thái hoạt động; hiện vẫn do bảng `rooms` của Supabase lưu, trước khi hiện thực TD-07.
+- `rooms` là bản ghi danh mục phòng với mã, tên, giá, sức chứa tiêu chuẩn (`standard_guests`), sức chứa tối đa (`max_guests`) và trạng thái hoạt động; bảng `rooms` của Supabase là bản sao chỉ đọc của hệ thống phòng ngoài (TD-07), `fetched_at` ghi lần đồng bộ thành công gần nhất.
 - `LuatDatPhongService` kiểm tra ngày nhận/trả, sức chứa, thời hạn giữ phòng và trùng lịch.
 - `LuatHanMucDonTD02` trên sơ đồ là module hàm thuần `luat-han-muc-don.ts`, chuẩn hóa số điện thoại và cung cấp `kiemTraTaoDonTheoHanMuc(soDienThoai, soDonMo, adminOverrideCode?)`. Khi đã có ít nhất 3 đơn mở, hàm yêu cầu mã không rỗng và trả mã đã cắt khoảng trắng; CSDL xác minh, tiêu mã và lưu dấu duyệt trong giao dịch ghi đơn.
 - `IPhongRepository` và `IDatPhongRepository` là các interface mô tả các thao tác dữ liệu mà tầng use case cần.
@@ -28,8 +28,9 @@ Các lời gọi trong các sơ đồ tuần tự `diagrams/seq-dat-phong.mmd` v
 
 TD-02: `DatPhongUseCase` nhận `adminOverrideCode`, chuẩn hóa số điện thoại, gọi `IDatPhongRepository.demDonMoTheoSoDienThoai(phone)` rồi kiểm hạn mức bằng `LuatHanMucDonTD02` trước khi lưu. `DatPhongRepository` loại hold `cho_thanh_toan` hết 15 phút chưa có biên nhận khỏi số đếm, chuyển mã duyệt tới CSDL. Lỗi đọc số đếm hoặc lỗi ghi được trả về, không mặc định cho phép. Hàm `laDonDangMo` chỉ xét trạng thái; repository và trigger xử lý thêm điều kiện thời gian/biên nhận. UI vẫn gọi REST trực tiếp qua `guest-booking-client.js`; trigger là điểm bảo vệ mọi đường ghi, gồm tạo mẫu, đổi số điện thoại và mở lại đơn kết thúc. Kiểm sớm ở Domain không thay thế khóa và đếm lại trong transaction CSDL.
 
-## TD-07 — lớp dự kiến, chưa hiện thực
+## TD-07 — đồng bộ bản sao phòng
 
-- `DongBoPhongTD07` biểu diễn tác vụ `dongBoPhong.js` sẽ đọc API ngoài rồi cập nhật bản sao `rooms` và `fetched_at`; điểm kích hoạt chưa chốt.
-- `BoGioiHanTD07` biểu diễn giới hạn 60 yêu cầu/phút dùng chung cho tác vụ đồng bộ, không đặt trong trình duyệt.
-- `rooms.fetched_at` là thuộc tính dự kiến; schema và mã hiện tại chưa có cột này.
+- `dongBoPhong` (`src/infra/dongBoPhong.js`) đọc API ngoài qua `apiPhongClient` rồi ghi cả ảnh chụp danh sách phòng vào `rooms` cùng `fetched_at` qua RPC `sync_rooms_snapshot`. API lỗi hoặc trả rỗng thì giữ nguyên bản sao. Chưa có lịch chạy (#131).
+- `apiPhongClient` là bộ chuyển API phòng ngoài, chuẩn hóa và từ chối bản ghi thiếu id, tên, giá. `apiPhongGia` là bản giả theo tham số phiếu, dùng khi `API_PHONG_URL` trỏ tới nó.
+- `boGioiHanGoi` giới hạn 60 lệnh/phút; bộ đếm chỉ dùng chung trong một tiến trình, không đặt trong trình duyệt.
+- Bốn đơn vị này là module hàm của Node, không phải lớp; sơ đồ lớp dùng đúng tên module để truy được về mã.
