@@ -27,7 +27,7 @@ before(async () => {
 })
 after(async () => server?.close())
 
-async function withPage({ room = ROOM, roomRows = [room], controlClock = false, manager = false, role = 'manager', preview = false, write = () => assert.fail('unexpected write') } = {}, check) {
+async function withPage({ room = ROOM, roomRows = [room], controlClock = false, manager = false, role = 'manager', preview = false, readBookings = () => [], write = () => assert.fail('unexpected write') } = {}, check) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
   const writes = []
@@ -41,10 +41,11 @@ async function withPage({ room = ROOM, roomRows = [room], controlClock = false, 
       assert.equal(method, 'POST')
       return response({ items: [], total: 0, summary: { count: 0, average: 0 } })
     }
+    if (parsed.pathname.startsWith('/storage/v1/object/') && method === 'POST') return response({})
     if (method !== 'GET') { const call = { url: parsed, method, body: JSON.parse(options.body) }; writes.push(call); return write(call) }
     if (parsed.pathname === '/auth/v1/user') return response({ app_metadata: { role } })
     if (parsed.pathname === '/rest/v1/rooms') return response(roomRows)
-    if (parsed.pathname === '/rest/v1/bookings') return response([])
+    if (parsed.pathname === '/rest/v1/bookings') return response(readBookings(parsed))
     assert.fail(`unexpected mocked request: ${parsed.pathname}`)
   } }
   const saved = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
@@ -287,6 +288,207 @@ test('#133: phòng tải quá 1 giờ thì App không gửi POST đơn và báo 
   })
 })
 
+
+test('#130: giữ chỗ khóa số điện thoại và chuyển về cọc 30% xóa quyền lợi', async () => {
+  await withPage({ write: ({ body }) => response([savedBooking(body)]) }, async ({ document, window, writes, button, click, openBooking, submit }) => {
+    await submit(await openBooking())
+    assert.equal(writes[0].method, 'POST')
+    await click(button('100%'))
+    const options = () => [...document.querySelectorAll('input[name="booking-benefit"]')]
+    assert.equal(options().length, 2)
+    await click(options()[0])
+    assert.equal(options()[0].checked, true)
+    await click(options()[1])
+    assert.equal(options()[0].checked, false)
+    assert.equal(options()[1].checked, true)
+    await click(button('30%'))
+    assert.equal(options().length, 0)
+    await click(button('100%'))
+    assert.equal(options().some((option) => option.checked), false)
+    const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    await click(button('Trở lại thông tin'))
+    await act(async () => back)
+    const phone = document.querySelector('.checkout-page input[type="tel"]')
+    assert.equal(phone.readOnly, true)
+    assert.equal(phone.value, writes[0].body.guest_phone)
+    await click(document.querySelector('.policy-check input'))
+    await submit(document.querySelector('.checkout-page form'))
+    assert.equal(writes[1].method, 'PATCH')
+    assert.equal(Object.hasOwn(writes[1].body, 'guest_phone'), false)
+    assert.equal(Object.hasOwn(writes[1].body, 'admin_override_code'), false)
+  })
+})
+
+for (const [method, percent, choice, expected] of [
+  ['vnpay', 100, 0, 'nhan_som'],
+  ['bank', 100, 1, 'tra_muon'],
+  ['vnpay', 30, null, null],
+]) {
+  test(`#130: ${method} ${percent}% gửi benefit ${expected}`, async () => {
+    await withPage({ write: ({ body }) => response([savedBooking(body)]) }, async ({ document, window, writes, button, click, openBooking, submit }) => {
+      await submit(await openBooking())
+      await click(button('100%'))
+      const form = document.querySelector('.booking-form-column')
+      await submit(form)
+      assert.equal(writes.length, 1)
+      await click(document.querySelectorAll('input[name="booking-benefit"]')[choice ?? 0])
+      if (percent === 30) await click(button('30%'))
+      if (method === 'bank') {
+        await click(document.querySelector('input[value="bank"]'))
+        const fileInput = document.querySelector('input[type="file"]')
+        Object.defineProperty(fileInput, 'files', { value: [new window.File(['mock'], 'receipt.png', { type: 'image/png' })] })
+        await act(async () => fileInput.dispatchEvent(new window.Event('change', { bubbles: true })))
+      }
+      await submit(form)
+      assert.equal(writes.length, 2)
+      assert.equal(writes[1].method, 'PATCH')
+      assert.equal(writes[1].body.deposit_percent, percent)
+      assert.equal(writes[1].body.benefit, expected)
+    })
+  })
+}
+
+for (const mode of ['same', 'different', 'expired', 'closed', 'missing']) {
+  test(`#130: khôi phục phản hồi POST bị mất (${mode})`, async () => {
+    let previous
+    const createdAt = NOW - (mode === 'expired' ? 15 : 4) * 60_000
+    await withPage({
+      readBookings: (url) => previous && mode !== 'missing'
+        && url.searchParams.get('booking_code') === `eq.${previous.booking_code}` ? [previous] : [],
+      write: ({ body, method }) => {
+        if (!previous) {
+          previous = { ...savedBooking(body), booking_code: body.booking_code,
+            status: mode === 'closed' ? 'da_huy' : body.status,
+            created_at: new NativeDate(createdAt).toISOString() }
+          throw new Error('Mất phản hồi POST')
+        }
+        return response([{ ...previous, ...body, status: body.status,
+          booking_code: method === 'PATCH' ? previous.booking_code : body.booking_code }])
+      },
+    }, async ({ document, writes, fill, openBooking, submit }) => {
+      const form = await openBooking()
+      await submit(form)
+      assert.match(document.body.textContent, /Mất phản hồi POST/)
+      if (mode === 'different') await fill(form.querySelector('input[type="tel"]'), '0912345678')
+      await submit(form)
+      if (mode === 'different') {
+        assert.equal(writes.length, 1)
+        assert.match(document.querySelector('[role="alert"]').textContent, /đã được khóa/)
+        const phone = form.querySelector('input[type="tel"]')
+        assert.equal(phone.readOnly, true)
+        assert.equal(phone.value, previous.guest_phone)
+        await submit(form)
+      }
+      if (mode === 'expired' || mode === 'closed') {
+        assert.equal(writes.length, 1)
+        assert.match(document.querySelector('[role="alert"]').textContent, /đã kết thúc/)
+        await fill(form.querySelector('input[type="tel"]'), '0912345678')
+        await submit(form)
+        assert.equal(writes[1].method, 'POST')
+        assert.notEqual(writes[1].body.booking_code, previous.booking_code)
+        assert.equal(writes[1].body.guest_phone, '0912345678')
+      } else if (mode === 'missing') {
+        assert.equal(writes[1].method, 'POST')
+        assert.equal(writes[1].body.booking_code, previous.booking_code)
+      } else {
+        assert.equal(writes[1].method, 'PATCH')
+        assert.equal(writes[1].url.searchParams.get('booking_code'), `eq.${previous.booking_code}`)
+        assert.equal(Object.hasOwn(writes[1].body, 'guest_phone'), false)
+        assert.equal(Object.hasOwn(writes[1].body, 'created_at'), false)
+        assert.equal(Object.hasOwn(writes[1].body, 'admin_override_code'), false)
+        assert.match(document.body.textContent, /11:00/)
+      }
+    })
+  })
+}
+
+for (const outcome of ['success', 'conflict', 'http-error', 'declined']) {
+  test(`#130: hủy lượt giữ để đổi số (${outcome})`, async () => {
+    await withPage({
+      write: ({ body }) => {
+        if (body.status !== 'da_huy') return response([savedBooking(body)])
+        if (outcome === 'conflict') return response([])
+        if (outcome === 'http-error') return response({}, 403)
+        return response([{ booking_code: 'DB-TD02-001', status: 'da_huy' }])
+      },
+    }, async ({ document, window, writes, button, click, fill, openBooking, submit }) => {
+      await submit(await openBooking())
+      const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      await click(button('Trở lại thông tin'))
+      await act(async () => back)
+      window.confirm = () => outcome !== 'declined'
+      const getPhone = () => document.querySelector('.checkout-page input[type="tel"]')
+      assert.equal(getPhone().readOnly, true)
+      await click(button('Hủy lượt giữ chỗ'))
+      if (outcome === 'declined') {
+        assert.equal(writes.length, 1)
+        assert.equal(getPhone().readOnly, true)
+        return
+      }
+      const cancel = writes[1]
+      assert.equal(cancel.method, 'PATCH')
+      assert.equal(cancel.url.searchParams.get('booking_code'), 'eq.DB-TD02-001')
+      assert.equal(cancel.url.searchParams.get('status'), 'eq.cho_thanh_toan')
+      assert.equal(cancel.url.searchParams.get('deposit_paid'), 'eq.0')
+      assert.equal(cancel.url.searchParams.get('receipt_url'), 'is.null')
+      assert.equal(cancel.body.status, 'da_huy')
+      assert.equal(cancel.body.refund_amount, 0)
+      if (outcome !== 'success') {
+        assert.equal(getPhone().readOnly, true)
+        assert.match(document.querySelector('[role="alert"]').textContent, /đã thay đổi|Không hủy được/)
+        return
+      }
+      assert.equal(getPhone().readOnly, false)
+      assert.equal(getPhone().value, '')
+      await fill(getPhone(), '0912345678')
+      await click(document.querySelector('.policy-check input'))
+      await submit(document.querySelector('.checkout-page form'))
+      assert.equal(writes[2].method, 'POST')
+      assert.notEqual(writes[2].body.booking_code, writes[0].body.booking_code)
+      assert.equal(writes[2].body.guest_phone, '0912345678')
+    })
+  })
+}
+
+for (const delayLookup of [false, true]) {
+  test(`#130: xác minh hủy đã ghi nhưng mất phản hồi (đọc lại trễ: ${delayLookup})`, async () => {
+    let cancelled = false
+    let reads = 0
+    let patches = 0
+    await withPage({
+      readBookings: (url) => {
+        if (url.searchParams.get('select') !== 'booking_code,status') return []
+        assert.equal(url.searchParams.get('booking_code'), 'eq.DB-TD02-001')
+        if (++reads === 1 && delayLookup) throw new Error('Mất kết nối khi đọc lại')
+        return cancelled ? [{ booking_code: 'DB-TD02-001', status: 'da_huy' }] : []
+      },
+      write: ({ body }) => {
+        if (body.status !== 'da_huy') return response([savedBooking(body)])
+        if (++patches > 1) return response([])
+        cancelled = true
+        throw new Error('Mất phản hồi sau khi hủy')
+      },
+    }, async ({ document, window, button, click, openBooking, submit }) => {
+      await submit(await openBooking())
+      const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+      await click(button('Trở lại thông tin'))
+      await act(async () => back)
+      window.confirm = () => true
+      const phone = () => document.querySelector('.checkout-page input[type="tel"]')
+      await click(button('Hủy lượt giữ chỗ'))
+      if (delayLookup) {
+        assert.equal(phone().readOnly, true)
+        assert.match(document.querySelector('[role="alert"]').textContent, /Chưa xác minh/)
+        await click(button('Hủy lượt giữ chỗ'))
+      }
+      assert.equal(phone().readOnly, false)
+      assert.equal(phone().value, '')
+      assert.equal(reads, delayLookup ? 2 : 1)
+      assert.equal(patches, delayLookup ? 2 : 1)
+    })
+  })
+}
+
 test('#136: đúng 1 giờ cho xác nhận, thêm 1 ms khóa ngay trên form', async () => {
   const room = { ...ROOM, fetched_at: new NativeDate(NOW - 3600000).toISOString() }
   await withPage({ room, controlClock: true }, async ({ document, openBooking, advance, submit, writes }) => {
@@ -386,3 +588,45 @@ test('#136: đổi phòng sau mốc 1 giờ không dùng lượt giữ của ph�
       assert.equal(writes.length, 1)
     })
 })
+
+for (const variant of ['same', 'room', 'date', 'phone', 'missing']) {
+  test(`#130/#136: thử lại POST khi bản sao vừa quá 1 giờ (${variant})`, async () => {
+    const room = { ...ROOM, fetched_at: new NativeDate(NOW - 59 * 60_000).toISOString() }
+    let stored
+    let reads = 0
+    await withPage({
+      room, controlClock: true,
+      readBookings: (url) => {
+        if (!stored || url.searchParams.get('booking_code') !== `eq.${stored.booking_code}`) return []
+        reads++
+        return variant === 'missing' ? [] : [stored]
+      },
+      write: ({ method, body }) => {
+        if (method === 'POST' && !stored) {
+          stored = { ...savedBooking(body), booking_code: body.booking_code }
+          if (variant === 'room') Object.assign(stored, { room_id: 'other-room', room_ids: ['other-room'] })
+          if (variant === 'date') stored.check_out = '2026-11-10'
+          if (variant === 'phone') stored.guest_phone = '0912345678'
+          throw new Error('Mất phản hồi sau POST')
+        }
+        return response([{ ...stored, ...body }])
+      },
+    }, async ({ document, openBooking, advance, submit, writes }) => {
+      const form = await openBooking()
+      await submit(form)
+      await advance(2 * 60_000)
+      assert.equal(form.querySelector('button[type="submit"]').disabled, false)
+      await submit(form)
+      assert.equal(reads, 1)
+      if (variant === 'same') {
+        assert.equal(writes.length, 2)
+        assert.equal(writes[1].method, 'PATCH')
+        assert.equal(writes[1].url.searchParams.get('booking_code'), `eq.${stored.booking_code}`)
+        assert.match(document.body.textContent, /13:00/)
+      } else {
+        assert.equal(writes.length, 1)
+        assert.match(document.querySelector('[role="alert"]').textContent, /đã cũ hơn 1 giờ|đã được khóa/)
+      }
+    })
+  })
+}
