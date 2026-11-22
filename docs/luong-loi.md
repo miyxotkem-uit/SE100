@@ -68,3 +68,17 @@ Truy vết: phiếu `dot1_N02_TD-02.md`, ADR-0002, hạng mục #82 và PR tích
 | Khách quay lại sửa SĐT khi đơn đang được giữ và SĐT mới đã đủ 3 đơn mở | UI cập nhật đơn cũ bằng PATCH và không gửi mã duyệt kèm theo. CSDL kiểm lại hạn mức cho SĐT mới và từ chối; form không thể dùng mã duyệt cho lần đổi SĐT này. Giữ nguyên số cũ để tiếp tục hoặc bắt đầu luồng đặt mới theo quy trình hiện có; việc này chưa chứng minh đã hủy hold cũ. |
 
 Quản lý cấp mã cho SĐT và lý do; Use Case/UI chuyển mã đã trim, CSDL chỉ tiêu khi thực sự cần duyệt vượt và tạo được đơn. Trigger dọn hold quá hạn chưa có biên nhận của SĐT đó trước khi đếm, khóa theo SĐT và khóa mã chưa dùng; chỉ một giao dịch có thể tiêu một mã. Các đơn `cho_duyet_coc`, `da_dat`, `da_nhan_phong` và hold còn hạn được tính; trạng thái kết thúc không tính. Đổi SĐT hoặc đưa đơn kết thúc trở lại trạng thái mở cũng phải qua hạn mức. Kiểm chứng cạnh tranh thực tế cần môi trường PostgreSQL có nhiều kết nối; không suy từ mock UI.
+
+## 6. Luồng lỗi dữ liệu phòng từ hệ thống ngoài (TD-07 đợt 2)
+
+Truy vết: phiếu `dot2_N02_TD-07.md`, ADR-0003 (T3), hạng mục #117, #133, #134, #136.
+
+| Điều kiện | Kết quả và cách xử lý |
+|---|---|
+| Bản sao `rooms` trống, hoặc phòng thiếu `fetched_at` | `DatPhongUseCase` báo `LOI_KHONG_TAI_DUOC_PHONG`; UI hiện "Không tải được dữ liệu phòng", không giữ phòng, không tạo đơn. |
+| Bản sao cũ hơn 1 giờ (`luat-tuoi-du-lieu-phong.ts`) | UI vẫn hiện phòng kèm cảnh báo (`RoomReplicaNotice`), khóa nút xác nhận. `DatPhongUseCase.giuPhong`, `datPhong` và `guestBookingClient.save` khi tạo đơn đều từ chối với thông báo dữ liệu đã cũ hơn 1 giờ. |
+| Đang có lượt giữ còn hạn, đúng phòng và ngày đã giữ, nhưng bản sao vừa quá 1 giờ | Tiếp tục được trong hạn giữ 15 phút. Đổi phòng hoặc ngày thì App kiểm lại tuổi dữ liệu trước PATCH và chặn nếu đã cũ (#136, PR #152). |
+| Mã phòng không có trong bản sao, hoặc phòng `is_active=false` khi tạo đơn mới | Trigger `guard_booking_room_ids` từ chối với `TD07_ROOM_UNKNOWN` hoặc `TD07_ROOM_INACTIVE`. |
+| API phòng ngoài lỗi, ngừng, vượt 60 lệnh/phút hoặc trả rỗng khi đồng bộ | `dongBoPhong.js` dừng, bản sao và `fetched_at` giữ nguyên; tuổi dữ liệu tiếp tục tăng cho tới lần đồng bộ thành công. |
+
+Giới hạn: kiểm tuổi dữ liệu mới ở App/UI; lệnh ghi thẳng `bookings` qua REST chưa bị CSDL chặn theo tuổi dữ liệu (chờ #132). Chưa có lịch chạy `dongBoPhong.js` (#131).
