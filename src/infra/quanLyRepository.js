@@ -206,6 +206,12 @@ class QuanLyRepository {
         // Với đơn đã nhận phòng hoặc đã trả phòng, ghi nhận đã thu đủ; đã đặt ghi nhận tiền cọc
         const daThuDon = (b.status === 'da_nhan_phong' || b.status === 'da_tra_phong') ? totalPrice : depositPaid
         tongDaThu += daThuDon
+      } else if (b.status === 'no_show') {
+        // Không hoàn cọc: chỉ ghi tiền thực nhận, phần còn lại không thành công nợ (#160).
+        const daNhan = depositPaid + (Number(b.additional_paid) || 0)
+        tongDoanhThuHieuLuc += daNhan
+        tongCocDaThu += depositPaid
+        tongDaThu += daNhan
       } else if (b.status === 'cho_thanh_toan') {
         choThanhToan += totalPrice
         soDonChoThanhToan++

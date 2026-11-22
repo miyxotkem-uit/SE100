@@ -240,6 +240,11 @@ export class LuatQuanLyCore {
         tong.tongCocDaThu = congTien(tong.tongCocDaThu, coc);
         tong.tongDaThu = congTien(tong.tongDaThu, coc + thuThem);
         tong.congNoConLai = congTien(tong.congNoConLai, gia! - coc - thuThem);
+      } else if (don.trangThai === 'no_show') {
+        // Không hoàn cọc: chỉ ghi tiền thực nhận, phần còn lại không thành công nợ (#160).
+        tong.tongDoanhThuHieuLuc = congTien(tong.tongDoanhThuHieuLuc, coc + thuThem);
+        tong.tongCocDaThu = congTien(tong.tongCocDaThu, coc);
+        tong.tongDaThu = congTien(tong.tongDaThu, coc + thuThem);
       } else if (don.trangThai === 'cho_thanh_toan' || don.trangThai === 'cho_duyet_coc') {
         tong.choThanhToan = congTien(tong.choThanhToan, gia!);
         tong.soDonChoThanhToan++;

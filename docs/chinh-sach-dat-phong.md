@@ -40,6 +40,7 @@ Mốc cố định **14:00 ngày nhận phòng**. Chỉ hủy trước mốc nà
 - Trả đủ 100% đã chọn `nhan_som`: nhận từ 13:00 ngày nhận không phụ thu nhận sớm; đã chọn `tra_muon`: trả đến 13:00 ngày trả không phụ thu trả trễ. Trước/sau mốc quyền lợi tương ứng vẫn phụ thu; quyền lợi không miễn phí cho chiều còn lại.
 - Khách chọn **một** quyền lợi tại bước thanh toán: `nhan_som` (13:00 ngày nhận) **hoặc** `tra_muon` (13:00 ngày trả). Khi tính phụ thu, chỉ áp dụng quyền lợi hợp lệ trên đơn ghi nhận trả đủ 100% và có số tiền trả trước bằng tổng đơn. Đơn thiếu dữ liệu xác nhận đủ điều kiện áp dụng mốc chuẩn. Quyền lợi không làm thay đổi mốc hủy 14:00. Trang thanh toán lưu lựa chọn vào trường `benefit` của đơn.
 - Sau 18:00 ngày nhận (đúng 18:00 chưa quá mốc), đơn đã đặt cọc 30% chưa check-in → `no_show`, lưu lý do/thời điểm, nhả lịch, không hoàn cọc.
+- Báo cáo doanh thu tính đơn `no_show` theo tiền thực nhận (tiền cọc + tiền thu thêm), không tính phần còn lại của tổng đơn và không ghi công nợ (#160). Đơn không tính vào số đơn hiệu lực, số đơn hủy hay tỷ lệ lấp đầy.
 - Đơn ghi nhận tỷ lệ 100% không chuyển no-show. Nếu khách không đến, giữ đến checkout rồi chuyển `da_tra_phong`. Với đơn đã xác nhận, chỉ giữ đến 13:00 khi có `tra_muon` và số tiền trả trước bằng tổng đơn. Các đơn còn lại trong nhóm này áp dụng giờ trả chuẩn 12:00. Không tạo dữ liệu check-in thực tế giả.
 - Khách đã check-in: `da_nhan_phong`; lễ tân xác nhận checkout → `da_tra_phong`.
 
