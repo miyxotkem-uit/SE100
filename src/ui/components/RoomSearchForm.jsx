@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import calendarIcon from '../assets/calendar.svg'
 import arrowIcon from '../assets/arrow-up-right.svg'
+import { toISODate } from '../search-dates.js'
 import './RoomSearchForm.css'
 
 const initialSearch = {
-  checkIn: '2026-10-24',
-  checkOut: '2026-10-25',
   adults: 2,
   children: 0,
   roomCount: 1,
@@ -17,13 +16,6 @@ function countNights(checkIn, checkOut) {
   const end = new Date(`${checkOut}T00:00:00`)
   const days = Math.round((end - start) / 86_400_000)
   return Number.isFinite(days) ? Math.max(days, 0) : 0
-}
-
-function toISODate(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
 }
 
 function parseISODate(value) {
@@ -189,12 +181,17 @@ function DateField({ id, label, value, onChange, min, invalid = false }) {
 
 export default function RoomSearchForm({ onSearch, initialValues, compact = false, isSearching = false }) {
   const [search, setSearch] = useState(() => {
+    const today = toISODate(new Date())
+    const checkIn = initialValues?.checkIn >= today ? initialValues.checkIn : today
+    const checkOut = initialValues?.checkOut > checkIn ? initialValues.checkOut : addDays(checkIn, 1)
     const adults = Number(initialValues?.adults ?? initialSearch.adults)
     const children = Number(initialValues?.children ?? initialSearch.children)
     const roomCount = Number(initialValues?.roomCount ?? initialSearch.roomCount)
     return {
       ...initialSearch,
       ...initialValues,
+      checkIn,
+      checkOut,
       adults: Number.isFinite(adults) ? Math.min(20, Math.max(1, Math.floor(adults))) : initialSearch.adults,
       children: Number.isFinite(children) ? Math.min(20, Math.max(0, Math.floor(children))) : initialSearch.children,
       roomCount: Number.isFinite(roomCount) ? Math.min(9, Math.max(1, Math.floor(roomCount))) : initialSearch.roomCount,
@@ -226,6 +223,15 @@ export default function RoomSearchForm({ onSearch, initialValues, compact = fals
     onSearch?.({ ...search, nights })
   }
 
+  function updateCheckIn(checkIn) {
+    setSearch((current) => ({
+      ...current,
+      checkIn,
+      checkOut: current.checkOut > checkIn ? current.checkOut : addDays(checkIn, 1),
+    }))
+    setError('')
+  }
+
   return (
     <form className={`availability-card${compact ? ' compact-search' : ''}`} onSubmit={submit}>
       <div className="search-heading">
@@ -240,7 +246,7 @@ export default function RoomSearchForm({ onSearch, initialValues, compact = fals
           value={search.checkIn}
           min={toISODate(new Date())}
           invalid={error.includes('nhận phòng')}
-          onChange={(value) => update('checkIn', value)}
+          onChange={updateCheckIn}
         />
         <DateField
           id="check-out"

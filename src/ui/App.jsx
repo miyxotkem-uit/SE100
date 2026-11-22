@@ -20,6 +20,7 @@ import { clearManagerSession, managerRole } from './manager-repository.js'
 import { calculateBookingPrice } from './guest-pricing.js'
 import { createReceiptPath, guestBookingClient, kiemTuoiDuLieuPhong } from './guest-booking-client.js'
 import { createBookingRecord } from './booking-record.js'
+import { toISODate } from './search-dates.js'
 import { chayMotLuot, guiBienNhanMotLan, kiemDonVuaLuu, taoDonMotLan } from './booking-submit.js'
 import decorativeCode from './assets/decorative-code.svg'
 import './App.css'
@@ -55,8 +56,8 @@ function BookingSummary({ rooms, search, guest }) {
       </div>
       <div className="summary-details">
         {rooms.map((room) => <p key={room.id}>{room.name} · từ {money(room.price_min ?? room.price)} / đêm</p>)}
-        <p>Nhận: {search?.checkIn ?? '24/10/2026'} · 14:00</p>
-        <p>Trả: {search?.checkOut ?? '25/10/2026'} · 12:00</p>
+        {search?.checkIn && <p>Nhận: {search.checkIn} · 14:00</p>}
+        {search?.checkOut && <p>Trả: {search.checkOut} · 12:00</p>}
         <p>{nights} đêm · {adults} người lớn · {children} trẻ em</p>
       </div>
       <div className="summary-costs">
@@ -161,6 +162,8 @@ export default function App() {
     return { bookingCode: route.bookingCode, status: route.status }
   })
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
+  const canShowResults = screen === 'results' && search?.checkIn >= toISODate(new Date())
+    && search?.checkOut > search?.checkIn
 
   useEffect(() => { searchRef.current = search }, [search])
   useEffect(() => { selectedRoomsRef.current = selectedRooms }, [selectedRooms])
@@ -536,7 +539,10 @@ export default function App() {
 
         {screen === 'contact' && <ContactPage onBackToSearch={() => backTo('search')} onOpenPolicy={openPolicy} />}
 
-        {screen === 'search' && (
+        {screen === 'results' && !canShowResults && search?.checkIn && (
+          <p className="search-error" role="status">Khoảng ngày tìm trước đó không còn hợp lệ. Vui lòng tìm phòng lại.</p>
+        )}
+        {(screen === 'search' || (screen === 'results' && !canShowResults)) && (
           <SearchPage initialValues={search} onSearch={(criteria) => {
             setSearch(criteria)
             setSelectedRooms([])
@@ -544,7 +550,7 @@ export default function App() {
           }} onPreviewEmpty={() => navigate('empty')} />
         )}
 
-        {screen === 'results' && (
+        {canShowResults && (
           <RoomResultsPage search={search} onSearch={(criteria) => setSearch(criteria)} onBook={startBooking} focusBookingAction={focusRoomBookingAction} onFocusRestored={setFocusRoomBookingAction} />
         )}
 
