@@ -1,13 +1,7 @@
-import { gioNhanPhong, gioTraPhong, mocGio, type TienTraTruoc } from './chinh-sach-dat-phong';
+import { gioNhanPhong, gioTraPhong, mocGio, type TienTraTruoc, type TrangThaiDatPhong } from './chinh-sach-dat-phong';
 import type { HieuLucDon } from './luat-dat-phong.service';
 
-export type TrangThaiLuuTru =
-  | 'cho_thanh_toan'
-  | 'cho_duyet_coc'
-  | 'da_dat'
-  | 'da_nhan_phong'
-  | 'da_tra_phong'
-  | 'da_huy';
+export type TrangThaiLuuTru = TrangThaiDatPhong;
 
 export type TiLePhuThu = 30 | 50;
 export type VaiTroNhanVien = 'staff' | 'manager';

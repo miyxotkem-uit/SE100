@@ -1,11 +1,10 @@
+import type { TrangThaiDatPhong } from './chinh-sach-dat-phong';
 
 export type VaiTroQuanLy = 'manager' | 'staff';
 export type ThaoTacQuanLy =
   | 'khoa_phong' | 'xem_doanh_thu' | 'quan_ly_nhan_vien' | 'cau_hinh_gia'
   | 'check_in' | 'check_out' | 'xem_lich_phong' | 'duyet_chuyen_khoan';
-export type TrangThaiDonQuanLy =
-  | 'cho_thanh_toan' | 'cho_duyet_coc' | 'da_dat' | 'da_nhan_phong' | 'da_tra_phong'
-  | 'da_huy' | 'cancelled';
+export type TrangThaiDonQuanLy = TrangThaiDatPhong;
 
 export interface PhongQuanLy {
   readonly id: string;
@@ -244,7 +243,7 @@ export class LuatQuanLyCore {
       } else if (don.trangThai === 'cho_thanh_toan' || don.trangThai === 'cho_duyet_coc') {
         tong.choThanhToan = congTien(tong.choThanhToan, gia!);
         tong.soDonChoThanhToan++;
-      } else if (don.trangThai === 'da_huy' || don.trangThai === 'cancelled') {
+      } else if (don.trangThai === 'da_huy') {
         tong.soDonDaHuy++;
       } else {
         throw new RangeError('Trạng thái đơn không hợp lệ');
