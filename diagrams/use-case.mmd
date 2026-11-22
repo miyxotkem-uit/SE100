@@ -1,5 +1,8 @@
 flowchart LR
     %% Phụ trách: N02-C
+    %% Mã use case theo đặc tả docs/dac-ta-UC-0x.md (#154). Đối chiếu mã cũ trong phiếu đã sinh:
+    %% UC1→UC-04, UC2→UC-01, UC3→UC-02, UC4→UC-05, UC5→UC-06, UC6→UC-03 (nhận phòng) + UC-08 (trả phòng), UC7→UC-07.
+    %% UC-04..UC-08 chưa có tệp đặc tả.
 
     KH([Khách hàng])
     QL([Chủ / Quản lý])
@@ -8,27 +11,29 @@ flowchart LR
     NGOAI([Hệ thống phòng ngoài - TD-07 dự kiến])
 
     subgraph HT_Homestay[Hệ thống Quản lý Homestay]
-        UC1(Tìm kiếm và lọc phòng trống)
-        UC2(Đặt phòng và thanh toán cọc)
-        UC3(Hủy phòng và nhận hoàn cọc)
-        UC4(Đánh giá trải nghiệm lưu trú)
-        UC6(Xác nhận check-in và check-out)
+        UC04(UC-04 Tìm kiếm và lọc phòng trống)
+        UC01(UC-01 Đặt phòng và thanh toán cọc)
+        UC02(UC-02 Hủy phòng và nhận hoàn cọc)
+        UC05(UC-05 Đánh giá trải nghiệm lưu trú)
+        UC03(UC-03 Xác nhận nhận phòng và cấp mã khóa cửa)
+        UC08(UC-08 Xác nhận trả phòng)
     end
 
-    KH --> UC1
-    KH --> UC2
-    KH --> UC3
-    KH --> UC4
+    KH --> UC04
+    KH --> UC01
+    KH --> UC02
+    KH --> UC05
 
-    UC5(Quản lý danh mục phòng và giá ở hệ thống ngoài)
-    UC7(Khóa phòng bảo trì ở hệ thống ngoài)
-    QL --> UC5
-    QL --> UC7
-    UC5 --> NGOAI
-    UC7 --> NGOAI
-    NGOAI -. dữ liệu phòng dự kiến đồng bộ .-> UC1
+    UC06(UC-06 Quản lý danh mục phòng và giá ở hệ thống ngoài)
+    UC07(UC-07 Khóa phòng bảo trì ở hệ thống ngoài)
+    QL --> UC06
+    QL --> UC07
+    UC06 --> NGOAI
+    UC07 --> NGOAI
+    NGOAI -. dữ liệu phòng dự kiến đồng bộ .-> UC04
 
-    LT --> UC6
+    LT --> UC03
+    LT --> UC08
 
-    UC2 -. include .-> HTTT
-    UC3 -. include .-> HTTT
+    UC01 --- HTTT
+    UC02 --- HTTT
