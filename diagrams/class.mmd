@@ -61,10 +61,12 @@ classDiagram
 
   class DatPhongUseCase {
     -anhXaDonHienCo(records)
-    +timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
-    +datPhong(thongTinDayDu)
+    +timKiemPhongTrong(req)
+    +kiemTraDuLieuPhong(roomIds, hienTai)
+    +datPhong(req)
     +ghiNhanThanhToan(bookingCode, receiptUrl)
     +duyetCoc(bookingCode, hopLe)
+    +xuLyDonQuaHan(hienTai)
   }
 
   class IPhongRepository {
@@ -112,10 +114,9 @@ classDiagram
   }
 
   class HuyPhongUseCase {
-    +layThongTinHuy(bookingCode)
-    +xacNhanHuy(bookingCode, reason)
-    +xacNhanHuyPhong(bookingCode, lyDo)
-    +capNhatTaiKhoanHoan(bookingCode, thongTinTK)
+    +layThongTinHuy(bookingCode, thoiDiem)
+    +xacNhanHuyPhong(req)
+    +capNhatTaiKhoanHoan(req)
   }
 
   class IHuyPhongRepository {
@@ -163,10 +164,29 @@ classDiagram
     +tinhPhuThuCheckOutTre(gia, thoiDiem, ngayTra, tiLe, thanhToan)
     +xacNhanCheckOut(thongTin)
   }
+  class LuatQuanLyCore
+  class LuatQuanLyService {
+    <<domain>>
+    +sinhMaSmartLock(maDon, maPhong)
+  }
+  class NhanVienRepository {
+    <<infra>>
+    +docDanhSachDonDatPhong(filter)
+    +xacNhanCheckIn(idOrCode, options)
+    +xacNhanCheckOut(idOrCode)
+  }
+  class QuanLyRepository {
+    <<infra>>
+    +docDanhSachDonDatPhong(boLoc)
+    +docBaoCaoDoanhThu(options)
+    +capPhatSmartLock(idOrCode, options)
+  }
+  note for NhanVienRepository "Repository phía Node, được gọi trong test. StaffPortal dùng staff-client.js."
+  note for QuanLyRepository "Repository phía Node, được gọi trong test. ManagerPortal dùng adapter trình duyệt manager-repository.js."
   class ManagerPortal
 
   class CancellationPage {
-    +guiThongTinTaiKhoan(bookingCode, thongTinTK)
+    +handleAccountSubmit(formData)
   }
 
   class Supabase {
@@ -179,6 +199,8 @@ classDiagram
   bookings "0..*" --> "0..*" rooms : room_ids (to hop)
 
   LuatDatPhongModule ..> LuatDatPhongService : đăng ký provider
+  LuatDatPhongModule ..> LuatQuanLyService : đăng ký provider
+  LuatQuanLyCore <|-- LuatQuanLyService
   DatPhongUseCase --> LuatDatPhongService : kiểm tra luật
   DatPhongUseCase ..> chinh-sach-dat-phong : xác định mốc kết thúc giữ phòng
   DatPhongUseCase --> LuatHanMucDonTD02 : kiểm hạn mức trước lưu
@@ -188,6 +210,10 @@ classDiagram
   DatPhongRepository ..|> IDatPhongRepository
   PhongRepository --> Supabase : truy vấn CSDL
   DatPhongRepository --> Supabase : truy vấn CSDL
+  NhanVienRepository --> PhongRepository : đọc phòng
+  QuanLyRepository --> PhongRepository : đọc phòng
+  NhanVienRepository --> Supabase : đơn đặt phòng và Storage
+  QuanLyRepository --> Supabase : đơn đặt phòng và RPC
   PhongRepository ..> rooms : đọc
   DatPhongRepository ..> bookings : đọc và ghi
 

@@ -176,15 +176,16 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 | `src/infra/phongRepository.js` | Đọc phòng |
 | `src/infra/datPhongRepository.js` | Tạo, đọc (theo id, mã, phòng), cập nhật trạng thái, check-in/out, xóa đơn |
 | `src/infra/huyPhongRepository.js` | Hủy đơn, tính hoàn, tiếp nhận tài khoản, ghi hoàn xong; đọc cả `[CANCEL_META]` |
-| `src/infra/nhanVienRepository.js` | Nghiệp vụ lễ tân, upload/đọc ảnh CCCD (signed URL 300 giây) |
-| `src/infra/quanLyRepository.js` | Quản lý phòng, danh sách đơn, báo cáo doanh thu/lấp đầy, smart lock |
+| `src/infra/nhanVienRepository.js` | `NhanVienRepository` đọc và cập nhật đơn, tải lên và đọc ảnh CCCD (signed URL 300 giây) |
+| `src/infra/quanLyRepository.js` | `QuanLyRepository` đọc phòng, danh sách đơn và báo cáo doanh thu/lấp đầy, cấp mã Smart Lock |
 | `src/infra/danhGiaRepository.js`, `src/ui/review-rpc.js` | Gọi RPC tạo lời mời, đọc ngữ cảnh, gửi/đọc đánh giá; không INSERT trực tiếp bảng reviews |
 | `src/ui/booking-submit.js` | Điều phối gửi đơn một lần, dùng lại mã đơn khi thử lại và chỉ chuyển bước sau phản hồi ghi thành công |
 | `src/infra/xuLyDonQuaHan.js` | Điểm vào cho scheduler: chạy `xuLyDonQuaHan()` để ghi hết hạn, no-show, hoàn thành đơn trả đủ không đến. Cần `dist/` đã build; chưa có scheduler nối vào |
 | `src/ui/App.jsx`, `src/ui/guest-booking-client.js` | `App.jsx` điều phối đặt phòng qua `guestBookingClient`; adapter gọi REST để đọc/tạo đơn và chuyển mã duyệt đúng lúc INSERT, `App.jsx` không tự gọi REST |
 | `src/ui/pages/CancellationPage/CancellationPage.jsx`, `src/ui/refund-account.js` | `CancellationPage` hiện gọi REST trực tiếp để đọc đơn và PATCH hủy; `refund-account.js` gọi REST để tiếp nhận tài khoản hoàn |
 | `src/ui/staff-operations.js`, `src/ui/staff-client.js` | Operations điều phối nghiệp vụ nhân viên; client gọi Auth/REST và Storage |
-| `src/ui/manager-operations.js`, `src/ui/manager-repository.js` | Operations điều phối nghiệp vụ quản lý; repository trình duyệt gọi Auth/REST/RPC |
+| `src/ui/manager-operations.js`, `src/ui/manager-repository.js` | Operations dùng `LuatQuanLyCore` để áp dụng luật quản lý. Repository trình duyệt gọi Auth/REST/RPC |
+| `src/domain/luat-quan-ly.service.ts` | `LuatQuanLyService` kế thừa `LuatQuanLyCore` và được `LuatDatPhongModule` đăng ký làm provider |
 | `tests/support/supabase-memory.cjs` | Bộ đôi Supabase trong bộ nhớ cho test; không kiểm chứng PostgreSQL, RLS hay trigger |
 
 ## 8. Lệch giữa mã và schema (cần xử lý)
