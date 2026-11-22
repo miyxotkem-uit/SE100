@@ -9,7 +9,7 @@
 - **TD-07 (đợt 2):** phiếu và ADR-0003 qua PR #120, quyết định T1–T4 qua PR #141; hiện thực qua #140, #142, #146, #152.
 - **BR-04 ở CSDL:** PR #137 thêm exclude constraint chống trùng lịch theo phòng chính và UNIQUE mã đơn.
 - **Sửa luồng sau nghiệm thu:** #139, #143, #144, #145, #149, #151, #161; cô lập test khỏi Supabase thật ở #138.
-- **Theo review chéo của N03:** #157, #158, #159 đã merge; #162 đang chờ review.
+- **Theo review chéo của N03:** #157, #158, #159, #162 đã merge.
 - **Chưa giải quyết:** combo `room_ids` chưa được CSDL chặn trùng lịch và CSDL chưa kiểm tuổi dữ liệu phòng (#132); policy `bookings` còn rộng; chưa có lịch chạy `xuLyDonQuaHan.js` và `dongBoPhong.js` (#131). Chi tiết ở [du-lieu.md mục 5–8](../docs/du-lieu.md#5-bất-biến-và-chỗ-thực-thi).
 
 ## 2. Ba quyết định thiết kế lớn nhất
@@ -26,7 +26,7 @@
 ## 4. Retro ba dòng
 
 - **Làm tốt:** Review PR #119 và #120 phát hiện thiếu quan hệ dữ liệu, tác động use case và quy tắc cache trước khi ghép tài liệu; các lần sửa có diff và log để đối chiếu.
-- **Chưa tốt:** PR #118 sinh phiếu trên nền sơ đồ chỉ nằm ở nhánh phiên, phải đóng và chạy lại sau #119. Điều "sẽ đổi" của Gói 4 mới làm một phần: N02-A đối chiếu sơ đồ với mã ở #140, #144, #145 (kèm parse Mermaid), phần sơ đồ lớp và hủy phòng còn chờ ở #162; N02-C ghi kết quả build và test trong log #142, #146, #159, nhưng chưa có bằng chứng chạy lại sau merge, và #137 được merge khi review còn yêu cầu sửa.
+- **Chưa tốt:** PR #118 sinh phiếu trên nền sơ đồ chỉ nằm ở nhánh phiên, phải đóng và chạy lại sau #119. Điều "sẽ đổi" của Gói 4 mới làm một phần: N02-A đối chiếu sơ đồ với mã ở #140, #144, #145 (kèm parse Mermaid), phần sơ đồ lớp và hủy phòng xong ở #162; N02-C ghi kết quả build và test trong log #142, #146, #159, nhưng chưa có bằng chứng chạy lại sau merge, và #137 được merge khi review còn yêu cầu sửa.
 - **Sẽ đổi — N02-B:** Trước mỗi phiên phiếu, kiểm commit nền trên main, sơ đồ lớp và quan hệ với schema; chỉ sinh phiếu khi PR sửa nền đã được review và merge.
 
 ## 5. Trả lời review chéo
@@ -35,7 +35,7 @@ N03 gửi review chéo về N02 ngày 20/11/2026 ở [#150](https://github.com/u
 
 1. Tên riêng trong phỏng vấn, mã mẫu `N07`: sửa ở PR #157. `.github/` và test ví dụ trong `tests/luat/` giữ nguyên vì quy ước kho; người trong nhóm xóa test ví dụ.
 2. `include` tới `HTTT`, mã use case lệch đặc tả: sửa ở PR #158; phiếu đã sinh không sửa.
-3. Sơ đồ lệch mã: chú thích BR-01 đã đúng; phần còn lại ở PR #162 (chờ review).
+3. Sơ đồ lệch mã: chú thích BR-01 đã đúng; phần còn lại sửa ở PR #162.
 4. Trạng thái phân mảnh: sửa ở PR #159. Tách Entity và bỏ `@nestjs/common` chưa làm vì cần ADR riêng và chạm `tests/luat/`.
 5. Trang hủy tính sai, khóa ghi cứng, `POST` hai lần: sửa ở PR #110, #112, #114. Chuyển REST khỏi UI để #132 (RPC).
 6. Liên kết ADR gãy, TD-02, BR-04: sửa ở #153, PR #116, PR #137. Kiểm trên CSDL thật chưa có, nhóm không tuyên bố đạt.
