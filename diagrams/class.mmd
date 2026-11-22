@@ -18,21 +18,34 @@ classDiagram
     +standard_guests
     +max_guests
     +is_active
-    +fetched_at : TD-07 dự kiến
+    +fetched_at
   }
 
-  class DongBoPhongTD07 {
-    <<dự kiến>>
-    +dongBoPhong()
+  class dongBoPhong {
+    <<module Node TD-07>>
+    +dongBoPhong(api, db, now)
   }
 
-  class BoGioiHanTD07 {
-    <<dự kiến>>
-    +kiemTra60YeuCauMoiPhut()
+  class apiPhongClient {
+    <<bộ chuyển API phòng ngoài>>
+    +layDanhSachPhong()
+    +layPhong(id)
   }
 
-  DongBoPhongTD07 ..> BoGioiHanTD07 : dùng chung
-  DongBoPhongTD07 ..> rooms : cập nhật bản sao
+  class apiPhongGia {
+    <<bản giả API phòng>>
+    +taoApiPhongGia(options)
+  }
+
+  class boGioiHanGoi {
+    <<60 lệnh mỗi phút trong một tiến trình>>
+    +xinLuot()
+  }
+
+  dongBoPhong ..> apiPhongClient : đọc phòng ngoài
+  apiPhongClient ..> boGioiHanGoi : xin lượt gọi
+  apiPhongClient ..> apiPhongGia : chạy thử khi API_PHONG_URL trỏ bản giả
+  dongBoPhong ..> rooms : ghi bản sao qua RPC sync_rooms_snapshot
 
   class LuatDatPhongService {
     +kiemTraNgay(ngayNhan, ngayTra, homNay)

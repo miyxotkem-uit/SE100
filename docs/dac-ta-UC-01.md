@@ -8,7 +8,7 @@ Phụ trách: N02-C
 | **Tác nhân phụ** | VNPAY / Ngân hàng, Chủ / Quản lý |
 | **Điều kiện trước** | Khách đã chọn ngày lưu trú và số khách. |
 | **Điều kiện sau** | VNPAY thành công hoặc chủ duyệt: da_dat. Tiếp nhận biên nhận: cho_duyet_coc, đã đặt và giữ lịch nhưng chưa duyệt. |
-| **Truy vết** | FR-01, FR-02, FR-03, FR-08, FR-15, BR-02, BR-03, BR-04, TD-02 đợt 1, ADR-0002, #82 |
+| **Truy vết** | FR-01, FR-02, FR-03, FR-08, FR-15, BR-02, BR-03, BR-04, TD-02 đợt 1, ADR-0002, #82, TD-07 đợt 2, ADR-0003, #117 |
 
 ## Luồng chính
 
@@ -34,6 +34,8 @@ Phụ trách: N02-C
 - Đủ 15 phút chưa thanh toán hoặc gửi biên nhận: da_huy, nhả lịch. Đúng 15 phút đã hết hạn.
 - Thanh toán thất bại: vẫn cho_thanh_toan trong hạn, thử lại không gia hạn.
 - Tải biên nhận thất bại: báo lỗi, đơn vẫn `cho_thanh_toan` trong hạn và khách có thể gửi lại.
+- TD-07, bản sao phòng trống hoặc phòng thiếu `fetched_at`: báo "Không tải được dữ liệu phòng", không giữ phòng, không tạo đơn.
+- TD-07, bản sao phòng cũ hơn 1 giờ: vẫn cho xem phòng kèm cảnh báo tuổi dữ liệu, nhưng chặn giữ phòng và tạo đơn mới ("Dữ liệu phòng đã cũ hơn 1 giờ, chưa thể xác nhận đơn"). Ngoại lệ: khách đang có lượt giữ còn hạn với đúng phòng và ngày đó thì tiếp tục được; đổi phòng hoặc ngày thì phải có dữ liệu không quá 1 giờ (#136, PR #152).
 - TD-02: đã có 3 đơn mở mà thiếu mã → thông báo giới hạn tối đa 3, không tạo đơn thứ 4. Mã sai/đã dùng/sai SĐT → `TD02_INVALID_CODE`, không ghi đơn và giữ dữ liệu form để sửa. Lỗi đọc số đếm hoặc ghi CSDL không được báo thành công.
 
 ## Ràng buộc liên quan
