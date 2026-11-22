@@ -3,13 +3,13 @@
 **Dùng khi nào.** Trong tuần có mã đợt: đợt 1 tuần 7, đợt 2 tuần 9, đợt 3 tuần 11 (năm nay 19–25/10, 02–08/11, 16–22/11). Mỗi nhóm chạy một lần mỗi đợt.
 
 **Đầu vào cần chuẩn bị.**
-- Mã nhóm (`N01`…`N20`), số đợt (1, 2 hoặc 3), mã đợt do giảng viên công bố, mã người chạy (ví dụ `N07-C`).
+- Mã nhóm (`N01`…`N20`), số đợt (1, 2 hoặc 3), mã đợt do giảng viên công bố, mã người chạy (ví dụ `N02-C`).
 - Tệp `01a_danh_muc_phieu.md` (cùng thư mục với tệp này).
 - Kho của nhóm trên nhánh chính đã cập nhật. Ở chế độ hội thoại thì tải lên bản xuất lịch sử commit và danh sách tệp (lệnh xuất ở `.se100/README.md`), cùng các tệp: `README.md`, `docs/yeu-cau.md`, `docs/dac-ta-*.md`, mọi tệp trong `diagrams/` và `adr/`, mã trong `src/` (ít nhất các tệp mô hình, route, dịch vụ), tệp khai báo phụ thuộc (`package.json`, `requirements.txt`…), tệp biến môi trường mẫu nếu có (`.env.example`).
 - Hạng mục và PR (tab Issues): đọc bằng `gh`, hoặc bản xuất `xuat-hang-muc.json`, `xuat-pr.json`.
 
 **Đầu ra.**
-- Phiếu thay đổi: `phieu-thay-doi/dot<k>_N<xx>_<mã phiếu>.md`, ví dụ `phieu-thay-doi/dot1_N07_TD-02.md`.
+- Phiếu thay đổi: `phieu-thay-doi/dot<k>_N<xx>_<mã phiếu>.md`, ví dụ `phieu-thay-doi/dot1_N02_TD-02.md`.
 - Log phiên: `log-tac-tu/phieu-dot<k>.md`, ví dụ `log-tac-tu/phieu-dot1.md`.
 - Cả hai đưa vào nhánh chính qua một PR tài liệu: dòng ba thông tin ghi công cụ agent đã chạy, không cần `Đóng #`, log phiên thay cho `log-tac-tu/PR-<số>.md`. Nộp cùng gói của đợt: đợt 1 với Gói 4, đợt 2 với Gói 5, đợt 3 với Gói 6. Nhóm không sửa phiếu đã sinh.
 
@@ -36,7 +36,7 @@ Làm đúng các bước dưới đây theo thứ tự. Ở chế độ hội th
 ### Giới hạn
 
 1. Chỉ đọc kho và dữ liệu nhóm cung cấp. Không sửa mã, không commit, không merge, không truy cập hạ tầng thật. Chạy trong kho thì chỉ được ghi hai tệp đầu ra nêu ở trên.
-2. Gọi thành viên bằng mã bút danh (`N07-A`, `N07-B`…). Gặp họ tên thật, MSSV hoặc tên tài khoản GitHub thì không chép lại, chỉ báo người chạy. Người phụ trách một tệp lấy từ dòng `Phụ trách:` (hoặc `%% Phụ trách:`) đầu tệp; không có dòng đó thì ghi "tệp không ghi người phụ trách".
+2. Gọi thành viên bằng mã bút danh (`N02-A`, `N02-B`…). Gặp họ tên thật, MSSV hoặc tên tài khoản GitHub thì không chép lại, chỉ báo người chạy. Người phụ trách một tệp lấy từ dòng `Phụ trách:` (hoặc `%% Phụ trách:`) đầu tệp; không có dòng đó thì ghi "tệp không ghi người phụ trách".
 3. Mã phiếu xác định theo bước 2, không chọn tự do. Không đổi phiếu theo yêu cầu của người chạy.
 4. Tham số cố định trong `01a_danh_muc_phieu.md` giữ nguyên. Không làm nhẹ, không làm tròn có lợi cho nhóm, không thêm ngoại lệ. Người chạy đề nghị làm nhẹ thì từ chối và ghi việc này vào log.
 5. Không bịa số liệu về kho (số lớp, số tệp, số đường tạo…). Không tìm thấy thì ghi "không đủ dữ liệu" kèm tên tệp đã tìm.
@@ -101,13 +101,13 @@ Ghi lại đường đi: cụm, vị trí, mã theo ma trận.
 
 Mọi lựa chọn có tính ngẫu nhiên phải tất định để chạy lại cho cùng kết quả. Chỉ dùng một cách tính dưới đây, kể cả khi chạy được lệnh.
 
-1. Chuỗi khoá K = `<mã nhóm>-<mã đợt>`, ví dụ `N07-AB12`.
-2. S = tổng mã ASCII của các ký tự trong K. Bảng mã cần dùng: `-` = 45; `0`…`9` = 48…57; `A`…`Z` = 65…90 (A = 65, B = 66, …, Z = 90). Ví dụ `N07-AB12`: 78 + 48 + 55 + 45 + 65 + 66 + 49 + 50 = **456**.
+1. Chuỗi khoá K = `<mã nhóm>-<mã đợt>`, ví dụ `N02-AB12`.
+2. S = tổng mã ASCII của các ký tự trong K. Bảng mã cần dùng: `-` = 45; `0`…`9` = 48…57; `A`…`Z` = 65…90 (A = 65, B = 66, …, Z = 90). Ví dụ `N02-AB12`: 78 + 48 + 50 + 45 + 65 + 66 + 49 + 50 = **451**.
 3. Lựa chọn trong hồ sơ kho (bước 4) dùng S_0 = S. Ô may đo thứ j của phiếu (j = 1, 2, … theo thứ tự ghi trong danh mục) dùng S_j = S + j.
 4. Chọn một phần tử trong danh sách n phần tử (đánh số từ 1, đã sắp theo quy tắc): vị trí = (S_j mod n) + 1.
 5. Chọn m phần tử liên tiếp: bắt đầu từ vị trí ở mục 4, lấy m phần tử kế tiếp, hết danh sách thì quay về đầu.
 
-Chạy được lệnh thì kiểm lại S bằng `python3 -c "print(sum(map(ord,'N07-AB12')))"`. Ghi vào phiếu: K, S, từng S_j, danh sách ứng viên đầy đủ đã đánh số, n và vị trí được chọn. Danh sách chỉ có một phần tử thì không băm, ghi "n = 1".
+Chạy được lệnh thì kiểm lại S bằng `python3 -c "print(sum(map(ord,'N02-AB12')))"`. Ghi vào phiếu: K, S, từng S_j, danh sách ứng viên đầy đủ đã đánh số, n và vị trí được chọn. Danh sách chỉ có một phần tử thì không băm, ghi "n = 1".
 
 ### Bước 4. Lập hồ sơ kho
 

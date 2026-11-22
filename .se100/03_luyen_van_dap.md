@@ -3,7 +3,7 @@
 **Dùng khi nào.** Từ sau Gói 5, nhất là giữa hạn Gói 6 (13/12) và buổi báo cáo cuối kỳ (28–31/12). Mỗi thành viên luyện riêng phần việc của mình. Không bắt buộc.
 
 **Đầu vào.**
-- Mã nhóm và mã người luyện (ví dụ `N07-B`).
+- Mã nhóm và mã người luyện (ví dụ `N02-B`).
 - Kho, hoặc bản xuất `xuat-git-log.txt`, `xuat-hang-muc.json`, `xuat-pr.json` (lệnh xuất ở `.se100/README.md`).
 - `bao-cao/`, `docs/`, `diagrams/`, `adr/`, `phieu-thay-doi/`, `log-tac-tu/`; báo cáo review chéo nhóm đã viết và nhận được.
 
@@ -43,7 +43,7 @@ Không tìm thấy dấu vết nào thì ghi "không đủ dữ liệu", hỏi n
 - Mỗi câu trỏ tới một nguồn rõ: số PR, số hạng mục, tệp và dòng, tên lớp, mã use case, mã phiếu.
 - Câu đòi giải thích hoặc lập luận, trả lời được trong khoảng một phút. Ví dụ dạng câu:
   - "Trong `diagrams/seq-dat-cho.mmd`, vì sao `DatCho` tự gọi `xacNhan()` thay vì để `Phong` gọi? Nếu đổi thì lớp nào phải sửa?"
-  - "PR #23 do N07-B điều khiển phải giao lại cho agent ba vòng. Vì sao phải giao lại, em kiểm kết quả vòng cuối bằng gì, và lần sau sẽ viết yêu cầu khác đi thế nào?"
+  - "PR #23 do N02-B điều khiển phải giao lại cho agent ba vòng. Vì sao phải giao lại, em kiểm kết quả vòng cuối bằng gì, và lần sau sẽ viết yêu cầu khác đi thế nào?"
   - "ADR xử lý TD-03 ghi phải sửa bốn lớp; PR hiện thực sửa sáu tệp. Hai tệp ngoài dự kiến là gì, vì sao bảng tác động bỏ sót?"
   - "Trong ADR xử lý TD-12, nhóm bỏ phương án gọi thẳng dịch vụ thông báo. Với phương án đã chọn, nếu dịch vụ thông báo tắt 30 phút thì thông báo phát sinh trong lúc đó đi đâu?"
 - Với mỗi câu, chuẩn bị sẵn đáp án mong đợi tóm tắt và nguồn đối chiếu, chưa đưa ra.

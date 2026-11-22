@@ -21,7 +21,7 @@
 
 Danh sách thành viên ở `THANH-VIEN.md` (mã thành viên, tài khoản GitHub, nhóm trưởng). Tệp này do hệ thống đăng ký ghi, nhóm không sửa.
 
-Trong mọi tệp, PR, log và báo cáo, thành viên được gọi bằng mã bút danh `N07-A`, `N07-B`… Không ghi họ tên, MSSV hay email. Mỗi đặc tả, sơ đồ và mục trong bảng tác động ghi mã người phụ trách, ví dụ dòng `Phụ trách: N07-B` đầu tệp `.md` hoặc `%% Phụ trách: N07-B` đầu tệp `.mmd`.
+Trong mọi tệp, PR, log và báo cáo, thành viên được gọi bằng mã bút danh `N02-A`, `N02-B`… Không ghi họ tên, MSSV hay email. Mỗi đặc tả, sơ đồ và mục trong bảng tác động ghi mã người phụ trách, ví dụ dòng `Phụ trách: N02-B` đầu tệp `.md` hoặc `%% Phụ trách: N02-B` đầu tệp `.mmd`.
 
 ## Cấu trúc kho
 
@@ -54,7 +54,7 @@ Bốn thứ dưới đây cập nhật ngay trong lúc làm, không soạn lại
 
 1. **Tạo hạng mục** ở tab Issues bằng mẫu **Hạng mục**: câu chuyện người dùng (Là… tôi muốn… để…), tiêu chí chấp nhận Given–When–Then, truy vết (UC-xx, BR-xx hoặc mã phiếu TD-xx), cách làm (`agent` hoặc `tay`), người phụ trách (mã). Gắn milestone của gói.
 2. **Làm trên nhánh riêng**, mỗi hạng mục một nhánh. Agent chỉ làm trên nhánh này.
-3. **Mở PR theo mẫu.** Dòng đầu ghi ba thông tin `Agent: <công cụ> · Điều khiển: N07-B · Review: N07-A` (PR không dùng agent ghi `Agent: không`), dòng sau ghi đúng một `Đóng #<số hạng mục>`. PR dùng agent thêm `log-tac-tu/PR-<số PR>.md` trong chính PR đó (khuôn ở `log-tac-tu/README.md`); mở PR trước để biết số, rồi đẩy thêm commit chứa log. Kiểm tra `kiem-pr` chạy mỗi khi mở PR, sửa mô tả hoặc đẩy thêm commit; chưa đạt thì không merge được. Xem kết quả ở tab Checks của PR. PR sửa, đổi tên hoặc xoá tệp đã có trong `tests/` mà dòng `Sửa hoặc xoá test đã có? Vì sao:` để trống thì `kiem-pr` cảnh báo; cảnh báo không chặn merge.
+3. **Mở PR theo mẫu.** Dòng đầu ghi ba thông tin `Agent: <công cụ> · Điều khiển: N02-B · Review: N02-A` (PR không dùng agent ghi `Agent: không`), dòng sau ghi đúng một `Đóng #<số hạng mục>`. PR dùng agent thêm `log-tac-tu/PR-<số PR>.md` trong chính PR đó (khuôn ở `log-tac-tu/README.md`); mở PR trước để biết số, rồi đẩy thêm commit chứa log. Kiểm tra `kiem-pr` chạy mỗi khi mở PR, sửa mô tả hoặc đẩy thêm commit; chưa đạt thì không merge được. Xem kết quả ở tab Checks của PR. PR sửa, đổi tên hoặc xoá tệp đã có trong `tests/` mà dòng `Sửa hoặc xoá test đã có? Vì sao:` để trống thì `kiem-pr` cảnh báo; cảnh báo không chặn merge.
 4. **Review**: một thành viên khác người điều khiển đọc diff, chạy thử và duyệt PR. Có tệp trong `tests/` thì đọc diff của chúng trước diff mã.
 5. **Người merge**, sau khi có duyệt và `kiem-pr` đạt.
 6. **Nghiệm thu**: Phụ trách yêu cầu kiểm theo từng khối Given–When–Then của hạng mục rồi đóng hạng mục. `Đóng #` không tự đóng hạng mục.
@@ -70,16 +70,17 @@ Test cho luật nghiệp vụ đặt trong `tests/luat/`, tên theo mã luật: 
 Chạy ở gốc kho:
 
 ```bash
-python -m pytest tests -v     # Python, cần pip install pytest
-node --test                   # JavaScript, Node 20 trở lên, không cần cài gì
+npm ci
+npm ci --prefix src/ui
+npm test
 ```
 
-Hai tệp mẫu `tests/luat/test_vi_du.py` và `tests/luat/vi-du.test.js` tự chứa mã mẫu để chạy được ngay. Có test thật cho luật của nhóm thì xoá chúng. Cách viết test từ ví dụ Given–When–Then, cách giao việc cho agent theo kiểu test trước, chạy test khi không có laptop: tờ tra cứu TC8.
+Cách viết test từ ví dụ Given–When–Then, cách giao việc cho agent theo kiểu test trước, chạy test khi không có laptop: tờ tra cứu TC8.
 
 ## Ba quy tắc agent
 
 1. **Agent không merge.** Mọi thay đổi vào nhánh chính do người merge, sau khi một thành viên khác người điều khiển phiên agent đã review.
-2. **Mỗi PR ghi ba thông tin:** `Agent: <công cụ> · Điều khiển: N07-B · Review: N07-A`. PR không dùng agent ghi `Agent: không`.
+2. **Mỗi PR ghi ba thông tin:** `Agent: <công cụ> · Điều khiển: N02-B · Review: N02-A`. PR không dùng agent ghi `Agent: không`.
 3. **Agent chỉ làm trên nhánh riêng**, không giữ khoá triển khai, không ghi vào cơ sở dữ liệu thật.
 
 Vi phạm quy tắc 1: tiêu chí 1 của gói tương ứng bằng 0. Vi phạm quy tắc 2 hoặc 3: trừ ở tiêu chí 1 theo mức.

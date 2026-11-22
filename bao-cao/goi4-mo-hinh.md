@@ -12,9 +12,9 @@
 
 ## 2. Ba quyết định thiết kế lớn nhất
 
-1. Tập trung trạng thái, thời hạn giữ lịch và điều kiện hủy ở `src/domain/chinh-sach-dat-phong.ts`; xem `adr/0001-dung-chung-chinh-sach-vong-doi.md`.
+1. Tập trung trạng thái, thời hạn giữ lịch và điều kiện hủy ở `src/domain/chinh-sach-dat-phong.ts`; xem [ADR-0001](../adr/0001-monolith-phan-tang-tren-supabase.md).
 2. Để `DatPhongUseCase` và `HuyPhongUseCase` điều phối luật qua interface repository; xem `diagrams/class.mmd`. `App.jsx` và `CancellationPage` vẫn gọi Supabase trực tiếp, nên ranh giới này chưa đồng đều.
-3. Với TD-02, N02-C chọn kiểm hạn mức trong use case kết hợp ràng buộc CSDL để bao phủ mọi đường tạo đơn; xem `adr/0002-xu-ly-TD-02.md`. Đây là quyết định thiết kế, chưa phải kết quả triển khai.
+3. Với TD-02, N02-C chọn kiểm hạn mức trong use case kết hợp ràng buộc CSDL để bao phủ mọi đường tạo đơn; xem [ADR-0002](../adr/0002-xu-ly-TD-02.md). Đây là quyết định thiết kế, chưa phải kết quả triển khai.
 
 ## 3. Thẩm định
 
@@ -29,5 +29,5 @@
 
 ## 5. Xử lý phiếu thay đổi đợt 1
 
-- Phiếu **TD-02**: `phieu-thay-doi/dot1_N02_TD-02.md`; log: `log-tac-tu/phieu-dot1.md`; ADR: `adr/0002-xu-ly-TD-02.md`; hạng mục #82 được ghi trong ADR (cần đối chiếu nhãn và Given–When–Then trên Issues).
+- Phiếu **TD-02**: `phieu-thay-doi/dot1_N02_TD-02.md`; log: `log-tac-tu/phieu-dot1.md`; ADR: [ADR-0002](../adr/0002-xu-ly-TD-02.md); hạng mục #82 được ghi trong ADR (cần đối chiếu nhãn và Given–When–Then trên Issues).
 - N02-C chọn kiểm tối đa **3** đơn đang mở trong use case và CSDL; quản trị viên được duyệt thêm đúng một đơn mỗi lần, lưu lý do, mã người duyệt và thời điểm. Bảng tác động dự kiến sửa 6 thành phần. Chưa có PR hiện thực hoặc số lớp sửa thật; phần đó điền ở Gói 5.

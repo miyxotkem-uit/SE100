@@ -38,7 +38,7 @@ Tác nhân dùng `([ ])`, use case dùng `( )`, include dùng mũi tên đứt `
 - **Mỗi lớp trong `class.mmd` phải được nhắc tên, đúng chính tả, trong ít nhất một tệp ở `docs/`**, đặc tả use case hoặc `yeu-cau.md` đều được. Lớp không sinh ra từ yêu cầu nào thì kiểm gói báo.
 - Tên lớp: chữ không dấu, số, gạch dưới. `class Phong` được; `class Phòng` không.
 - Từ Gói 6, mọi lớp trong `class.mmd` phải có trong `src/` với đúng tên đó.
-- Ghi mã người phụ trách ở dòng đầu sau khai báo loại sơ đồ: `%% Phụ trách: N07-B`.
+- Ghi mã người phụ trách ở dòng đầu sau khai báo loại sơ đồ: `%% Phụ trách: N02-B`.
 
 ## Xem trước
 

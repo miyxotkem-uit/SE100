@@ -1,6 +1,6 @@
 # **Phỏng vấn**
 
-**Người được phỏng vấn:** Anh Trường \- Bạn học cùng lớp, chủ homestay (gồm các khu Đông, Tây, Nam, Bắc và Trung tâm).
+**Người được phỏng vấn:** Chủ homestay.
 
 **Mục tiêu:** Khảo sát các khó khăn khi quản lý đặt phòng và mong muốn về hệ thống phần mềm.
 

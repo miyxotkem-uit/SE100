@@ -29,9 +29,6 @@ npm.cmd test
 # Chỉ chạy tests/luat/; phải build trước vì test import dist/.
 npm.cmd run build
 node --test tests/luat/*.test.js
-
-# Tệp ví dụ Python cũ; cần môi trường có pytest.
-python -m pytest tests -v
 ```
 
 Windows hiện chặn `npm.ps1`, vì vậy dùng `npm.cmd` và không cần đổi Execution Policy.
@@ -64,4 +61,4 @@ UC-02 chưa nói rõ quyền sửa/gửi lại tài khoản. Nhóm cần xác nh
 
 ## Dùng làm bằng chứng ô 3 báo cáo Gói 4
 
-Thành viên đối chiếu từng hàng của bảng truy vết với tài liệu, chạy lệnh trên và ghi kết quả thực tế, bao gồm ca thất bại. Ghi rõ bộ test được agent hỗ trợ viết và nhóm đã kiểm lại. Hai tệp `vi-du.test.js` và `test_vi_du.py` tự chứa mã minh họa, không phải bằng chứng mã homestay đáp ứng luật nghiệp vụ.
+Thành viên đối chiếu từng hàng của bảng truy vết với tài liệu, chạy lệnh trên và ghi kết quả thực tế, bao gồm ca thất bại. Ghi rõ bộ test được agent hỗ trợ viết và nhóm đã kiểm lại. Dùng kết quả từ các ca trong bảng truy vết làm bằng chứng kiểm thử luật nghiệp vụ của homestay.
