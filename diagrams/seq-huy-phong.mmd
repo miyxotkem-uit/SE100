@@ -27,6 +27,7 @@ end
 
 Note over KhachHang, Supabase: GIAI ĐOẠN 2: XÁC NHẬN HỦY VÀ CUNG CẤP TÀI KHOẢN HOÀN TIỀN
 
+Note over KhachHang,Supabase: Khi khách xác nhận hủy trên web, CancellationPage.handleCancellationConfirm(reason) PATCH bookings trực tiếp qua Supabase REST. Các lời gọi use case bên dưới mô tả đường riêng của tầng app, được chạy trong test.
 KhachHang->>HuyPhongUseCase: xacNhanHuyPhong(req)
 HuyPhongUseCase->>HuyPhongRepository: xacNhanHuyPhong(bookingCode, options)
 HuyPhongRepository->>Supabase: UPDATE bookings SET status = 'da_huy', cancellation_reason = reason
@@ -34,7 +35,7 @@ Supabase-->>HuyPhongRepository: Cập nhật thành công
 HuyPhongRepository-->>HuyPhongUseCase: Trạng thái đơn đã hủy (da_huy)
 HuyPhongUseCase-->>KhachHang: Thông báo hủy thành công, chuyển sang form nhập số tài khoản
 
-Note over KhachHang,Supabase: Giao diện hiện gọi Supabase trực tiếp, Use Case và Repository phục vụ đường App riêng
+Note over CancellationPage,Supabase: Trên web, handleAccountSubmit(formData) gọi submitRefundAccount trong refund-account.js để đọc và cập nhật qua Supabase REST.
 KhachHang->>CancellationPage: Gửi ngân hàng, số tài khoản, chủ tài khoản
 CancellationPage->>Supabase: SELECT booking theo booking_code để đọc trạng thái mới nhất
 Supabase-->>CancellationPage: id, status, refund_amount, refund_status, tài khoản đã lưu

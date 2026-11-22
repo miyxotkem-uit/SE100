@@ -11,7 +11,7 @@ participant PhongRepository
 participant DatPhongRepository
 participant Supabase
 
-KhachHang->>DatPhongUseCase: timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
+KhachHang->>DatPhongUseCase: timKiemPhongTrong(req)
 DatPhongUseCase->>PhongRepository: docDanhSachPhong()
 PhongRepository->>Supabase: SELECT rooms
 Supabase-->>PhongRepository: Danh sách phòng kèm fetched_at
@@ -32,7 +32,7 @@ opt UI cần tình trạng dữ liệu
     KhachHang->>DatPhongUseCase: kiemTraDuLieuPhong(roomIds, hienTai)
     DatPhongUseCase-->>KhachHang: { thoiDiemTai, tuoiMs, conDungDuoc }
 end
-KhachHang->>DatPhongUseCase: datPhong(thongTinDayDu)
+KhachHang->>DatPhongUseCase: datPhong(req)
 DatPhongUseCase->>LuatDatPhongService: kiemTraNgay(ngayNhan, ngayTra, homNay)
 DatPhongUseCase->>PhongRepository: docPhongTheoId(roomId) cho từng phòng
 PhongRepository-->>DatPhongUseCase: Phòng kèm fetched_at, hoặc null

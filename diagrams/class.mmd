@@ -61,9 +61,9 @@ classDiagram
 
   class DatPhongUseCase {
     -anhXaDonHienCo(records)
-    +timKiemPhongTrong(ngayNhan, ngayTra, soKhach)
+    +timKiemPhongTrong(req)
     +kiemTraDuLieuPhong(roomIds, hienTai)
-    +datPhong(thongTinDayDu)
+    +datPhong(req)
     +ghiNhanThanhToan(bookingCode, receiptUrl)
     +duyetCoc(bookingCode, hopLe)
     +xuLyDonQuaHan(hienTai)
@@ -114,9 +114,9 @@ classDiagram
   }
 
   class HuyPhongUseCase {
-    +layThongTinHuy(bookingCode)
+    +layThongTinHuy(bookingCode, thoiDiem)
     +xacNhanHuyPhong(req)
-    +capNhatTaiKhoanHoan(bookingCode, thongTinTK)
+    +capNhatTaiKhoanHoan(req)
   }
 
   class IHuyPhongRepository {
@@ -181,8 +181,8 @@ classDiagram
     +docBaoCaoDoanhThu(options)
     +capPhatSmartLock(idOrCode, options)
   }
-  note for NhanVienRepository "Được gọi từ test_nhan_vien_repository.test.js và td02-repository.test.js. StaffPortal dùng staff-client.js."
-  note for QuanLyRepository "Được gọi từ test_quan_ly_repository.test.js và td02-repository.test.js. ManagerPortal dùng adapter trình duyệt manager-repository.js."
+  note for NhanVienRepository "Repository phía Node, được gọi trong test. StaffPortal dùng staff-client.js."
+  note for QuanLyRepository "Repository phía Node, được gọi trong test. ManagerPortal dùng adapter trình duyệt manager-repository.js."
   class ManagerPortal
 
   class CancellationPage {
