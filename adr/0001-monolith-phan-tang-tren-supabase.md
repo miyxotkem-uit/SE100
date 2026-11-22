@@ -29,7 +29,7 @@ Ràng buộc: NFR-04 nhắm 100 CCU trên kiến trúc nguyên khối, một CSD
 
 ## Quyết định
 
-Giữ đề xuất chọn **A**: ghi nhận kiến trúc đang chạy, chưa thêm server API riêng, giữ được test luật không cần CSDL và bảo vệ thêm ở RLS/trigger/RPC. Chấp nhận cái mất là còn đường UI trực tiếp song song app/repository, cần giữ luật đồng bộ và policy `bookings` còn rộng. BR-04/NFR-05 chưa có trigger chống trùng lịch phòng; trigger hạn mức SĐT của TD-02 không thay bảo vệ đó. Các điểm này ghi ở `docs/du-lieu.md` mục 5, 6, 8. Trạng thái ADR vẫn là đề xuất để nhóm review, không ghi thay một quyết định chấp nhận chưa được xác nhận.
+Giữ đề xuất chọn **A**: ghi nhận kiến trúc đang chạy, chưa thêm server API riêng, giữ được test luật không cần CSDL và bảo vệ thêm ở RLS/trigger/RPC. Chấp nhận cái mất là còn đường UI trực tiếp song song app/repository, cần giữ luật đồng bộ và policy `bookings` còn rộng. BR-04/NFR-05: migration `20261118_booking_no_overlap.sql` (PR #137) chặn trùng lịch ở CSDL theo phòng chính `room_id`; các phòng còn lại trong `room_ids` của combo chưa được CSDL chặn, chờ RPC ở #132. Trigger hạn mức SĐT của TD-02 không thay bảo vệ đó. Các điểm này ghi ở `docs/du-lieu.md` mục 5, 6, 8. Trạng thái ADR vẫn là đề xuất để nhóm review, không ghi thay một quyết định chấp nhận chưa được xác nhận.
 
 ## Hệ quả
 

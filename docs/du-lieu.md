@@ -15,7 +15,7 @@ TD-02 bổ sung bảng `booking_override_grants`: một mã UUID gắn với s�
 
 | Nơi lưu | Nội dung | Ai đọc/ghi |
 |---|---|---|
-| Supabase PostgreSQL, bảng `rooms` | 9 phòng Nook 1–9 (dữ liệu mẫu trong `schema.sql`) | Khách đọc; quản lý cập nhật |
+| Supabase PostgreSQL, bảng `rooms` | Bản sao chỉ đọc danh mục phòng của hệ thống ngoài (TD-07); dữ liệu mẫu 9 phòng Nook 1–9 trong `schema.sql` | Khách, nhân viên, quản lý chỉ đọc; chỉ RPC `sync_rooms_snapshot` (service role, gọi từ `dongBoPhong.js`) ghi |
 | Supabase PostgreSQL, bảng `bookings` | Đơn đặt phòng, vòng đời, hoàn tiền, phụ thu | Khách tạo/đọc; nhân viên, quản lý cập nhật |
 | Supabase PostgreSQL, bảng `reviews` / `review_invitations` | Đánh giá và hash token lời mời | Khách/staff/manager gọi RPC theo quyền, không mở trực tiếp hai bảng |
 | Supabase PostgreSQL, bảng `booking_override_grants` | Mã duyệt vượt hạn mức dùng một lần | RPC quản lý cấp mã; trigger kiểm và tiêu mã khi ghi đơn |
@@ -25,9 +25,17 @@ TD-02 bổ sung bảng `booking_override_grants`: một mã UUID gắn với s�
 
 Kết nối: phía Node dùng `src/infra/supabaseClient.js` (`SUPABASE_URL`, `SUPABASE_KEY` hoặc `SUPABASE_ANON_KEY` trong `.env`); phía trình duyệt dùng `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (`src/ui/guest-booking-client.js`, `staff-client.js`, `manager-repository.js`, `review-rpc.js` và `refund-account.js`). PR #114 đã bỏ URL/key ghi cứng trong `App.jsx`. Không có biến cấu hình thì `supabase = null` và repository ném lỗi "Chưa kết nối CSDL Supabase".
 
-### TD-07 — bản sao phòng dự kiến, chưa triển khai
+### TD-07 — bản sao phòng chỉ đọc
 
-Theo ADR-0003 cập nhật T1–T4, hệ thống ngoài sẽ sở hữu danh mục, giá và khóa phòng; `rooms` ở Supabase N02 chỉ là bản sao **đọc** với cột `fetched_at` của lần đồng bộ thành công. `dongBoPhong.js` dự kiến đồng bộ qua giới hạn dùng chung 60 yêu cầu/phút; chỗ kích hoạt chưa chốt. Giữ nguyên `rooms.id`, FK của `bookings.room_id`/`reviews.room_id`; phòng biến mất ở nguồn sẽ thành `is_active=false` thay vì xóa. Từng ID trong `bookings.room_ids` cần được xác minh lúc ghi. Bản sao rỗng báo lỗi; quá một giờ chỉ cho xem kèm cảnh báo và chặn xác nhận đơn mới. Migration/quyền đọc và đường chặn ghi này **chưa áp dụng**; bảng dưới mô tả schema hiện tại.
+Theo ADR-0003 (T1–T4), hệ thống ngoài sở hữu danh mục, giá và khóa phòng; `rooms` ở Supabase N02 là bản sao **chỉ đọc** với cột `fetched_at` của lần đồng bộ thành công. Mã đã có trên main:
+
+- `src/infra/apiPhongClient.js` là bộ chuyển API phòng (`API_PHONG_URL`), chuẩn hóa và từ chối bản ghi thiếu id, tên, giá. `src/infra/apiPhongGia.js` là bản giả: trả sau 0,2–3 giây, trả 429 từ lệnh thứ 61 trong một phút, ngừng (503) 10 phút mỗi ngày ở mốc ngẫu nhiên.
+- `src/infra/boGioiHanGoi.js` giới hạn N02 tự gửi tối đa 60 lệnh/phút. Bộ đếm dùng chung cho mọi client **trong cùng một tiến trình**, không giữ qua nhiều tiến trình.
+- `src/infra/dongBoPhong.js` gọi API rồi ghi cả ảnh chụp danh sách phòng qua RPC `sync_rooms_snapshot` trong một giao dịch. API lỗi hoặc trả rỗng thì bản sao và `fetched_at` giữ nguyên; phòng mất ở nguồn thành `is_active=false` và các đơn còn hiệu lực của phòng đó được báo kèm. **Chưa có scheduler gọi `dongBoPhong.js`** (#131).
+- Migration `20261118_rooms_ban_sao.sql` thêm `fetched_at`, bỏ policy UPDATE `rooms` và trigger `guard_manager_room_status`, thêm trigger `guard_booking_room_ids` (xem mục 5).
+- Tuổi dữ liệu: `luat-tuoi-du-lieu-phong.ts` cho dùng khi không quá 1 giờ. `DatPhongUseCase` và `guestBookingClient.save` chặn tạo đơn khi bản sao cũ hơn 1 giờ; UI hiện cảnh báo tuổi dữ liệu (`RoomReplicaNotice`). Kiểm này **chưa có ở CSDL**: lệnh ghi thẳng `bookings` qua REST chưa bị chặn theo tuổi dữ liệu cho tới khi #132 chuyển tạo đơn sang RPC.
+
+Giữ nguyên `rooms.id`, FK của `bookings.room_id`/`reviews.room_id`. Các migration trên là SQL trong kho; người phụ trách CSDL tự áp dụng, tài liệu này không xác nhận môi trường thật đã áp.
 
 ## 2. Bảng `rooms`
 
@@ -41,10 +49,11 @@ Theo ADR-0003 cập nhật T1–T4, hệ thống ngoài sẽ sở hữu danh m�
 | max_guests | INT | 3 | Sức chứa tối đa |
 | amenities, photos | TEXT[] | `'{}'` | Tiện nghi, ảnh |
 | image, area, bed | TEXT | | Ảnh chính, diện tích, giường |
-| is_active | BOOLEAN | TRUE (migration manager đổi thành NOT NULL) | Phòng đang mở bán; `false` là quản lý khóa phòng |
+| is_active | BOOLEAN | TRUE (migration manager đổi thành NOT NULL) | Phòng đang mở bán; `false` là hệ thống ngoài đã khóa hoặc xóa phòng |
 | created_at | TIMESTAMPTZ | NOW() | |
+| fetched_at | TIMESTAMPTZ | | Thời điểm đồng bộ thành công gần nhất từ hệ thống ngoài (TD-07, `20261118_rooms_ban_sao.sql`) |
 
-`fetched_at` là **cột đề xuất TD-07**, chưa có trong schema/migration hiện tại; không dùng `created_at` để suy ra tuổi dữ liệu phòng.
+Tuổi dữ liệu phòng tính từ `fetched_at`, không dùng `created_at`.
 
 ## 3. Bảng `bookings`
 
@@ -144,8 +153,10 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 
 | Bất biến | Thực thi ở |
 |---|---|
-| Đơn chờ thanh toán còn hạn, chờ duyệt, đã đặt, đã nhận phòng đều chiếm lịch; không giao ngày cho cả combo (BR-04) | Tầng domain/app (`dat-phong.service.ts`, `chinh-sach-dat-phong.ts`). **Không có trigger CSDL** bảo vệ việc trùng lịch; hai yêu cầu đặt cùng lúc vẫn có thể cùng ghi |
-| Chỉ quản lý đổi `rooms.is_active`; không khóa phòng đang có đơn hiệu lực chưa trả | Trigger `guard_manager_room_status` + policy `manager_rooms_update` (`20261029_manager_access.sql`) |
+| Đơn chờ thanh toán còn hạn, chờ duyệt, đã đặt, đã nhận phòng đều chiếm lịch; không giao ngày cho cả combo (BR-04) | Kiểm sớm ở tầng domain/app (`dat-phong.service.ts`, `chinh-sach-dat-phong.ts`). CSDL chặn theo **phòng chính**: exclude constraint `bookings_no_room_overlap` trên `room_id` và `daterange(check_in, check_out, '[)')` cho bốn trạng thái chiếm lịch; trigger `expire_holds_before_room_overlap` nhả hold quá 15 phút chưa có biên nhận trước khi kiểm (`20261118_booking_no_overlap.sql`). Các phòng còn lại trong `room_ids` của combo **chưa** được CSDL chặn, chờ RPC ở #132 |
+| Mã đơn không trùng | Ràng buộc `bookings_booking_code_key` UNIQUE (`20261118_booking_no_overlap.sql`; dữ liệu cũ trùng xử lý bằng `20261118_don_ma_trung.sql`) |
+| `rooms` chỉ đọc với ứng dụng; mọi mã trong `room_id`/`room_ids` phải có trong bản sao, phòng `is_active=false` không nhận đơn mới | Không còn policy UPDATE `rooms`; chỉ RPC `sync_rooms_snapshot` (service role) ghi. Trigger `guard_booking_room_ids` báo `TD07_ROOM_UNKNOWN`/`TD07_ROOM_INACTIVE`; khi UPDATE chỉ kiểm mã phòng mới thêm (`20261118_rooms_ban_sao.sql`). Policy `manager_rooms_update` và trigger `guard_manager_room_status` cũ đã bị bỏ |
+| Không tạo đơn khi bản sao phòng cũ hơn 1 giờ (TD-07) | `luat-tuoi-du-lieu-phong.ts`, `DatPhongUseCase`, `guestBookingClient.save`. **Chưa kiểm ở CSDL** (#132) |
 | Chỉ quản lý duyệt chuyển khoản `cho_thanh_toan` → `da_dat`, đơn phải có biên nhận, `deposit_paid` cũ là 0, tiền cọc mới bằng 30% (làm tròn) hoặc 100% tổng; ngoài thao tác này không ai sửa `deposit_paid` | Trigger `guard_manager_transfer` |
 | Từ chối chuyển khoản chỉ khi đơn đang `cho_thanh_toan`, chưa trả cọc, và chuyển sang `da_huy` | Trigger `guard_manager_transfer` |
 | Tài khoản nhận hoàn ghi đúng một lần, chỉ cho đơn `da_huy` có `refund_amount > 0`; số tài khoản 6–20 chữ số | Trigger `guard_refund_account_once` (`20261029_refund_account_once.sql`), đồng thời kiểm ở UI `refund-account.js` |
@@ -161,7 +172,7 @@ Dữ liệu hủy kiểu cũ: một số đơn lưu JSON (`bank`, `accountNumber
 
 | Đối tượng | Quyền |
 |---|---|
-| `rooms` | SELECT công khai; UPDATE chỉ `authenticated` có vai trò `manager` (sau migration manager) |
+| `rooms` | SELECT công khai; không có policy ghi cho anon/authenticated sau `20261118_rooms_ban_sao.sql`; RPC `sync_rooms_snapshot` chỉ cấp cho `service_role` |
 | `bookings` | SELECT, INSERT, UPDATE, DELETE đều `USING (true)` cho mọi người |
 | `reviews`, `review_invitations` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; đọc/gửi qua RPC xác minh lời mời, tạo lời mời yêu cầu staff/manager |
 | `booking_override_grants` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; chỉ RPC quản lý và trigger truy cập theo thiết kế |
