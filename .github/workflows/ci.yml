@@ -45,7 +45,7 @@ jobs:
       - name: Dựng bản build đánh giá
         # URL công khai ở dòng "Bản chạy:" của README, không phải secret; chỉ dùng dựng link về website chính.
         env:
-          VITE_MAIN_SITE_URL: https://homestay-se100.pages.dev/
+          VITE_MAIN_SITE_URL: https://homestay-se100.netlify.app/
         run: npm run build:reviews --prefix src/ui
 
       - name: Đo trùng lặp mã
