@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './ManagerPortal.css'
 
-import { managerOperations } from '../manager-operations.js'
+import { managerOperations, revenueAmounts, revenueBookings } from '../manager-operations.js'
 import { signedManagerReceiptUrl } from '../manager-repository.js'
 import ReceiptLink from '../components/ReceiptLink.jsx'
 import { donConChiemLich } from '../../domain/chinh-sach-dat-phong.ts'
@@ -46,12 +46,13 @@ function exportToCsvFile(filename, headers, rows) {
   URL.revokeObjectURL(url)
 }
 
-function exportBookingsToExcel(data, filename = 'danh-sach-dat-phong.csv', roomName = (id) => id) {
+export function exportBookingsToExcel(data, filename = 'danh-sach-dat-phong.csv', roomName = (id) => id, amounts = null) {
   if (!data || !data.length) {
     window.alert('Không có dữ liệu đơn để xuất file.')
     return
   }
   const headers = ['"Mã đơn"', '"Khách hàng"', '"Số điện thoại"', '"Email"', '"Phòng"', '"Ngày nhận"', '"Ngày trả"', '"Số khách"', '"Tổng tiền (VNĐ)"', '"Trạng thái"', '"Hình thức thanh toán"', '"Thời gian đặt"']
+  if (amounts) headers.push('"Phải thu (VNĐ)"', '"Thực thu (VNĐ)"', '"Còn nợ (VNĐ)"')
   const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`
   const rows = data.map((b) => [
     escapeCell(b.booking_code || b.id),
@@ -66,6 +67,7 @@ function exportBookingsToExcel(data, filename = 'danh-sach-dat-phong.csv', roomN
     escapeCell(statusName(b.status)),
     escapeCell(b.payment_method || '—'),
     escapeCell(b.created_at ? new Date(b.created_at).toLocaleString('vi-VN') : ''),
+    ...(amounts ? Object.values(amounts(b)).map(escapeCell) : []), // due, received, debt
   ])
   exportToCsvFile(filename, headers, rows)
 }
@@ -719,7 +721,7 @@ function BookingDetail({ booking, rooms, close, update, working = false, inline 
 
 function Revenue({ bookings, report, roomName, onSelect }) {
   const excludedIds = new Set((report?.excludedBookings || []).map((item) => item.id))
-  const confirmed = bookings.filter((booking) => !excludedIds.has(booking.id) && !cancelled(booking) && ['da_dat', 'da_nhan_phong', 'da_tra_phong'].includes(booking.status))
+  const confirmed = revenueBookings(bookings, report)
   const excluded = bookings.filter((booking) => excludedIds.has(booking.id))
   const value = report?.revenue ? money(report.revenue.tongDoanhThuHieuLuc) : '—'
   const pending = report?.revenue ? money(report.revenue.choThanhToan) : '—'
@@ -731,7 +733,7 @@ function Revenue({ bookings, report, roomName, onSelect }) {
           <h1>Báo cáo doanh thu</h1>
           <p>Tổng hợp giá trị các đơn đặt phòng và dòng tiền theo thời gian thực.</p>
         </div>
-        <button className="staff-button secondary" onClick={() => exportBookingsToExcel(confirmed, 'bao-cao-doanh-thu.csv', roomName)}>
+        <button className="staff-button secondary" onClick={() => exportBookingsToExcel(confirmed, 'bao-cao-doanh-thu.csv', roomName, revenueAmounts)}>
           ⬇ Xuất Excel
         </button>
       </div>
@@ -752,7 +754,7 @@ function Revenue({ bookings, report, roomName, onSelect }) {
           eyebrow="TỔNG HỢP ĐƠN HIỆU LỰC"
           title="Chi tiết đơn sinh doanh thu"
           action="⬇ Xuất Excel"
-          onAction={() => exportBookingsToExcel(confirmed, 'bao-cao-doanh-thu.csv', roomName)}
+          onAction={() => exportBookingsToExcel(confirmed, 'bao-cao-doanh-thu.csv', roomName, revenueAmounts)}
         />
         <BookingTable rows={confirmed} roomName={roomName} onSelect={onSelect} />
       </section>
