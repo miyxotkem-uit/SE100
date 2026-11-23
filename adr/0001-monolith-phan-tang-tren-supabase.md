@@ -38,4 +38,30 @@ Giữ đề xuất chọn **A**: ghi nhận kiến trúc đang chạy, chưa th�
 - TD-02 đã vào main qua PR #116, truy vết `phieu-thay-doi/dot1_N02_TD-02.md` và ADR-0002. `DatPhongUseCase` đã đếm đơn và chuyển mã duyệt xuống repository; UI chỉ gửi mã khi INSERT; trigger khóa, đếm lại, xác minh/tiêu mã và lưu dấu duyệt. `expire_holds_before_open_limit` dọn hold quá hạn chưa có biên nhận cho đúng SĐT giao dịch đang chạm tới. Chưa có scheduler toàn hệ thống; đơn của số khác vẫn cần tác vụ quá hạn. Mốc 15 phút ở mã TypeScript, repository và SQL phải được đối chiếu cùng nhau.
 - Migration `20261108_td02_kiem_chuoi_trang.sql` thống nhất lý do duyệt và biên nhận trắng của TD-02; `20261109_kiem_chuoi_trang.sql` sửa bình luận đánh giá và biên nhận duyệt chuyển khoản chỉ có tab/xuống dòng. Đây là SQL trong kho, chưa xác nhận mọi môi trường thật đã áp dụng. Danh sách sai lệch mã/schema được duy trì tại [`docs/du-lieu.md` mục 8](../docs/du-lieu.md#8-lệch-giữa-mã-và-schema-cần-xử-lý); test giả không chứng minh các phần tích hợp này đã chạy đúng.
 - VNPAY còn mô phỏng, lời mời đánh giá chưa gửi email thật, mã khóa chưa là tích hợp thiết bị. Vì vậy C4 không thêm các hệ thống ngoài chưa được mã gọi. Supabase lỗi thì frontend tĩnh đã tải có thể còn hiển thị nhưng không xác nhận giao dịch mới; lỗi Auth chặn thao tác đặc quyền, lỗi Storage chặn lưu/đọc ảnh. Không có failover tự động được cấu hình trong kho.
+- Nơi triển khai website chính: xem mục "Bổ sung 23/11/2026" bên dưới.
 - Nếu sau này đổi ý: sang B thì `src/domain/` và `src/app/` giữ nguyên, phải dựng server, chuyển mọi lời gọi Supabase trong `src/ui/` sang API và siết RLS `bookings`; sang C thì phải viết lại luật bằng PL/pgSQL và đổi cách chạy test sang cần PostgreSQL.
+
+## Bổ sung 23/11/2026 — nơi triển khai website chính (#167, A1)
+
+**Bối cảnh.** Website chính (`src/ui`, bản build Vite tĩnh) chạy trên Cloudflare Pages tại `https://homestay-se100.pages.dev/`. `scripts/kiem_moc.py` (M5) gọi URL ở dòng `Bản chạy:` của README bằng `urllib` của Python và nhận `403`, nội dung `Error code: 1010`, trong khi `curl` và trình duyệt nhận `200`. Kiểm ngày 23/11: ba site `*.pages.dev` khác của người ngoài nhóm cũng trả 403 với User-Agent `Python-urllib/3.12`. Tài liệu Cloudflare ([Pages known issues](https://developers.cloudflare.com/pages/platform/known-issues/), [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)) ghi Browser Integrity Check trên `pages.dev` và `workers.dev` không tắt được, kể cả với tên miền riêng gắn vào dự án Pages. Nhóm không được sửa `scripts/` để đổi User-Agent.
+
+| Phương án | Được | Mất |
+|---|---|---|
+| Giữ Cloudflare Pages, nộp bằng chứng thay cho mục URL của `kiem_moc` | Không đổi gì; bản chạy tự deploy khi `main` đổi | M5 không đạt mục URL ở bất kỳ máy nào; cần lớp chấp nhận bằng chứng thay thế |
+| Chuyển sang Cloudflare Workers (`*.workers.dev`) | Cùng nhà cung cấp | Vẫn bị Browser Integrity Check như `pages.dev`, không sửa được 403 |
+| Workers trên tên miền riêng, tắt Browser Integrity Check trong zone | Giữ Cloudflare, tự quyết luật bảo mật | Phải có tên miền; A1 đã chốt không mua |
+| **Netlify bậc miễn phí** | `urllib` mặc định nhận 200; không cần tên miền | Deploy tay bằng Netlify CLI vì chưa kết nối được kho của tổ chức; bản chạy không tự theo `main`; team mới mặc định bật đăng nhập Netlify cho site, phải tắt riêng cho site này |
+
+**Quyết định.** Chuyển bản chạy sang Netlify tại `https://homestay-se100.netlify.app/`, theo A1 bước 2 của kế hoạch Gói 6. Đã kiểm ngày 23/11 trước khi đổi README:
+- `urllib` mặc định 200;
+- `curl` với ba User-Agent (`curl/8`, `Mozilla/5.0`, `Python-urllib/3.12`) đều 200;
+- trang chủ (tải 9 phòng từ Supabase), tìm phòng, `#staff-login`, `#manager-login` mở được trong trình duyệt.
+
+Bản deploy đầu là build của `main` `e29c5b2`.
+
+**Hệ quả.**
+- Mỗi lần cần cập nhật bản chạy (nhất là commit gắn `goi-6`): build `src/ui` đúng commit đó trên clone sạch, với `src/ui/.env.local` chỉ có `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY`; chạy `npx netlify-cli deploy --prod --no-build --site homestay-se100 --dir src/ui/dist --message "<commit>"`; ghi commit đã deploy vào issue của việc. Không đưa khóa service role vào bản build.
+- Bước `build:reviews` trong `.github/workflows/ci.yml` dùng `VITE_MAIN_SITE_URL` là URL này; đổi `Bản chạy:` thì đổi cả dòng đó.
+- Bản build đánh giá riêng (`dist-reviews`) chưa được deploy lên Netlify.
+- Dự án Cloudflare Pages cũ chưa gỡ; không dùng làm bản chạy nộp.
+- Nếu sau này có tên miền riêng, hoặc Netlify kết nối được kho để tự deploy, ghi lại vào mục này.

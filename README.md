@@ -14,7 +14,7 @@
 
 ## URL
 
-- Bản chạy: https://homestay-se100.pages.dev/
+- Bản chạy: https://homestay-se100.netlify.app/
 - Pipeline: xem tab Actions
 
 ## Thành viên
