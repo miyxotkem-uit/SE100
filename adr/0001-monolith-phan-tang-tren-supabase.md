@@ -63,5 +63,6 @@ Bản deploy đầu là build của `main` `e29c5b2`.
 - Mỗi lần cần cập nhật bản chạy (nhất là commit gắn `goi-6`): build `src/ui` đúng commit đó trên clone sạch, với `src/ui/.env.local` chỉ có `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY`; chạy `npx netlify-cli deploy --prod --no-build --site homestay-se100 --dir src/ui/dist --message "<commit>"`; ghi commit đã deploy vào issue của việc. Không đưa khóa service role vào bản build.
 - Bước `build:reviews` trong `.github/workflows/ci.yml` dùng `VITE_MAIN_SITE_URL` là URL này; đổi `Bản chạy:` thì đổi cả dòng đó.
 - Bản build đánh giá riêng (`dist-reviews`) chưa được deploy lên Netlify.
-- Dự án Cloudflare Pages cũ chưa gỡ; không dùng làm bản chạy nộp.
+- `src/ui/public/_redirects` (`/* /index.html 200`) trả `index.html` cho đường dẫn lạ trên Netlify, giữ hành vi SPA mặc định của Cloudflare Pages. Cloudflare Pages cũng đọc `_redirects`; luật này chỉ lặp lại [hành vi SPA mặc định của Pages](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering) nhưng chưa được kiểm trên Pages, nên khi rollback phải mở thử `/` và `/abc` trên `pages.dev`.
+- Dự án Cloudflare Pages cũ (`https://homestay-se100.pages.dev/`) giữ nguyên để rollback, không dùng làm bản chạy nộp. Rollback: đổi dòng `Bản chạy:` của README và `VITE_MAIN_SITE_URL` trong `ci.yml` về URL đó; mục URL của `kiem_moc` M5 sẽ lại trả 403.
 - Nếu sau này có tên miền riêng, hoặc Netlify kết nối được kho để tự deploy, ghi lại vào mục này.

@@ -53,6 +53,7 @@ jobs:
           npx --yes jscpd src --min-tokens 30 --reporters console || true
           echo "Ghi con số vào docs/trung-lap.md và so với lần đo tuần 3."
 
-  # Deploy: Cloudflare Pages và Netlify tự deploy khi push vào main — không
-  # cần bước ở đây. Nếu tự deploy thì thêm job dưới và đặt secret trong
+  # Deploy: bản chạy trên Netlify deploy tay bằng Netlify CLI (xem ADR-0001,
+  # mục "Bổ sung 23/11/2026"); dự án Cloudflare Pages cũ giữ lại để rollback.
+  # Workflow này không deploy. Nếu tự deploy thì thêm job dưới và đặt secret trong
   # Settings → Secrets and variables → Actions. KHÔNG commit khoá vào repo.
