@@ -719,7 +719,7 @@ function BookingDetail({ booking, rooms, close, update, working = false, inline 
   )
 }
 
-function Revenue({ bookings, report, roomName, onSelect }) {
+export function Revenue({ bookings, report, roomName, onSelect }) {
   const excludedIds = new Set((report?.excludedBookings || []).map((item) => item.id))
   const confirmed = revenueBookings(bookings, report)
   const excluded = bookings.filter((booking) => excludedIds.has(booking.id))
@@ -744,14 +744,14 @@ function Revenue({ bookings, report, roomName, onSelect }) {
       </div>
 
       <div className="staff-metrics">
-        <Metric label={excluded.length ? 'Giá trị đơn hợp lệ (tạm tính)' : 'Tổng giá trị đơn hiệu lực'} value={value} detail={`${confirmed.length} đơn đã xác nhận/hoàn tất`} />
+        <Metric label={excluded.length ? 'Giá trị đơn hợp lệ (tạm tính)' : 'Tổng giá trị đơn hiệu lực'} value={value} detail={`${report?.revenue?.soDonHieuLuc ?? '—'} đơn đã xác nhận/hoàn tất`} />
         <Metric label="Chờ thanh toán cọc" value={pending} detail={`${bookings.filter((b) => b.status === 'cho_thanh_toan').length} đơn`} />
         <Metric label="Đã hủy" value={bookings.filter(cancelled).length} detail="Không tính vào tổng doanh thu" />
       </div>
 
       <section className="staff-panel">
         <PanelTitle
-          eyebrow="TỔNG HỢP ĐƠN HIỆU LỰC"
+          eyebrow="ĐƠN SINH DOANH THU (GỒM VẮNG MẶT)"
           title="Chi tiết đơn sinh doanh thu"
           action="⬇ Xuất Excel"
           onAction={() => exportBookingsToExcel(confirmed, 'bao-cao-doanh-thu.csv', roomName, revenueAmounts)}

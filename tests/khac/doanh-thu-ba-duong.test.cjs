@@ -93,6 +93,27 @@ test('#160: CSV bao-cao-doanh-thu có đơn no_show với phải thu/thực thu 
   assert.deepEqual(cot('B'), ['1500000', '950000', '550000'])
 })
 
+test('#160: thẻ doanh thu đếm theo soDonHieuLuc (1), còn bảng và CSV có cả đơn hiệu lực lẫn no_show', async () => {
+  const React = uiRequire('react')
+  const { renderToStaticMarkup } = uiRequire('react-dom/server')
+  const bookings = [nen[0], noShow]
+  const { report } = await baDuong(bookings)
+  assert.equal(report.revenue.soDonHieuLuc, 1)
+
+  const html = renderToStaticMarkup(React.createElement(portal.Revenue, { bookings, report, roomName: (id) => id, onSelect() {} }))
+  assert.match(html, /<small>1 đơn đã xác nhận\/hoàn tất<\/small>/)
+  assert.equal(html.match(/staff-row-open/g).length, 2)
+  assert.match(html, /ĐƠN SINH DOANH THU \(GỒM VẮNG MẶT\)/)
+
+  let csv = null
+  globalThis.window = { alert: (msg) => assert.fail(msg) }
+  globalThis.Blob = class { constructor(parts) { csv = parts.join('') } }
+  globalThis.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }
+  globalThis.document = { createElement: () => ({ setAttribute() {}, click() {} }), body: { appendChild() {}, removeChild() {} } }
+  portal.exportBookingsToExcel(ops.revenueBookings(bookings, report), 'bao-cao-doanh-thu.csv', (id) => id, ops.revenueAmounts)
+  assert.deepEqual(csv.split('\r\n').slice(1).map((line) => line.split(',')[0]), ['"A"', '"NS"'])
+})
+
 test('#160: repository không suy cọc 30% và không mặc định đơn đã nhận/trả phòng là thu đủ', async () => {
   const repo = new QuanLyRepository()
   repo.docDanhSachDonDatPhong = async () => [
