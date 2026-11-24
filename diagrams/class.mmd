@@ -157,20 +157,20 @@ classDiagram
   }
 
   class createReviewRpcApi {
-    +getContext(bookingCode, token)
-    +list(roomId, boLoc, trang)
-    +submit(bookingCode, token, rating, comment)
-    +createInvitation(bookingId, accessToken)
+    +getContext(input)
+    +list(input)
+    +submit(input)
+    +createInvitation(input)
   }
-  note for createReviewRpcApi "Hàm tạo trong src/ui/review-rpc.js, trả đối tượng gọi RPC"
+  note for createReviewRpcApi "Hàm tạo trong src/ui/review-rpc.js, trả đối tượng gọi RPC.<br/>Mỗi hàm nhận một object: getContext { bookingCode, token }, list { roomId, rating, sort, page, pageSize },<br/>submit { bookingCode, token, rating, comment }, createInvitation { bookingId, accessToken }"
 
   class createReviewOperations {
-    +getContext(bookingCode, token)
-    +list(roomId, boLoc, trang)
-    +submit(bookingCode, token, rating, comment)
-    +createInvitation(bookingId, accessToken)
+    +getContext(input)
+    +list(input)
+    +submit(input)
+    +createInvitation(input)
   }
-  note for createReviewOperations "Hàm tạo trong src/ui/review-operations.js, nhận createReviewRpcApi làm repository"
+  note for createReviewOperations "Hàm tạo trong src/ui/review-operations.js, nhận createReviewRpcApi làm repository.<br/>input cùng dạng object với createReviewRpcApi; submit gọi lại getContext trước khi kiểm luật"
 
   class ReviewPage
   class RoomReviews
@@ -184,7 +184,7 @@ classDiagram
   class checkOut {
     +checkOut(id, options)
   }
-  note for checkoutQuote "Ba hàm xuất từ src/ui/staff-operations.js, StaffPortal.jsx import trực tiếp"
+  note for checkoutQuote "Ba trong các hàm xuất từ src/ui/staff-operations.js, StaffPortal.jsx import trực tiếp"
   class LuatNhanVienService {
     +xacNhanCheckIn(thongTin)
     +tinhPhuThuCheckOutTre(gia, thoiDiem, ngayTra, tiLe, thanhToan)
@@ -257,7 +257,9 @@ classDiagram
   StaffPortal --> checkIn : nhận phòng
   StaffPortal --> checkoutQuote : báo giá trả phòng
   StaffPortal --> checkOut : trả phòng
+  checkIn --> LuatNhanVienService : xác nhận nhận phòng, phụ thu sớm
   checkoutQuote --> LuatNhanVienService : tính phụ thu BR-03
+  checkOut --> LuatNhanVienService : xác nhận trả phòng, tính lại phụ thu trễ
   LuatNhanVienService ..> chinh-sach-dat-phong : mốc UTC+07 và quyền lợi
   StaffPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
   ManagerPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
