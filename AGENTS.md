@@ -39,6 +39,7 @@ Hỏi lại nếu: <chỗ chưa rõ thì dừng và hỏi>
 - Mỗi quyết định kiến trúc một tệp trong `adr/`, theo mẫu `adr/0000-mau.md`; xử lý phiếu thay đổi theo `adr/0000-mau-xu-ly-phieu.md`.
 - Không commit khoá API, mật khẩu, tệp `.env`.
 - Không sửa `.github/`, `scripts/`, `THANH-VIEN.md` và phiếu đã sinh trong `phieu-thay-doi/`.
+- Được bật workflow CI riêng từ vi-du-ci.yml.tat; không sửa kiem-pr.yml, kiem-goi.yml.
 - Commit message tiếng Việt hoặc Anh, một dòng, nói **vì sao** chứ không phải cái gì.
 
 ## Kiến trúc

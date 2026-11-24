@@ -1,0 +1,59 @@
+# Pipeline mẫu — bật ở tuần 13 (TH6, Gói 6)
+#
+# CÁCH BẬT: đổi tên tệp này thành `vi-du-ci.yml` (bỏ đuôi .tat), rồi sửa cho
+# khớp ngôn ngữ nhóm đang dùng. Kiểm Gói 6 đòi có ÍT NHẤT MỘT workflow riêng
+# ngoài kiem-pr.yml và kiem-goi.yml — đây là tệp đó. Không có laptop để chạy
+# test thì bật sớm hơn cũng được: mỗi lần đẩy commit lên PR, tab Checks chạy test.
+#
+# Bốn bước của một pipeline tối thiểu: kiểm định dạng → chạy kiểm thử →
+# dựng bản build → deploy bản xem trước. Nhóm nào chưa có test thì bỏ bước 2
+# và ghi vào ADR vì sao — nhưng đến Gói 6 nên có ít nhất một test cho luật
+# nghiệp vụ lõi (tests/luat/).
+#
+# N02 (#167): đổi tên thành `ci.yml` theo kế hoạch Gói 6 (A2). Chỉ giữ khối Node;
+# test chạy offline qua tests/support/td02-offline.cjs (không đọc .env, không
+# gọi mạng, không ghi CSDL thật). Không dùng secret. Bỏ job dot-bien (tự chọn).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  kiem-tra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # --- Node / JavaScript ---
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm ci --prefix src/ui
+      - name: Kiểm định dạng
+        run: npx --yes prettier --check "src/**/*.{js,ts,html,css}" || echo "::warning::Định dạng chưa chuẩn"
+      - name: Build TypeScript
+        run: npm run build
+      - name: Chạy kiểm thử
+        run: node --experimental-strip-types --require ./tests/support/td02-offline.cjs --test
+      - name: Dựng bản build
+        run: npm run build --prefix src/ui
+      - name: Dựng bản build đánh giá
+        # URL công khai ở dòng "Bản chạy:" của README, không phải secret; chỉ dùng dựng link về website chính.
+        env:
+          VITE_MAIN_SITE_URL: https://homestay-se100.netlify.app/
+        run: npm run build:reviews --prefix src/ui
+
+      - name: Đo trùng lặp mã
+        run: |
+          npx --yes jscpd src --min-tokens 30 --reporters console || true
+          echo "Ghi con số vào docs/trung-lap.md và so với lần đo tuần 3."
+
+  # Deploy: bản chạy trên Netlify deploy tay bằng Netlify CLI (xem ADR-0001,
+  # mục "Bổ sung 23/11/2026"); dự án Cloudflare Pages cũ giữ lại để rollback.
+  # Workflow này không deploy. Nếu tự deploy thì thêm job dưới và đặt secret trong
+  # Settings → Secrets and variables → Actions. KHÔNG commit khoá vào repo.
