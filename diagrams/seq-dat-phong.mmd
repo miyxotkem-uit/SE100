@@ -5,8 +5,9 @@ actor KhachHang as Khách hàng
 actor ChuNha as Chủ homestay
 participant DatPhongUseCase
 participant LuatDatPhongService
-participant LuatHanMucDonTD02
-participant LuatTuoiDuLieuPhong
+participant chuanHoaSoDienThoai
+participant kiemTraTaoDonTheoHanMuc
+participant danhGiaTuoiDuLieuPhong
 participant PhongRepository
 participant DatPhongRepository
 participant Supabase
@@ -36,7 +37,7 @@ KhachHang->>DatPhongUseCase: datPhong(req)
 DatPhongUseCase->>LuatDatPhongService: kiemTraNgay(ngayNhan, ngayTra, homNay)
 DatPhongUseCase->>PhongRepository: docPhongTheoId(roomId) cho từng phòng
 PhongRepository-->>DatPhongUseCase: Phòng kèm fetched_at, hoặc null
-DatPhongUseCase->>LuatTuoiDuLieuPhong: danhGiaTuoiDuLieuPhong(fetched_at, hienTai)
+DatPhongUseCase->>danhGiaTuoiDuLieuPhong: danhGiaTuoiDuLieuPhong(fetched_at, hienTai)
 alt Không có thời điểm tải hoặc bản sao trống
     DatPhongUseCase-->>KhachHang: Lỗi "Không tải được dữ liệu phòng", không gọi lưu đơn
 else Có phòng tải quá 1 giờ
@@ -45,16 +46,16 @@ end
 Note over KhachHang,Supabase: Đường UI App.jsx → guestBookingClient.save(record, { create: true }) kiểm cùng luật trên rooms_fetched_at trước POST bookings.<br/>Kiểm tại CSDL trong giao dịch ghi thuộc #132, chưa có.
 DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
 DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
-DatPhongUseCase->>LuatHanMucDonTD02: chuanHoaSoDienThoai(guestPhone)
+DatPhongUseCase->>chuanHoaSoDienThoai: chuanHoaSoDienThoai(guestPhone)
 DatPhongUseCase->>DatPhongRepository: demDonMoTheoSoDienThoai(phone)
 DatPhongRepository->>Supabase: SELECT đơn mở theo số điện thoại
 DatPhongRepository-->>DatPhongUseCase: Số đơn mở, loại hold hết hạn chưa biên nhận
-DatPhongUseCase->>LuatHanMucDonTD02: kiemTraTaoDonTheoHanMuc(phone, soDonMo, adminOverrideCode)
+DatPhongUseCase->>kiemTraTaoDonTheoHanMuc: kiemTraTaoDonTheoHanMuc(phone, soDonMo, adminOverrideCode)
 alt Đã có ít nhất 3 đơn mở và thiếu mã
-    LuatHanMucDonTD02-->>DatPhongUseCase: Từ chối, thông báo tối đa 3 đơn
+    kiemTraTaoDonTheoHanMuc-->>DatPhongUseCase: Từ chối, thông báo tối đa 3 đơn
     DatPhongUseCase-->>KhachHang: Báo lỗi, không gọi lưu đơn
 else Dưới hạn mức hoặc có mã cần CSDL xác minh
-    LuatHanMucDonTD02-->>DatPhongUseCase: Kết quả kiểm sớm và mã đã trim nếu cần
+    kiemTraTaoDonTheoHanMuc-->>DatPhongUseCase: Kết quả kiểm sớm và mã đã trim nếu cần
     DatPhongUseCase->>DatPhongRepository: luuDonDatPhong(donChoThanhToan)
     DatPhongRepository->>Supabase: INSERT cho_thanh_toan, deposit_paid=0, admin_override_code
     Note over Supabase: Trigger dọn hold quá hạn, khóa số điện thoại và đếm lại.<br/>Nếu cần thì xác minh/tiêu mã cùng giao dịch (TD-02). Mọi đường INSERT/UPDATE phải chịu kiểm tra này.
@@ -75,6 +76,7 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
     DatPhongUseCase->>DatPhongRepository: docDatPhongTheoMa(bookingCode)
     DatPhongRepository-->>DatPhongUseCase: Đơn và thời điểm bắt đầu giữ
     alt VNPAY thành công đã được xác thực
+        Note over DatPhongUseCase,DatPhongRepository: Thiết kế: chưa có mã tích hợp VNPAY trong kho.
         DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, soTien, cho_thanh_toan)
         DatPhongUseCase-->>KhachHang: Đã xác nhận
     else Chuyển khoản có biên nhận
@@ -92,7 +94,7 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
         end
     end
 else Đủ 15 phút chưa thanh toán hoặc tiếp nhận biên nhận
-    Note over DatPhongUseCase: Scheduler gọi xuLyDonQuaHan(hienTai)
+    Note over DatPhongUseCase: Scheduler gọi xuLyDonQuaHan(hienTai)<br/>Thiết kế: chưa có lịch chạy gọi điểm vào này (#131, #132).
     DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_huy, lyDo, cho_thanh_toan)
     Note over DatPhongRepository,Supabase: Nhả lịch
 end

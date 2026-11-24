@@ -1,30 +1,35 @@
 sequenceDiagram
+%% Phụ trách: N02-B
     actor LT as Nhân viên lễ tân
     actor KH as Khách hàng
     participant StaffPortal
     participant ReviewPage
     participant RoomReviews
-    participant ReviewOperations
+    participant createReviewOperations
     participant LuatDanhGiaService
-    participant ReviewRpcAdapter
+    participant createReviewRpcApi
     participant Supabase
     LT->>StaffPortal: Tạo lời mời cho đơn đã trả phòng
-    StaffPortal->>ReviewOperations: createInvitation(bookingId, accessToken)
-    ReviewOperations->>ReviewRpcAdapter: createInvitation(bookingId, accessToken)
-    ReviewRpcAdapter->>Supabase: RPC review_create_invitation
+    StaffPortal->>createReviewOperations: createInvitation({ bookingId, accessToken })
+    createReviewOperations->>createReviewRpcApi: createInvitation({ bookingId, accessToken })
+    createReviewRpcApi->>Supabase: RPC review_create_invitation
     Supabase->>Supabase: Kiểm vai trò, trạng thái và lưu hash token
     Supabase-->>StaffPortal: Token một lần hiển thị trong link xem trước
     KH->>ReviewPage: Mở link bookingCode + token
-    ReviewPage->>ReviewOperations: getContext(bookingCode, token)
-    ReviewOperations->>ReviewRpcAdapter: getContext(bookingCode, token)
-    ReviewRpcAdapter->>Supabase: RPC review_context
-    Supabase-->>ReviewPage: Đơn đã trả phòng và đánh giá nếu có
+    ReviewPage->>createReviewOperations: getContext({ bookingCode, token })
+    createReviewOperations->>createReviewRpcApi: getContext({ bookingCode, token })
+    createReviewRpcApi->>Supabase: RPC review_context
+    Supabase-->>createReviewOperations: Đơn và đánh giá nếu có
+    createReviewOperations->>LuatDanhGiaService: kiemTraDuocPhepDanhGia(trangThai, false)
+    createReviewOperations-->>ReviewPage: Đơn đã trả phòng và đánh giá nếu có
     KH->>ReviewPage: Chọn sao, nhập bình luận, gửi
-    ReviewPage->>ReviewOperations: submit(bookingCode, token, rating, comment)
-    ReviewOperations->>LuatDanhGiaService: kiemTraDuocPhepDanhGia(trangThai, daCoDanhGia)
-    ReviewOperations->>LuatDanhGiaService: kiemTraHopLeYeuCau(yeuCau)
-    ReviewOperations->>ReviewRpcAdapter: submit(bookingCode, token, rating, comment)
-    ReviewRpcAdapter->>Supabase: RPC review_submit
+    ReviewPage->>createReviewOperations: submit({ bookingCode, token, rating, comment })
+    createReviewOperations->>createReviewOperations: getContext({ bookingCode, token })
+    Note over createReviewOperations,Supabase: Lặp lại bước getContext ở trên: RPC review_context và kiemTraDuocPhepDanhGia(trangThai, false)
+    createReviewOperations->>LuatDanhGiaService: kiemTraDuocPhepDanhGia(trangThai, daCoDanhGia)
+    createReviewOperations->>LuatDanhGiaService: kiemTraHopLeYeuCau({ rating, comment })
+    createReviewOperations->>createReviewRpcApi: submit({ bookingCode, token, rating, comment })
+    createReviewRpcApi->>Supabase: RPC review_submit
     Supabase->>Supabase: Khóa đơn, xác minh token, trạng thái, UNIQUE booking_id
     alt Lưu thành công
         Supabase-->>ReviewPage: Đánh giá đã lưu
@@ -34,7 +39,7 @@ sequenceDiagram
         ReviewPage-->>KH: Hiện lỗi, không báo thành công
     end
     KH->>RoomReviews: Mở danh sách hoặc chi tiết phòng
-    RoomReviews->>ReviewOperations: list(roomId, bộ lọc, trang)
-    ReviewOperations->>ReviewRpcAdapter: list(roomId, bộ lọc, trang)
-    ReviewRpcAdapter->>Supabase: RPC review_list
+    RoomReviews->>createReviewOperations: list({ roomId, rating, sort, page, pageSize })
+    createReviewOperations->>createReviewRpcApi: list({ roomId, rating, sort, page, pageSize })
+    createReviewRpcApi->>Supabase: RPC review_list
     Supabase-->>RoomReviews: Nhận xét và thống kê toàn phòng
