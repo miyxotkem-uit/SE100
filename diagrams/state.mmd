@@ -6,6 +6,7 @@ stateDiagram-v2
     state "Đã xác nhận (da_dat)" as DaXacNhan
     state "Đã nhận phòng (da_nhan_phong)" as DangO
     state "Hoàn thành (da_tra_phong)" as HoanThanh
+    state "Đã hoàn tác (da_hoan_tac)" as DaHoanTac
     state "Đã hủy (da_huy)" as DaHuy
     state "Vắng mặt (no_show)" as VangMat
 
@@ -32,6 +33,7 @@ stateDiagram-v2
     DaXacNhan --> VangMat: Sau 18h ngày nhận, chưa check-in và cọc 30% / Nhả lịch, không hoàn cọc
     DaXacNhan --> HoanThanh: Trả đủ 100%, không check-in và đến giờ checkout / Kết thúc giữ lịch
     DangO --> HoanThanh: Lễ tân xác nhận checkout (FR-12)
+    HoanThanh --> DaHoanTac: Quản lý hoàn tác trong khung kể từ completed_at (TD-13)
 
     note left of DaXacNhan
         BR-01 tính theo 14h ngày nhận, giờ Việt Nam.
@@ -48,11 +50,18 @@ stateDiagram-v2
     end note
     note right of HoanThanh
         FR-06: cho phép đánh giá sau khi hoàn thành.
+        TD-13: CSDL ghi completed_at khi đơn vào trạng thái này.
+    end note
+    note right of DaHoanTac
+        TD-13: trạng thái kết thúc, mỗi đơn chỉ hoàn tác một lần.
+        Lịch đã nhả giữ nguyên, kể cả lịch đã cấp cho đơn khác.
+        Khoản hoàn theo dõi riêng qua refund_status.
     end note
     note right of DaHuy
         Theo dõi hoàn tiền riêng qua refund_status.
         Kết thúc đơn không đồng nghĩa đã chuyển tiền hoàn.
     end note
     HoanThanh --> [*]
+    DaHoanTac --> [*]
     DaHuy --> [*]
     VangMat --> [*]

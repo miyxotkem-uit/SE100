@@ -34,6 +34,16 @@ _Mốc M1. Script CI kiểm: ≥ 3 tác nhân, ≥ 6 FR, ≥ 3 NFR, ≥ 1 BR, v�
 
 &nbsp;
 
+### TD-13 · Hoàn tác đơn đã hoàn tất
+
+Đặc tả đã chốt cho [#147](https://github.com/uit-se100-2026-hk1/se100-N02/issues/147), chờ hiện thực theo [ADR-0004](../adr/0004-xu-ly-TD-13.md).
+
+- Quản lý (`manager`) cung cấp lý do và gọi RPC hoàn tác cho đơn `da_tra_phong` có mốc `completed_at` trong khung cho phép. CSDL kiểm quyền theo phiên xác thực, giới hạn mỗi đơn một lần và lưu mã người thực hiện, thời điểm, lý do. Yêu cầu quá hạn, thiếu mốc, thiếu quyền hoặc thiếu lý do bị từ chối, dữ liệu giữ nguyên.
+- Khung mặc định là **7 ngày** kể từ `completed_at`. Chỉ quản lý được đổi khung qua RPC. CSDL dùng `CHECK` giới hạn **1–30 ngày**, nhận cả hai đầu mút. Khung mới có hiệu lực ngay, kèm mã người đổi và thời điểm, không cần triển khai lại.
+- Đơn hoàn tác chuyển sang `da_hoan_tac` và kết thúc. Đơn không hoàn tất lại, không chiếm lịch và không khôi phục lịch đã nhả. Lịch của các đơn khác giữ nguyên, kể cả đơn phòng đơn và combo (BR-04).
+- Luồng tiếp nhận tài khoản và xác nhận hoàn tiền áp dụng cho cả `da_huy` và `da_hoan_tac`. TD-13 lấy toàn bộ tiền thực thu gồm cọc hoặc khoản trả đủ và phụ thu đã thu lúc checkout làm khoản phải hoàn ban đầu. Quản lý ghi khoản khấu trừ kèm lý do nếu có. Báo cáo và CSV (FR-10) giữ khoản thu gốc, tách số phải hoàn và số đã hoàn. Thu ròng giảm đúng một lần sau khi xác nhận đã hoàn và có mã giao dịch.
+- TD-13 dừng cấp hoặc dùng lời mời đánh giá của đơn, loại bài đã công bố khỏi danh sách và số liệu công khai (FR-06), đồng thời giữ bản ghi gốc để đối soát. Link đã chia sẻ hiển thị ngày hoàn tác và lời mời hết hiệu lực.
+
 ## Yêu cầu phi chức năng
 
 | \#     | Chỉ số                             | Ngưỡng                          | Điều kiện đo                                                                                     | Cách đo                                                                         | Ảnh hưởng tới thiết kế nào                                                                                                                        |

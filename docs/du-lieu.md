@@ -100,7 +100,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | created_at | TIMESTAMPTZ | NOW() | Bắt đầu hạn giữ 15 phút của đơn chờ thanh toán |
 | actual_check_in, actual_check_out | TIMESTAMPTZ | | Thời điểm thực tế do lễ tân xác nhận |
 | identity_path | TEXT | NULL | Đường dẫn đối tượng ảnh giấy tờ trong bucket riêng `guest-identification`; không lưu ảnh hay URL đã ký trong cột này |
-| completed_at | TIMESTAMPTZ | | Kết thúc giữ phòng của đơn trả đủ mà khách không đến; không giả tạo `actual_check_in` |
+| completed_at | TIMESTAMPTZ | | Hiện tác vụ nền ghi khi kết thúc giữ phòng cho đơn trả đủ không đến. TD-13 sẽ dùng cột này làm mốc chung của mọi đường hoàn tất, xem mục 8 |
 | cancelled_at, cancellation_reason | TIMESTAMPTZ, TEXT | | Thời điểm, lý do hủy / hết hạn / no-show / quản lý từ chối chuyển khoản |
 
 ### Hoàn tiền
@@ -136,7 +136,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 
 ## 4. Giá trị trạng thái
 
-`status` (kiểu `TrangThaiDatPhong` trong `src/domain/chinh-sach-dat-phong.ts`):
+`status` (kiểu `TrangThaiDatPhong` trong `src/domain/chinh-sach-dat-phong.ts`). Dòng ghi TD-13 mô tả trạng thái đã chốt cho #147:
 
 | Giá trị | Ý nghĩa | Chiếm lịch phòng |
 |---|---|---|
@@ -145,6 +145,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | da_dat | Đã xác nhận thanh toán/cọc | Có |
 | da_nhan_phong | Đã check-in | Có |
 | da_tra_phong | Đã check-out, hoặc đơn trả đủ không đến (kèm `completed_at`) | Không |
+| da_hoan_tac (TD-13) | Đơn `da_tra_phong` đã hoàn tác. Trạng thái kết thúc, không hoàn tất lại | Không, giữ nguyên lịch đã nhả và lịch đã cấp cho đơn khác |
 | da_huy | Đã hủy hoặc hết hạn giữ | Không |
 | no_show | Đơn cọc 30% không đến sau 18:00 ngày nhận | Không |
 
@@ -171,6 +172,15 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | Cập nhật đơn có điều kiện trạng thái cũ (tránh hai người sửa cùng lúc) | `conditionalBookingUpdate` (`staff-client.js`), tham số `expectedStatus` của `DatPhongRepository.capNhatTrangThai` |
 
 Dữ liệu hủy kiểu cũ: một số đơn lưu JSON (`bank`, `accountNumber`, `accountHolder`, `receivedAt`, `refundStatus`…) sau chuỗi `[CANCEL_META]:` trong `guest_note`. `huyPhongRepository.js`, `refund-account.js` và trigger hoàn tiền vẫn đọc phần này; đơn mới ghi vào các cột `refund_*`.
+
+### TD-13 · Giao kèo dữ liệu đã chốt cho #147
+
+| Dữ liệu hoặc bất biến | Thiết kế thực thi theo ADR-0004 |
+|---|---|
+| Mốc hoàn tất | Migration mới thêm `bookings.completed_at` kiểu `TIMESTAMPTZ` nếu thiếu, điền từ `actual_check_out` khi `completed_at` còn trống. Trigger `BEFORE UPDATE` ghi `now()` khi đơn chuyển sang `da_tra_phong` từ bất kỳ đường hoàn tất nào. Đơn cũ thiếu cả hai mốc bị từ chối hoàn tác và đưa vào đối soát. |
+| Khung thời gian | Bảng cấu hình một dòng, mặc định 7 ngày, có `CHECK` từ 1 đến 30 ngày. Chỉ `manager` được đổi qua RPC kiểm `auth.uid()` và vai trò của phiên. Lưu mã người đổi, thời điểm và dùng giá trị mới ngay khi xử lý yêu cầu. |
+| Trạng thái và dấu vết hoàn tác | RPC dành cho `manager` khóa đơn trong giao dịch, kiểm mốc, thời hạn và lý do rồi chuyển sang `da_hoan_tac`. Bảng dấu vết có `UNIQUE(booking_id)`, ghi người thực hiện, thời điểm, lý do và đơn từng được cấp lời mời hay chưa. CSDL từ chối hoàn tất lại hoặc ghi trực tiếp từ phiên khách để hủy hay ghi đè thông tin hoàn tiền. |
+| Hoàn tiền và đối soát | Mở luồng hoàn tiền hiện có cho cả `da_huy` và `da_hoan_tac`. Khi hoàn tác, lưu toàn bộ tiền thực thu vào `refund_amount` và đặt `refund_status = cho_cap_nhat_tai_khoan`. Giữ quy tắc tiếp nhận tài khoản một lần theo đường hợp lệ. Lưu `refund_deduction` kèm lý do nếu có. Chỉ tính giảm thu ròng khi `refund_status = da_hoan_tien` và có `refund_transaction_code`. |
 
 ## 6. Quyền truy cập (RLS)
 
@@ -212,7 +222,7 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 ## 8. Lệch giữa mã và schema (cần xử lý)
 
 - #129 đồng bộ tiếp nhận và duyệt chuyển khoản thành `cho_duyet_coc`. Migration `20261118_transfer_receipts.sql` tạo bucket riêng tư `booking-receipts`, kiểm tệp và hạn giữ trong trigger, chỉ cho quản lý ghi tiền lúc duyệt. Cần áp dụng migration trên môi trường kiểm thử sau review để nghiệm thu quyền thật.
-- `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`, nhưng khối `ALTER TABLE bookings ADD COLUMN IF NOT EXISTS` ở cuối tệp và các migration chưa bổ sung cột này cho bảng được dựng từ trước. Chỉ chạy khối `ALTER TABLE` hiện tại sẽ không thêm `completed_at` cho bảng cũ; cần migration bổ sung riêng sau khi nhóm review.
+- `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`. Khối `ALTER TABLE` hiện có và các migration chưa bổ sung cột cho bảng dựng từ trước. Phần CSDL của #147 sẽ thêm migration riêng và điền mốc cho dữ liệu cũ theo giao kèo TD-13 ở mục 5.
 - `staff-operations.js` cần các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid`. Migration `20261118_staff_booking_settlement.sql` bổ sung chúng. CSDL kiểm thử và các CSDL đã dựng cần có migration này trước khi nghiệm thu nhận/trả phòng. Policy truy cập `bookings` và Storage vẫn theo cấu hình riêng của từng môi trường.
 - `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
