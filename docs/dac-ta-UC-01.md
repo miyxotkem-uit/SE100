@@ -42,5 +42,5 @@ Phụ trách: N02-C
 
 - DatPhongUseCase điều phối; LuatDatPhongService bảo vệ lịch, sức chứa và giá.
 - BR-04: cho_thanh_toan còn hạn, cho_duyet_coc, da_dat và da_nhan_phong đều chiếm lịch.
-- TD-02: `LuatHanMucDonTD02` chịu trách nhiệm kiểm sớm luật trên tập đơn, tách với luật của từng đơn. Use Case đọc số đếm từ repository; trạng thái `da_tra_phong`, `da_huy`, `no_show` không tính, hold hết 15 phút chưa có biên nhận được dọn khi ghi đơn. Trigger khóa theo SĐT, đếm lại và tiêu mã cùng giao dịch để bảo vệ cả REST trực tiếp và các đường tạo mẫu; mở lại đơn/đổi SĐT cũng bị kiểm. Có mã chỉ cho một lượt, không miễn hạn mức cho các lần sau.
+- TD-02: `chuanHoaSoDienThoai` và `kiemTraTaoDonTheoHanMuc` (`luat-han-muc-don.ts`) chịu trách nhiệm kiểm sớm luật trên tập đơn, tách với luật của từng đơn. Use Case đọc số đếm từ repository; trạng thái `da_tra_phong`, `da_huy`, `no_show` không tính, hold hết 15 phút chưa có biên nhận được dọn khi ghi đơn. Trigger khóa theo SĐT, đếm lại và tiêu mã cùng giao dịch để bảo vệ cả REST trực tiếp và các đường tạo mẫu; mở lại đơn/đổi SĐT cũng bị kiểm. Có mã chỉ cho một lượt, không miễn hạn mức cho các lần sau.
 - Chính sách chi tiết: docs/chinh-sach-dat-phong.md. Mốc hủy cố định 14:00 ngày nhận.

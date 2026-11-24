@@ -60,7 +60,7 @@ Truy vết: phiếu `dot1_N02_TD-02.md`, ADR-0002, hạng mục #82 và PR tích
 | Điều kiện | Kết quả và cách xử lý |
 |---|---|
 | SĐT sai định dạng | Domain/Use Case từ chối; REST bị CSDL chặn với `TD02_BAD_PHONE`. Sửa SĐT 10–11 số bắt đầu bằng 0. |
-| Đã có ít nhất 3 đơn mở, thiếu mã | `LuatHanMucDonTD02` từ chối trước lưu; trigger đếm lại và báo `TD02_LIMIT_3` nếu cần. Thông báo tối đa 3 đơn mở, không tạo rồi hủy. |
+| Đã có ít nhất 3 đơn mở, thiếu mã | `kiemTraTaoDonTheoHanMuc` từ chối trước lưu; trigger đếm lại và báo `TD02_LIMIT_3` nếu cần. Thông báo tối đa 3 đơn mở, không tạo rồi hủy. |
 | Mã sai, đã dùng hoặc khác SĐT | CSDL trả `TD02_INVALID_CODE`, rollback giao dịch; UI giữ dữ liệu form, không chuyển sang thanh toán. |
 | Lỗi đọc số đơn hoặc lỗi ghi | Trả lỗi cho người gọi, không mặc định số đếm bằng 0 hoặc giả lập lưu thành công. |
 | Không phải manager hoặc chưa đăng nhập mà cấp mã | UI chặn chế độ preview/không đủ quyền; RPC kiểm JWT thực và trả `TD02_MANAGER_ONLY` hoặc lỗi quyền. |
