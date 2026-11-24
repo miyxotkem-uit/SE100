@@ -197,15 +197,20 @@ class QuanLyRepository {
 
     for (const b of bookings) {
       const totalPrice = Number(b.total_price) || 0
-      const depositPaid = Number(b.deposit_paid !== undefined ? b.deposit_paid : Math.round(totalPrice * 0.3)) || 0
+      // Thiếu số đã lưu thì coi là 0, như manager-operations.js; không suy cọc từ tổng tiền (#160).
+      const depositPaid = Number(b.deposit_paid) || 0
+      const daNhan = depositPaid + (Number(b.additional_paid) || 0)
 
       if (this._laDonHieuLuc(b)) {
         tongDoanhThuHieuLuc += totalPrice
         soDonHieuLuc++
         tongCocDaThu += depositPaid
-        // Với đơn đã nhận phòng hoặc đã trả phòng, ghi nhận đã thu đủ; đã đặt ghi nhận tiền cọc
-        const daThuDon = (b.status === 'da_nhan_phong' || b.status === 'da_tra_phong') ? totalPrice : depositPaid
-        tongDaThu += daThuDon
+        tongDaThu += daNhan
+      } else if (b.status === 'no_show') {
+        // Không hoàn cọc: chỉ ghi tiền thực nhận, phần còn lại không thành công nợ (#160).
+        tongDoanhThuHieuLuc += daNhan
+        tongCocDaThu += depositPaid
+        tongDaThu += daNhan
       } else if (b.status === 'cho_thanh_toan') {
         choThanhToan += totalPrice
         soDonChoThanhToan++

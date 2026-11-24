@@ -7,6 +7,25 @@ const money = (value, label) => {
   if (!Number.isSafeInteger(number) || number < 0) throw new RangeError(`${label} không hợp lệ.`)
   return number
 }
+const totalWithFees = (booking) => money(booking.total_price, 'Tổng tiền')
+  + money(booking.early_checkin_fee ?? 0, 'Phụ thu nhận sớm')
+  + money(booking.late_checkout_fee ?? 0, 'Phụ thu trả trễ')
+  + money(booking.additional_fee ?? 0, 'Phụ thu phát sinh')
+
+// Đơn có dòng trong bảng/CSV doanh thu; no_show chỉ tính tiền thực nhận (#160).
+const REVENUE_STATUSES = ['da_dat', 'da_nhan_phong', 'da_tra_phong', 'no_show']
+export function revenueBookings(bookings, report) {
+  const excludedIds = new Set((report?.excludedBookings || []).map((item) => item.id))
+  return bookings.filter((booking) => !excludedIds.has(booking.id) && REVENUE_STATUSES.includes(booking.status))
+}
+
+// Phải thu / thực thu / còn nợ của một dòng CSV, cùng cách tính với tinhBaoCaoDoanhThu.
+export function revenueAmounts(booking) {
+  const received = money(booking.deposit_paid ?? 0, 'Tiền cọc') + money(booking.additional_paid ?? 0, 'Tiền thu thêm')
+  const due = booking.status === 'no_show' ? received : totalWithFees(booking)
+  return { due, received, debt: due - received }
+}
+
 const vietnamDate = (date) => new Date(date.getTime() + 7 * 3600000).toISOString().slice(0, 10)
 const nextDate = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
 
@@ -37,10 +56,7 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
       try {
         const row = {
           trangThai: booking.status,
-          total_price: money(booking.total_price, 'Tổng tiền')
-            + money(booking.early_checkin_fee ?? 0, 'Phụ thu nhận sớm')
-            + money(booking.late_checkout_fee ?? 0, 'Phụ thu trả trễ')
-            + money(booking.additional_fee ?? 0, 'Phụ thu phát sinh'),
+          total_price: totalWithFees(booking),
           tienCocDaTra: money(booking.deposit_paid ?? 0, 'Tiền cọc'),
           soTienDaThuThem: money(booking.additional_paid ?? 0, 'Tiền thu thêm'),
         }
