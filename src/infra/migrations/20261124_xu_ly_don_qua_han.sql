@@ -2,7 +2,8 @@
 -- Hold quá hạn chỉ được dọn khi cùng SĐT/phòng có giao dịch mới; pg_cron gọi hàm này mỗi phút để không cần ai bấm tay.
 -- Dịch trangThaiQuaHan (chinh-sach-dat-phong.ts) và DatPhongUseCase.xuLyDonQuaHan sang SQL, mốc theo Asia/Ho_Chi_Minh.
 -- Khác JS có chủ ý: đơn cho_thanh_toan đã có biên nhận không bị hủy (giống expire_holds_before_open_limit);
--- không ghi completed_at (C3: trigger của #147 ghi; CSDL thật chưa có cột).
+-- không ghi completed_at (C3: trigger của #147 ghi; CSDL thật chưa có cột);
+-- đơn đã có actual_check_in (đã nhận phòng nhưng trạng thái chưa đồng bộ) giữ nguyên, JS chưa kiểm điều này.
 begin;
 
 create or replace function public.xu_ly_don_qua_han(p_now timestamptz default now())
@@ -33,6 +34,9 @@ begin
       elsif p_now >= d.created_at + interval '15 minutes' and coalesce(d.receipt_url, '') !~ '\S' then
         v_next := 'da_huy';
       end if;
+    elsif d.actual_check_in is not null then
+      -- #131 chỉ tự chuyển đơn chưa nhận phòng; không tự no_show/da_tra_phong đơn khách đã đến.
+      null;
     elsif d.deposit_percent is null or d.deposit_percent not in (30, 100) then
       v_warn := 'Thiếu tỷ lệ thanh toán, cần quản lý xác minh';
     elsif (d.benefit is not null and d.benefit not in ('nhan_som', 'tra_muon'))
@@ -77,6 +81,8 @@ begin
       end;
     end if;
     if v_warn is not null then
+      -- pg_cron bỏ kết quả select; ghi vào log Postgres (Dashboard → Logs → Postgres, tìm "xu_ly_don_qua_han").
+      raise warning 'xu_ly_don_qua_han %: %', d.booking_code, v_warn;
       ma_don := d.booking_code; trang_thai := d.status; canh_bao := v_warn;
       return next;
     end if;

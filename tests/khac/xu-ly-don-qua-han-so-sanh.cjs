@@ -72,6 +72,17 @@ async function main() {
     assert.deepEqual(await chay(db, now), [])
   })
 
+  await check('lệch đã chốt (review N02-B): da_dat đã có actual_check_in, JS no_show còn SQL giữ nguyên', async () => {
+    const thayDoi = { actual_check_in: VN('2026-11-10T14:00:00') }
+    const f = await taoBoKiemThu()
+    await f.gieoDon({ ...DON_MAU, ...thayDoi })
+    await db.exec('delete from public.bookings')
+    await gieo(db, thayDoi)
+    const now = VN('2026-11-10T18:01:00')
+    assert.deepEqual(await chayJs(f, now), [['BK-131', 'no_show', null]])
+    assert.deepEqual(await chay(db, now), [])
+  })
+
   console.log(`${passed} passed, ${failed} failed`)
   if (failed) process.exitCode = 1
 }

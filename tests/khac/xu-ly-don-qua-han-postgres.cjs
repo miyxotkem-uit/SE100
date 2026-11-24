@@ -123,13 +123,37 @@ async function main() {
   })
 
   await check('đơn bị trigger từ chối chỉ thành cảnh báo, không chặn đơn khác', async () => {
-    // guard_manager_transfer từ chối chờ duyệt đã có actual_check_in chuyển no_show.
-    await gieo(db, { booking_code: 'X', status: 'cho_duyet_coc', deposit_paid: 0, actual_check_in: VN('2026-11-10T14:00:00') })
-    await gieo(db, { booking_code: 'Y' })
-    const ketQua = await chay(db, VN('2026-11-10T18:01:00'))
+    // guard_manager_transfer so mốc 18:00 với now() thật: ngày nhận năm 2099 thì trigger từ chối dù p_now đã qua mốc.
+    const ngay = { check_in: '2099-01-10', check_out: '2099-01-12' }
+    await gieo(db, { booking_code: 'X', status: 'cho_duyet_coc', deposit_paid: 0, ...ngay })
+    await gieo(db, { booking_code: 'Y', ...ngay })
+    const ketQua = await chay(db, VN('2099-01-10T18:01:00'))
     assert.deepEqual(ketQua.map((r) => [r.ma_don, r.trang_thai]).sort(), [['X', 'cho_duyet_coc'], ['Y', 'no_show']])
     assert.match(ketQua.find((r) => r.ma_don === 'X').canh_bao, /Không chuyển được trạng thái/)
     assert.equal((await docDon(db, 'X')).status, 'cho_duyet_coc')
+  })
+
+  for (const [status, thayDoi] of [
+    ['da_dat', { deposit_percent: 30 }],
+    ['da_dat', { deposit_percent: 100, deposit_paid: 2_400_000 }],
+    ['cho_duyet_coc', { deposit_percent: 30, deposit_paid: 0, receipt_url: 'BK-131/a.png' }],
+    ['cho_duyet_coc', { deposit_percent: 100, deposit_paid: 0, receipt_url: 'BK-131/a.png' }],
+  ]) {
+    await check(`${status} ${thayDoi.deposit_percent}% đã có actual_check_in: giữ nguyên sau 18:00 và sau giờ trả phòng`, async () => {
+      await gieo(db, { status, ...thayDoi, actual_check_in: VN('2026-11-10T14:00:00') })
+      const truoc = await docDon(db, 'BK-131')
+      assert.deepEqual(await chay(db, VN('2026-11-20T20:00:00')), [])
+      assert.deepEqual(await docDon(db, 'BK-131'), truoc)
+    })
+  }
+
+  await check('cảnh báo được ghi ra log Postgres (raise warning) vì pg_cron bỏ kết quả select', async () => {
+    await gieo(db, { deposit_percent: null })
+    const notices = []
+    await db.query('select * from public.xu_ly_don_qua_han($1)', [VN('2026-11-20T20:00:00')],
+      { onNotice: (n) => notices.push(n) })
+    assert.deepEqual(notices.map((n) => [n.severity, n.message]),
+      [['WARNING', 'xu_ly_don_qua_han BK-131: Thiếu tỷ lệ thanh toán, cần quản lý xác minh']])
   })
 
   await check('migration chạy lại không lỗi; không có pg_cron thì chỉ tạo hàm', async () => {
