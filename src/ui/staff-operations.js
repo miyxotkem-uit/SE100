@@ -70,7 +70,13 @@ export async function checkIn(id, file, earlyRate) {
       early_checkin_fee: result.phuThuCheckInSom,
     })
   } catch (error) {
-    try { await removeIdentity(path) } catch { /* Ảnh vẫn riêng tư; cần dọn thủ công nếu xóa lỗi. */ }
+    // Phản hồi 4xx xác nhận PATCH bị từ chối. Với lỗi chưa rõ kết quả, đọc lại đơn.
+    const rejected = error.status >= 400 && error.status < 500
+    const current = rejected ? null : await readBooking(id).catch(() => null)
+    if (current?.identity_path === path) return current
+    if (rejected || (current && current.status !== booking.status)) {
+      await removeIdentity(path).catch(() => {})
+    }
     throw error
   }
 }

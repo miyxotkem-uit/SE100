@@ -1,8 +1,6 @@
 import './CancellationFooter.css'
 
-export default function CancellationFooter({
-  bookingCode = 'KN-261024-084',
-}) {
+export default function CancellationFooter() {
   return (
     <footer className="cancellation-footer">
       <div className="footer-security-bar">
@@ -16,9 +14,6 @@ export default function CancellationFooter({
       <div className="footer-bottom-bar">
         <span className="footer-copyright">
           © Knock Homestay · Một khoảng nghỉ riêng, theo nhịp của bạn.
-        </span>
-        <span className="footer-demo-link">
-          Link mẫu: /dat-phong/{bookingCode}/huy?token=••••••••
         </span>
       </div>
     </footer>

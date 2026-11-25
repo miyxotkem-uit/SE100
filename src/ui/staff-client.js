@@ -27,11 +27,22 @@ function currentSession() {
   return null
 }
 
-function expireSession() {
+// Chỉ dùng để chọn màn hình. Mỗi yêu cầu vẫn xác minh phiên qua Auth.
+export function storedStaffUser() {
+  try {
+    const session = currentSession()?.session
+    return session?.access_token && staffRole(session.user)
+      && (Number(session.expires_at) > Date.now() || session.refresh_token) ? session.user : null
+  } catch { return null }
+}
+
+function expireSession(status) {
   localStorage.removeItem(SESSION_KEY)
   sessionStorage.removeItem(SESSION_KEY)
   window.dispatchEvent(new Event('staff-auth-expired'))
-  throw new Error('Phiên nhân viên đã hết hạn. Vui lòng đăng nhập lại.')
+  const error = new Error('Phiên nhân viên đã hết hạn. Vui lòng đăng nhập lại.')
+  error.status = status
+  throw error
 }
 
 async function accessToken(requireManager = false) {
@@ -78,7 +89,7 @@ async function request(path, options = {}) {
     ...options,
     headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, ...options.headers },
   })
-  if (response.status === 401) expireSession()
+  if (response.status === 401) expireSession(response.status)
   if (!response.ok) {
     const body = await response.text()
     let message = body

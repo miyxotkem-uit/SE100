@@ -1,6 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const ready = import('../../src/ui/guest-booking-client.js')
+const { LOI_DU_LIEU_PHONG_CU } = require('../../dist/app/dat-phong.service')
 
 // #133: adapter tự kiểm tuổi dữ liệu phòng trước POST, không chỉ dựa vào nút trên giao diện.
 const phutTruoc = (phut) => new Date(Date.now() - phut * 60_000).toISOString()
@@ -20,7 +21,7 @@ async function client() {
 }
 
 for (const [ten, roomsFetchedAt, loi] of [
-  ['mot_phong_qua_1_gio', [phutTruoc(5), phutTruoc(61)], /đã cũ hơn 1 giờ/],
+  ['mot_phong_qua_1_gio', [phutTruoc(5), phutTruoc(61)], { message: LOI_DU_LIEU_PHONG_CU }],
   ['khong_co_thoi_diem_tai', undefined, /Không tải được dữ liệu phòng/],
   ['danh_sach_rong', [], /Không tải được dữ liệu phòng/],
   ['mot_phong_chua_tai', [phutTruoc(5), null], /Không tải được dữ liệu phòng/],

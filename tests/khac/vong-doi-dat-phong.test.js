@@ -64,6 +64,14 @@ test('Gửi biên nhận trong hạn → chờ duyệt → duyệt hợp lệ ho
   assert.equal(cancelled.status, 'da_huy');
   assert.match(cancelled.cancellation_reason, /Biên nhận/);
 });
+test('Gửi biên nhận mới ghi cả đường dẫn và mã lượt tải vào repository', async () => {
+  const { app, record } = fixture();
+  const receiptUploadId = '12345678-1234-1234-1234-123456789abc';
+  await app.ghiNhanThanhToan('BK-1', 'BK-1/receipt', new Date('2026-11-01T00:01:00Z'), { receiptUploadId });
+  assert.equal(record().status, 'cho_duyet_coc');
+  assert.equal(record().receipt_url, 'BK-1/receipt');
+  assert.equal(record().receipt_upload_id, receiptUploadId);
+});
 test('Duyệt số tiền bằng tổng đơn giữ quyền lợi trả đủ đã chọn', async () => {
   const { app } = fixture();
   await app.ghiNhanThanhToan('BK-1', 'receipt.png', new Date('2026-11-01T00:14:59Z'),

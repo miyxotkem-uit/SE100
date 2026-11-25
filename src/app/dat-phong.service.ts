@@ -10,7 +10,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { QuyenLoiTraDu, kiemTraQuyenLoi, trangThaiQuaHan, THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong';
 import { chuanHoaSoDienThoai, kiemTraTaoDonTheoHanMuc } from '../domain/luat-han-muc-don';
-import { danhGiaTuoiDuLieuPhong } from '../domain/luat-tuoi-du-lieu-phong';
+import { danhGiaTuoiDuLieuPhong, LOI_DU_LIEU_PHONG_CU } from '../domain/luat-tuoi-du-lieu-phong';
 
 // TD-07 (ADR-0003 T1): rooms là bản sao chỉ đọc; mỗi phòng mang fetched_at của lần đồng bộ thành công.
 export interface PhongBanSao {
@@ -33,7 +33,7 @@ export interface TinhTrangDuLieuPhong {
 }
 
 export const LOI_KHONG_TAI_DUOC_PHONG = 'Không tải được dữ liệu phòng. Vui lòng thử lại sau.';
-export const LOI_DU_LIEU_PHONG_CU = 'Dữ liệu phòng đã cũ hơn 1 giờ, chưa thể xác nhận đơn. Vui lòng thử lại sau khi dữ liệu phòng được cập nhật.';
+export { LOI_DU_LIEU_PHONG_CU };
 
 export function tinhTrangDuLieuPhong(thoiDiemTai: Date | string | null | undefined, hienTai: Date): TinhTrangDuLieuPhong {
   if (thoiDiemTai === null || thoiDiemTai === undefined || thoiDiemTai === '') throw new Error(LOI_KHONG_TAI_DUOC_PHONG);
@@ -392,7 +392,9 @@ export class DatPhongUseCase {
   // Chỉ gọi sau tín hiệu thanh toán đã được xác thực hoặc tiếp nhận biên nhận.
   async ghiNhanThanhToan(
     bookingCode: string, receiptUrl?: string, hienTai = new Date(),
-    luaChon: { paymentMethod?: 'bank' | 'vnpay'; depositPercent?: 30 | 100; benefit?: QuyenLoiTraDu } = {},
+    luaChon: {
+      paymentMethod?: 'bank' | 'vnpay'; depositPercent?: 30 | 100; benefit?: QuyenLoiTraDu; receiptUploadId?: string;
+    } = {},
   ): Promise<any> {
     const don = await this.docDon(bookingCode);
     const created = Date.parse(don.created_at || don.createdAt);
@@ -409,6 +411,9 @@ export class DatPhongUseCase {
     const total = Number(don.total_price ?? don.totalPrice);
     return this.chuyenTrangThai(don, method === 'bank' ? 'cho_duyet_coc' : 'da_dat', {
       receipt_url: method === 'bank' ? receiptUrl : null,
+      ...(method === 'bank' && luaChon.receiptUploadId !== undefined
+        ? { receipt_upload_id: luaChon.receiptUploadId }
+        : {}),
       deposit_paid: method === 'bank' ? 0 : Math.round(total * percent / 100),
       payment_method: method, deposit_percent: percent, benefit,
     });

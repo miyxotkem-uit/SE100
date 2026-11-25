@@ -36,18 +36,19 @@ export function kiemDonVuaLuu(saved) {
 export async function guiBienNhanMotLan(ref, { code, file, hetHan, taoDuongDan, taiLen, luu, docLai }) {
   let attempt = ref.current?.code === code ? ref.current : null
   if (attempt?.patchStarted) {
-    const saved = await docLai(code, attempt.path)
+    const saved = await docLai(code, attempt.path, attempt.uploadId)
     if (saved) return saved
+    attempt.uploaded = false
   }
   if (hetHan()) return null
   if (!attempt || attempt.file !== file) {
-    attempt = { code, file, path: taoDuongDan(code, file), uploaded: false, patchStarted: false }
+    attempt = { code, file, path: taoDuongDan(code, file), uploadId: crypto.randomUUID(), uploaded: false, patchStarted: false }
     ref.current = attempt
   }
   if (!attempt.uploaded) {
-    await taiLen(code, file, attempt.path)
+    await taiLen(code, file, attempt.path, attempt.uploadId)
     attempt.uploaded = true
   }
   attempt.patchStarted = true
-  return luu(attempt.path)
+  return luu(attempt.path, attempt.uploadId)
 }

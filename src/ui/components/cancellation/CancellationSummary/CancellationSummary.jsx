@@ -4,9 +4,9 @@ import './CancellationSummary.css'
 
 export default function CancellationSummary({
   status = 'update-account',
-  depositPaid = 1200000,
-  deduction = 0,
-  refundAmount = 1200000,
+  depositPaid,
+  deduction,
+  refundAmount,
   policyRule = MO_TA_HOAN_COC,
   refundDetails,
   onUpdateAccountClick,
@@ -33,6 +33,8 @@ export default function CancellationSummary({
         ) : (
           <span className="summary-badge badge-pending">• Đang kiểm tra tài khoản</span>
         )
+      case 'cancelled-no-refund':
+        return <span className="summary-badge">• Không hoàn cọc</span>
       case 'update-account':
       default:
         return onUpdateAccountClick ? (
@@ -83,11 +85,9 @@ export default function CancellationSummary({
 
       {isRefunded && (
         <RefundCompleteInfo
-          account={refundDetails?.account || 'Vietcombank · •••• 4826'}
-          note={refundDetails?.note || 'Hoàn về tài khoản đã chuyển cọc · Thông tin minh họa.'}
-          estimatedDate={refundDetails?.estimatedDate || '15–19/10/2026'}
-          completedAt={refundDetails?.completedAt || '09:15 · 16/10/2026 (UTC+7)'}
-          transactionCode={refundDetails?.transactionCode || 'RF-261016-0084'}
+          account={refundDetails?.account}
+          completedAt={refundDetails?.completedAt}
+          transactionCode={refundDetails?.transactionCode}
         />
       )}
     </section>

@@ -26,8 +26,8 @@ before(async () => {
 })
 after(async () => server?.close())
 
-async function withPage({ room = ROOM, roomRows = [room], controlClock = false, manager = false, role = 'manager', preview = false, now = NOW, readBookings = () => [], write = () => assert.fail('unexpected write') } = {}, check) {
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
+async function withPage({ room = ROOM, roomRows = [room], controlClock = false, manager = false, role = 'manager', preview = false, hash = '', staffSession, now = NOW, readBookings = () => [], write = () => assert.fail('unexpected write') } = {}, check) {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' + hash, pretendToBeVisual: true })
   const { window } = dom
   const writes = []
   class PageDate extends NativeDate { constructor(...args) { super(...(args.length ? args : [now])) } static now() { return now } }
@@ -75,6 +75,7 @@ async function withPage({ room = ROOM, roomRows = [room], controlClock = false, 
       }
     })
   }
+  if (staffSession) window.localStorage.setItem('knock_staff_session', JSON.stringify(staffSession))
   if (manager) window.localStorage.setItem('knock_manager_session', JSON.stringify({ access_token: 'mock-session-token', expires_at: now + 3600000, user: { app_metadata: { role } } }))
   const { createRoot } = uiRequire('react-dom/client')
   const container = window.document.getElementById('root')
@@ -694,3 +695,57 @@ for (const variant of ['same', 'room', 'date', 'phone', 'missing']) {
     })
   })
 }
+
+test('#173: URL hủy dùng mã thật và thông tin đã lưu, bỏ qua trạng thái trên URL', async () => {
+  const code = 'REAL-173'
+  const room = { ...ROOM, name: 'Phòng từ CSDL', image: '/images/actual-room.jpg' }
+  const booking = {
+    booking_code: code, status: 'da_huy', room_id: room.id, guests_count: 3, nights: 5,
+    check_in: '2026-11-04', check_out: '2026-11-09', cancelled_at: '2026-10-24T03:30:00Z',
+    cancellation_reason: 'Lý do đã lưu', total_price: 777123, deposit_paid: 232456, refund_amount: 0,
+  }
+  await withPage({ hash: '#cancellation?code=' + code + '&status=refunded', room, readBookings: (url) => {
+    assert.equal(url.searchParams.get('booking_code'), 'eq.' + code)
+    return [booking]
+  } }, ({ document }) => {
+    assert.match(document.body.textContent, /REAL-173/)
+    assert.match(document.body.textContent, /Phòng từ CSDL/)
+    assert.match(document.body.textContent, /3 khách · 5 đêm/)
+    assert.match(document.body.textContent, /777\.123/)
+    assert.match(document.body.textContent, /Lý do đã lưu/)
+    assert.match(document.body.textContent, /10:30:00,?\s+24\/10\/2026/)
+    assert.doesNotMatch(document.body.textContent, /KN-261024-084|Tiền cọc đã được hoàn|minh họa/i)
+    assert.equal(document.querySelector('.card-room-photo').getAttribute('src'), room.image)
+    assert.equal(document.querySelector('.demo-banner'), null)
+  })
+})
+
+test('#173: URL hủy thiếu mã hiển thị lỗi và không tìm đơn mẫu', async () => {
+  await withPage({ hash: '#cancellation', readBookings: () => assert.fail('Không đọc đơn khi thiếu mã') }, ({ document }) => {
+    assert.match(document.querySelector('[role="alert"]').textContent, /Cần mã đơn đặt phòng/)
+  })
+})
+
+test('#173: mở cổng nhân viên với phiên hết hạn chuyển đến hash đăng nhập', async () => {
+  await withPage({
+    hash: '#staff-portal',
+    staffSession: { access_token: 'expired-test', expires_at: NOW - 1, user: { app_metadata: { role: 'staff' } } },
+    readBookings: () => assert.fail('Phiên đã hết hạn không được đọc đơn'),
+  }, ({ document, window }) => {
+    assert.equal(window.location.hash, '#staff-login')
+    assert.match(document.body.textContent, /Đăng nhập/i)
+  })
+})
+
+test('#173: giờ hoàn tiền theo giờ Việt Nam và giữ nguyên ghi chú thời gian cũ', async () => {
+  const booking = {
+    booking_code: 'REFUNDED-173', status: 'da_huy', room_id: ROOM.id,
+    check_in: '2026-11-04', check_out: '2026-11-09', total_price: 1000000, deposit_paid: 300000,
+    refund_amount: 300000, refund_status: 'da_hoan_tien', refund_completed_at: '2026-10-24T08:15:00Z',
+    refund_received_at: 'Đã tiếp nhận qua lễ tân',
+  }
+  await withPage({ hash: '#cancellation?code=' + booking.booking_code, readBookings: () => [booking] }, ({ document }) => {
+    assert.match(document.body.textContent, /15:15:00,?\s+24\/10\/2026/)
+    assert.match(document.body.textContent, /Đã tiếp nhận qua lễ tân/)
+  })
+})

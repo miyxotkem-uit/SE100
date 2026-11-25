@@ -1,5 +1,5 @@
 import { RECEIPT_BUCKET, receiptExtension, encodeStoragePath } from './booking-receipts.js'
-import { danhGiaTuoiDuLieuPhong } from '../domain/luat-tuoi-du-lieu-phong.ts'
+import { danhGiaTuoiDuLieuPhong, LOI_DU_LIEU_PHONG_CU } from '../domain/luat-tuoi-du-lieu-phong.ts'
 
 const env = import.meta.env || {}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -16,15 +16,15 @@ export function kiemTuoiDuLieuPhong(roomsFetchedAt, now = new Date()) {
   }
   for (const value of roomsFetchedAt) {
     if (!danhGiaTuoiDuLieuPhong(new Date(value), now).conDungDuoc) {
-      throw new Error('Dữ liệu phòng đã cũ hơn 1 giờ, chưa thể xác nhận đơn. Vui lòng tải lại danh sách phòng.')
+      throw new Error(LOI_DU_LIEU_PHONG_CU)
     }
   }
 }
 
 export function createReceiptPath(code, file) {
-  const extension = receiptExtension(file)
-  if (!code || code.includes('/')) throw new Error('Mã đơn không hợp lệ.')
-  return `${code}/${crypto.randomUUID()}.${extension}`
+  receiptExtension(file)
+  if (!code || code.includes('/') || ['.', '..'].includes(code)) throw new Error('Mã đơn không hợp lệ.')
+  return `${code}/receipt`
 }
 
 export function createGuestBookingClient({
@@ -35,12 +35,13 @@ export function createGuestBookingClient({
   const bookingsUrl = `${baseUrl.replace(/\/$/, '')}/rest/v1/bookings`
   const authHeaders = { apikey: publicKey, Authorization: `Bearer ${publicKey}` }
 
-  async function findSubmittedReceipt(code, receiptPath) {
+  async function findSubmittedReceipt(code, receiptPath, uploadId) {
     if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
     const query = new URLSearchParams({
       booking_code: `eq.${code}`, status: 'in.(cho_duyet_coc,da_dat,da_huy,no_show,da_tra_phong)',
       receipt_url: `eq.${receiptPath}`, select: 'booking_code,status,receipt_url,deposit_paid',
     })
+    if (uploadId) query.set('receipt_upload_id', 'eq.' + uploadId)
     const response = await fetchImpl(`${bookingsUrl}?${query}`, { headers: authHeaders })
     if (!response.ok) throw new Error('Không kiểm tra được biên nhận vừa gửi. Vui lòng thử lại.')
     const records = await response.json()
@@ -50,26 +51,21 @@ export function createGuestBookingClient({
 
   return {
     findSubmittedReceipt,
-    async uploadReceipt(code, file, path = createReceiptPath(code, file)) {
+    async uploadReceipt(code, file, path = createReceiptPath(code, file), uploadId = crypto.randomUUID()) {
       if (!baseUrl || !publicKey) throw new Error('Thiếu cấu hình Supabase cho giao diện khách.')
-      const extension = receiptExtension(file)
-      const [folder, name, extra] = path.split('/')
-      if (!code || folder !== code || extra !== undefined || !name?.endsWith(`.${extension}`)
-        || !UUID.test(name.slice(0, -extension.length - 1))) throw new Error('Đường dẫn biên nhận không hợp lệ.')
+      if (path !== createReceiptPath(code, file) || !UUID.test(uploadId)) throw new Error('Đường dẫn hoặc mã lượt tải biên nhận không hợp lệ.')
       try {
         const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/storage/v1/object/${RECEIPT_BUCKET}/${encodeStoragePath(path)}`, {
           method: 'POST',
-          headers: { ...authHeaders, 'Content-Type': file.type },
+          headers: {
+            ...authHeaders,
+            'Content-Type': file.type,
+            'x-upsert': 'true',
+            'x-metadata': btoa(JSON.stringify({ receipt_upload_id: uploadId })),
+          },
           body: file,
         })
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({}))
-          const alreadyExists = (response.status === 400 || response.status === 409)
-            && (['ResourceAlreadyExists', 'KeyAlreadyExists', 'Duplicate'].includes(error?.code)
-              || ['Duplicate', 'Asset Already Exists', 'The resource already exists'].includes(error?.error)
-              || ['The resource already exists', 'Asset Already Exists'].includes(error?.message))
-          if (!alreadyExists) throw new Error('Upload thất bại')
-        }
+        if (!response.ok) throw new Error('Upload thất bại')
       } catch {
         throw new Error('Không tải được biên nhận. Đơn vẫn đang chờ thanh toán, vui lòng thử lại.')
       }
@@ -135,6 +131,7 @@ export function createGuestBookingClient({
       const payload = sendingReceipt ? {
         status: record.status,
         receipt_url: record.receipt_url,
+        receipt_upload_id: record.receipt_upload_id,
         payment_method: record.payment_method,
         deposit_paid: 0,
         deposit_percent: record.deposit_percent,
@@ -157,13 +154,14 @@ export function createGuestBookingClient({
         if (/\bTD02_INVALID_CODE\b/i.test(message)) throw new Error('Mã duyệt vượt hạn mức không hợp lệ, đã được sử dụng hoặc không dành cho số điện thoại này.')
         if (/\bTD02_LIMIT(?:_3)?\b/i.test(message)) throw new Error('Bạn đã có tối đa 3 đơn đặt phòng đang mở. Hãy hủy một đơn đang mở hoặc liên hệ quản lý nếu cần được duyệt thêm một đơn.')
         if (/\bTD02_CODE_NOT_ALLOWED\b/i.test(message)) throw new Error('Mã duyệt chỉ được dùng khi tạo đơn mới. Hãy tải lại thông tin đơn trước khi tiếp tục thanh toán.')
+        if (/\bRECEIPT_UPLOAD_CHANGED\b/.test(message)) throw new Error('Biên nhận đã thay đổi. Vui lòng tải và gửi lại tệp muốn dùng.')
         if (/\bbookings_no_room_overlap\b/.test(message)) throw new Error('Phòng vừa được khách khác đặt trong khoảng ngày này. Vui lòng chọn phòng hoặc ngày khác.')
         throw new Error('Không lưu được đơn. Vui lòng kiểm tra thông tin, lịch phòng và thử lại.')
       }
       let records = await response.json()
       // PATCH trước có thể đã thành công nhưng trình duyệt mất phản hồi.
       if (sendingReceipt && Array.isArray(records) && records.length === 0) {
-        const received = await findSubmittedReceipt(record.booking_code, record.receipt_url)
+        const received = await findSubmittedReceipt(record.booking_code, record.receipt_url, record.receipt_upload_id)
         if (received) records = [received]
       }
       if (!Array.isArray(records) || records.length !== 1) throw new Error('Đơn đã thay đổi trạng thái hoặc hết hạn. Vui lòng tải lại.')

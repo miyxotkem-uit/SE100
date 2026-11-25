@@ -20,7 +20,7 @@ TD-02 bổ sung bảng `booking_override_grants`: một mã UUID gắn với s�
 | Supabase PostgreSQL, bảng `reviews` / `review_invitations` | Đánh giá và hash token lời mời | Khách/staff/manager gọi RPC theo quyền, không mở trực tiếp hai bảng |
 | Supabase PostgreSQL, bảng `booking_override_grants` | Mã duyệt vượt hạn mức dùng một lần | RPC quản lý cấp mã; trigger kiểm và tiêu mã khi ghi đơn |
 | Supabase Storage, bucket `guest-identification` | Ảnh CCCD/hộ chiếu lúc check-in | Chỉ tài khoản Auth có `app_metadata.role` là `staff` hoặc `manager` |
-| Supabase Storage, bucket `booking-receipts` (riêng tư) | Biên nhận chuyển khoản JPG/PNG/PDF, tối đa 10 MB, đường dẫn `<booking_code>/<uuid>.<đuôi>` (`20261118_transfer_receipts.sql`) | Khách (anon/authenticated) chỉ tải lên cho đơn `cho_thanh_toan` còn trong 15 phút giữ chỗ; chỉ `staff`/`manager` đọc |
+| Supabase Storage, bucket `booking-receipts` (riêng tư) | Một biên nhận hiện hành mỗi đơn, JPG/PNG/PDF, tối đa 10.485.760 byte (10 MB), đường dẫn mới `<booking_code>/receipt` (#173) | Khách (anon/authenticated) tải hoặc thay tệp cho đơn `cho_thanh_toan` còn hạn giữ chỗ; chỉ `staff`/`manager` đọc |
 | Supabase Auth | Tài khoản nhân viên, quản lý; vai trò ở `app_metadata.role` | Đăng nhập ở `StaffLoginPage`, `ManagerLoginPage` |
 | Trình duyệt (`localStorage`/`sessionStorage`) | Phiên đăng nhập `knock_staff_session`, `knock_manager_session` | `staff-client.js`, `manager-repository.js`; vai trò luôn xác minh lại qua `/auth/v1/user`, không tin bản lưu cục bộ |
 
@@ -82,7 +82,8 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | room_price | NUMERIC | 0 | Giá mỗi đêm lúc đặt |
 | total_price | NUMERIC | 0 | Tổng tiền đơn |
 | payment_method | TEXT | `'vnpay'` | `vnpay`, `bank`, `chuyen_khoan` |
-| receipt_url | TEXT | | Đường dẫn biên nhận trong bucket `booking-receipts`, dạng `<booking_code>/<uuid>.<đuôi>` với đuôi `jpg`, `png` hoặc `pdf`; không lưu tệp hay URL đã ký |
+| receipt_url | TEXT | | Đường dẫn biên nhận trong bucket `booking-receipts`, dạng mới `<booking_code>/receipt`, vẫn đọc đường dẫn UUID cũ |
+| receipt_upload_id | UUID | | Mã lượt tải tệp hiện hành; `NULL` với biên nhận cũ |
 | deposit_percent | INT | NULL | 30 hoặc 100 do khách chọn; repository ghi 100 nếu không truyền; NULL ở dữ liệu cũ chưa xác minh |
 | deposit_paid | NUMERIC | 0 | Tiền đã trả; 0 khi chờ thanh toán/chờ duyệt |
 | benefit | TEXT | NULL | `nhan_som` hoặc `tra_muon`, chỉ một giá trị, chỉ với đơn trả đủ 100% |
@@ -191,7 +192,7 @@ Dữ liệu hủy kiểu cũ: một số đơn lưu JSON (`bank`, `accountNumber
 | `reviews`, `review_invitations` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; đọc/gửi qua RPC xác minh lời mời, tạo lời mời yêu cầu staff/manager |
 | `booking_override_grants` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; chỉ RPC quản lý và trigger truy cập theo thiết kế |
 | `storage.objects` bucket `guest-identification` | INSERT, SELECT, DELETE cho `staff`/`manager`; không có UPDATE |
-| `storage.objects` bucket `booking-receipts` | INSERT cho anon/authenticated khi đường dẫn khớp đúng một đơn `cho_thanh_toan` còn trong 15 phút; SELECT cho `staff`/`manager`; không có UPDATE, DELETE |
+| `storage.objects` bucket `booking-receipts` | INSERT và UPSERT trong thao tác upload cho anon/authenticated trên đường dẫn cố định của đúng một đơn giữ chỗ còn hạn; chỉ `staff`/`manager` đọc nội dung; khách không có quyền DELETE |
 
 Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng khách ghi trực tiếp qua REST. Các trigger bảo vệ các thao tác quản lý, hoàn tiền và hạn mức TD-02 nêu trên, không thay việc siết quyền toàn bảng. Bảng quyền này mô tả SQL trong kho, không xác nhận cấu hình CSDL thật; ghi chú lịch sử ở mục 10 có trường hợp policy DELETE khác schema.
 
@@ -224,10 +225,10 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 - #129 đồng bộ tiếp nhận và duyệt chuyển khoản thành `cho_duyet_coc`. Migration `20261118_transfer_receipts.sql` tạo bucket riêng tư `booking-receipts`, kiểm tệp và hạn giữ trong trigger, chỉ cho quản lý ghi tiền lúc duyệt. Cần áp dụng migration trên môi trường kiểm thử sau review để nghiệm thu quyền thật.
 - `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`. Khối `ALTER TABLE` hiện có và các migration chưa bổ sung cột cho bảng dựng từ trước. Phần CSDL của #147 sẽ thêm migration riêng và điền mốc cho dữ liệu cũ theo giao kèo TD-13 ở mục 5.
 - `staff-operations.js` cần các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid`. Migration `20261118_staff_booking_settlement.sql` bổ sung chúng. CSDL kiểm thử và các CSDL đã dựng cần có migration này trước khi nghiệm thu nhận/trả phòng. Policy truy cập `bookings` và Storage vẫn theo cấu hình riêng của từng môi trường.
-- `nhanVienRepository.js` lưu ảnh CCCD ở đường dẫn cố định `<id>/identity-card`, khác `staff-client.js` (`<id>/<uuid>.<đuôi>`). Hai luồng cùng tồn tại.
+- **C15 / #173 (FR-12).** Cổng nhân viên và repository Node ghi `<id>/<uuid>.<đuôi>` (JPG/PNG/WEBP) vào `bookings.identity_path`. Khi đọc, cả hai ưu tiên đường dẫn đã lưu và dùng `<id>/identity-card` cho đơn cũ chưa lưu đường dẫn. Các ảnh cũ giữ nguyên tại chỗ. Khi PATCH bị từ chối xác định, xóa ảnh vừa tải nếu phiên còn quyền Storage. Khi chưa rõ PATCH đã ghi hay chưa, đọc lại `identity_path` trước khi xóa. Nếu chưa xác minh được, đối chiếu ảnh mồ côi với đường dẫn đã lưu và đường dẫn cố định của đơn cũ trước khi dọn qua Storage.
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
 - Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` sẽ vào thẳng `da_dat`.
-- **Giới hạn Storage của #129.** Bucket `booking-receipts` giới hạn 10 MB cho mỗi tệp. Trong thời gian giữ phòng còn hạn, khách có mã đơn có thể tải nhiều tệp vì chưa có hạn mức số lượng hoặc tổng dung lượng theo đơn. Thử lại cùng tệp dùng lại đường dẫn, nhưng đổi tệp hoặc dừng sau khi upload có thể để lại tệp không được đơn nào tham chiếu. Hiện người quản trị dọn thủ công theo mục 9. Hạn mức theo đơn và dọn tự động là phần việc còn mở.
+- **C16 / #173.** Bucket riêng tư `booking-receipts` giới hạn một biên nhận hiện hành mỗi đơn, tối đa 10.485.760 byte (10 MB), MIME JPG/PNG/PDF. Trong thời gian giữ chỗ, tệp hợp lệ mới thay nội dung tại cùng đường dẫn qua Storage upsert. Khi đã gửi quản lý đối chiếu, khóa biên nhận theo #129.
 
 ## 9. Di trú
 
@@ -275,9 +276,17 @@ Migration giữ bản sao ban đầu nếu đã tạo, hoặc tự tạo khi ch�
 
 Trigger dành chuyển vắng mặt và kết thúc giữ lịch của đơn `cho_duyet_coc` cho tác vụ nền dùng quyền CSDL `service_role` hoặc kết nối trực tiếp dưới chủ hàm trigger. Theo BR-01, đơn chưa nhận phòng khai chuyển 30% chuyển `no_show` sau 18:00 ngày nhận. Đơn khai chuyển 100% kết thúc ở mốc 12:00 ngày trả hoặc 13:00 khi chọn `tra_muon`, theo giờ Việt Nam. Tiền đã xác minh vẫn bằng 0. Lịch chạy tác vụ thuộc #131.
 
-Khách có quyền INSERT tệp vào hold còn hạn, nhân viên/quản lý có quyền SELECT. Schema `booking_receipts_private` chỉ chứa hàm nội bộ, giữ ngoài danh sách Exposed schemas của Data API. Trên môi trường đang có, người phụ trách kiểm các policy Storage cũ có cấp quyền rộng hơn hai policy mới không.
+Migration #129 cấp INSERT tệp vào hold còn hạn và SELECT cho nhân viên/quản lý. Schema `booking_receipts_private` chỉ chứa hàm nội bộ, giữ ngoài danh sách Exposed schemas của Data API. Trên môi trường đang có, người phụ trách kiểm các policy Storage đã cài để xác nhận quyền đọc và ghi của bucket.
 
-Thử lại cùng một tệp trong phiên thanh toán dùng lại đường dẫn. Đổi tệp hoặc bỏ dở có thể để lại tệp riêng tư không được tham chiếu. Người quản trị dọn qua Storage sau khi hold tương ứng đã hết và kiểm lại đường dẫn chưa được đơn nào tham chiếu ngay trước khi xóa. Chính sách giới hạn theo từng tệp. Hạn mức theo đơn cần được nhóm chốt trước khi triển khai.
+### #173 — thay biên nhận và dọn tệp mồ côi
+
+Áp `20261125_current_booking_receipt.sql` sau migration #129, trên phiên bản Storage có `storage.allow_only_operation` và hỗ trợ `x-metadata`. Migration giữ các biên nhận UUID đã được đơn tham chiếu. **Áp migration trước khi bật UI mới.** Trên môi trường cách ly, dừng bản UI cũ, chờ các hold đang mở hết hạn, áp migration rồi mới bật UI mới. UI mới cần cột `receipt_upload_id`. Giữ bucket ở chế độ không lưu lịch sử phiên bản. Storage upsert chỉ thay nội dung sau khi tệp mới được chấp nhận và Storage chịu trách nhiệm xóa nội dung cũ. Cột `receipt_upload_id` nhận diện lượt gửi để đối chiếu khi thử lại và ngăn một phiên xác nhận nhầm tệp vừa bị phiên khác thay.
+
+Trước khi áp lên môi trường dùng thật, kiểm trực tiếp qua Storage API của Supabase cách ly: tải biên nhận mới, thay PNG bằng PDF, gửi từ hai tab đồng thời và thử tệp 10.485.761 byte. Xác nhận tệp hợp lệ mở được bằng tài khoản nhân viên, nội dung cũ được dọn và chỉ mã lượt hiện hành gửi được. Ghi kết quả vào log PR.
+
+Để dọn tệp mồ côi, đối chiếu danh sách đối tượng trong bucket với toàn bộ `bookings.receipt_url`. Chỉ chọn tệp không được đơn nào tham chiếu và thuộc đơn đã hết hold hoặc không còn tồn tại. Kiểm lại điều kiện ngay trước khi xóa qua Storage Dashboard hoặc Storage API. Nếu Storage báo lỗi dọn nội dung phiên bản đã bị thay, người phụ trách đối chiếu nhật ký và xử lý qua công cụ Storage. Xóa bản ghi trong `storage.objects` bằng SQL sẽ để lại nội dung tệp.
+
+Luồng hủy (FR-05, UC-02) đọc đơn theo mã và đọc tên, ảnh phòng từ bản sao `rooms`. Trang dùng dữ liệu đã lưu và chính sách hoàn cọc hiện hành. TD-07 dùng cùng câu báo bản sao quá một giờ ở use case và adapter khách.
 
 Khi review migration thay đổi `bookings`, N02-A hoặc N02-C chạy harness PostgreSQL offline cùng với `npm test`. Thay đối số bằng đường dẫn đến package PGlite cài ngoài kho.
 

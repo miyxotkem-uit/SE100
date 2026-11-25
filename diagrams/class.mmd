@@ -83,10 +83,12 @@ classDiagram
     +timKiemPhongTrong(req)
     +kiemTraDuLieuPhong(roomIds, hienTai)
     +datPhong(req)
-    +ghiNhanThanhToan(bookingCode, receiptUrl)
+    +ghiNhanThanhToan(bookingCode, receiptUrl, hienTai, luaChon)
     +duyetCoc(bookingCode, hopLe)
     +xuLyDonQuaHan(hienTai)
   }
+
+  note for DatPhongUseCase "luaChon.receiptUploadId là tùy chọn. Khi gửi biên nhận mới, truyền mã lượt tải kèm đường dẫn."
 
   class IPhongRepository {
     +docDanhSachPhong()
