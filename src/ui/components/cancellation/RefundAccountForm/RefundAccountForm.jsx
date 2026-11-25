@@ -14,7 +14,7 @@ const POPULAR_BANKS = [
 ]
 
 export default function RefundAccountForm({
-  maskedEmail = 'm•••@gmail.com',
+  maskedEmail,
   onSubmit,
 }) {
   const [bank, setBank] = useState('ACB - Ngân hàng Á Châu')
@@ -129,14 +129,7 @@ export default function RefundAccountForm({
           Nhập số tài khoản, không dùng số thẻ. Tên chủ tài khoản cần khớp thông tin tại ngân hàng.
         </p>
 
-        <div className="form-email-box">
-          <p className="email-box-title">
-            Email xác nhận tiếp nhận sẽ gửi đến <strong>{maskedEmail}</strong>
-          </p>
-          <p className="email-box-desc">
-            Đây là email đã dùng đặt phòng, không thay đổi trong luồng này. Knock sẽ gửi email sau khi bạn gửi thông tin tài khoản mới.
-          </p>
-        </div>
+        {maskedEmail && <p className="form-helper-note">Email dùng đặt phòng · <strong>{maskedEmail}</strong></p>}
 
         <label className="checkbox-confirm-label">
           <input

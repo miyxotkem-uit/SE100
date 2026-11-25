@@ -14,7 +14,7 @@ export function encodeStoragePath(path) {
 }
 
 export async function signedReceiptUrl(baseUrl, publicKey, accessToken, path) {
-  if (typeof path !== 'string' || !/^[^/]+\/[0-9a-f-]{36}\.(jpg|png|pdf)$/.test(path)
+  if (typeof path !== 'string' || !/^[^/]+\/(?:receipt|[0-9a-f-]{36}\.(?:jpg|png|pdf))$/.test(path)
     || path.split('/').includes('..')) throw new Error('Biên nhận cũ cần được đối chiếu và tải lại vào kho riêng tư.')
   const response = await fetch(`${baseUrl}/storage/v1/object/sign/${RECEIPT_BUCKET}/${encodeStoragePath(path)}`, {
     method: 'POST',

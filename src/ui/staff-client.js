@@ -27,6 +27,15 @@ function currentSession() {
   return null
 }
 
+// Chỉ dùng để chọn màn hình. Mỗi yêu cầu vẫn xác minh phiên qua Auth.
+export function storedStaffUser() {
+  try {
+    const session = currentSession()?.session
+    return session?.access_token && staffRole(session.user)
+      && (Number(session.expires_at) > Date.now() || session.refresh_token) ? session.user : null
+  } catch { return null }
+}
+
 function expireSession() {
   localStorage.removeItem(SESSION_KEY)
   sessionStorage.removeItem(SESSION_KEY)

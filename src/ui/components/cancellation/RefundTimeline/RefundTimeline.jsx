@@ -1,9 +1,9 @@
 import './RefundTimeline.css'
 
 export default function RefundTimeline({
-  status = 'account-received',
-  refundAmount = 1200000,
-  receivedTimestamp = '11:05 · 14/10/2026 (UTC+7)',
+  status,
+  refundAmount,
+  receivedTimestamp,
 }) {
   const money = (val) => new Intl.NumberFormat('vi-VN').format(val) + ' đ'
   const isRefunded = status === 'refunded'
@@ -12,7 +12,7 @@ export default function RefundTimeline({
     {
       id: 1,
       title: 'Đã nhận tài khoản mới',
-      desc: `${receivedTimestamp} · Email xác nhận đã gửi`,
+      desc: receivedTimestamp || 'Thông tin tài khoản đã được ghi nhận.',
       state: 'completed', // always completed in screen 2 and screen 3
     },
     {
@@ -27,14 +27,6 @@ export default function RefundTimeline({
       desc: isRefunded
         ? `${money(refundAmount)} · Đã hoàn tất`
         : `${money(refundAmount)} · Thực hiện sau khi xác nhận tài khoản hợp lệ`,
-      state: isRefunded ? 'completed' : 'pending',
-    },
-    {
-      id: 4,
-      title: 'Email thông báo hoàn tất',
-      desc: isRefunded
-        ? 'Đã gửi thông báo hoàn tất đến email đặt phòng.'
-        : 'Gửi đến email đặt phòng khi khoản hoàn đã được chuyển.',
       state: isRefunded ? 'completed' : 'pending',
     },
   ]
@@ -64,11 +56,6 @@ export default function RefundTimeline({
         })}
       </div>
 
-      {!isRefunded && (
-        <p className="timeline-footnote">
-          Thời gian minh họa: 1–3 ngày làm việc sau khi xác nhận tài khoản hợp lệ, không tính cuối tuần và ngày lễ. Đây là dự kiến, không phải xác nhận đã chuyển tiền.
-        </p>
-      )}
     </section>
   )
 }

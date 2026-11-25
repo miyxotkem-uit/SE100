@@ -1,3 +1,5 @@
+export const LOI_DU_LIEU_PHONG_CU = 'Dữ liệu phòng đã cũ hơn 1 giờ, chưa thể xác nhận đơn. Vui lòng thử lại sau khi dữ liệu phòng được cập nhật.';
+
 const MOT_GIO_MS = 60 * 60 * 1000;
 
 export function danhGiaTuoiDuLieuPhong(fetchedAt: Date, now: Date): {

@@ -251,6 +251,58 @@ async function main() {
       await assert.rejects(asRole('anon', null, "update bookings set created_at=now() where booking_code='PENDING-GUARD'"), /Không được sửa biên nhận/)
       await assert.rejects(asRole('anon', null, "update bookings set check_in=current_date,room_id='ROOM' where booking_code='PENDING-GUARD'"), /Không được sửa biên nhận/)
     })
+    await db.exec(`
+      alter table storage.objects add column metadata jsonb, add column user_metadata jsonb, add column version text;
+      create function storage.allow_only_operation(operation text) returns boolean language sql stable as
+        $$ select current_setting('storage.test_operation', true) = operation $$;
+    `)
+    const currentMigration = fs.readFileSync(path.resolve(__dirname, '../../src/infra/migrations/20261125_current_booking_receipt.sql'), 'utf8')
+    await check('#173: migration mới giữ quyền duyệt biên nhận UUID đang chờ', async () => {
+      await db.exec(currentMigration)
+      await approve('PENDING-GUARD', 'manager')
+      const { rows: [bucket] } = await db.query("select file_size_limit,allowed_mime_types,public from storage.buckets where id='booking-receipts'")
+      assert.equal(Number(bucket.file_size_limit), 10485760)
+      assert.deepEqual(bucket.allowed_mime_types, ['image/jpeg', 'image/png', 'application/pdf'])
+      assert.equal(bucket.public, false)
+    })
+    const firstId = '12345678-1234-1234-1234-123456789abc'
+    const replacementId = '87654321-4321-4321-4321-fedcba987654'
+    const overwrite = async (id, size = 100, type = 'image/png') => {
+      await db.query("select set_config('storage.test_operation', 'object.upload', false)")
+      return asRole('anon', null, `insert into storage.objects (bucket_id,name,metadata,user_metadata) values
+        ('booking-receipts','CURRENT/receipt',$1::jsonb,$2::jsonb)
+        on conflict (bucket_id,name) do update set metadata=excluded.metadata,user_metadata=excluded.user_metadata`,
+      [JSON.stringify({ size, mimetype: type }), JSON.stringify({ receipt_upload_id: id })])
+    }
+    await seed('CURRENT')
+    await check('#173: từ chối tệp vượt 10 MB và đường dẫn khác, giữ tệp trước khi thay lỗi', async () => {
+      await overwrite(firstId, 10485760)
+      await assert.rejects(overwrite(replacementId, 10485761), /vượt giới hạn dung lượng/)
+      await assert.rejects(upload('CURRENT'), /row-level security/)
+      const { rows } = await db.query("select user_metadata from storage.objects where name like 'CURRENT/%'")
+      assert.deepEqual(rows, [{ user_metadata: { receipt_upload_id: firstId } }])
+    })
+    await check('#173: thay bằng định dạng khác, chỉ mã lượt mới được gửi', async () => {
+      await overwrite(replacementId, 200, 'application/pdf')
+      const { rows } = await db.query("select metadata,user_metadata from storage.objects where name like 'CURRENT/%'")
+      assert.deepEqual(rows, [{ metadata: { size: 200, mimetype: 'application/pdf' }, user_metadata: { receipt_upload_id: replacementId } }])
+      const submitCurrent = (id) => asRole('anon', null, `update bookings set status='cho_duyet_coc',
+        receipt_url='CURRENT/receipt',receipt_upload_id=$1 where booking_code='CURRENT'`, [id])
+      await assert.rejects(submitCurrent(firstId), /RECEIPT_UPLOAD_CHANGED/)
+      await submitCurrent(replacementId)
+      // Mô phỏng Storage hoàn tất upload bằng quyền nội bộ sau khi đơn đã được gửi.
+      await assert.rejects(db.query("update storage.objects set version='late' where name='CURRENT/receipt'"), /không còn chờ thanh toán/)
+      await approve('CURRENT', 'manager')
+    })
+    await check('#173: thao tác đọc, ký URL và liệt kê của khách không thấy tệp', async () => {
+      await seed('READ')
+      await asRole('anon', null, "insert into storage.objects(bucket_id,name) values ('booking-receipts','READ/receipt')")
+      for (const operation of ['object.get_authenticated', 'object.sign', 'object.list']) {
+        await db.query("select set_config('storage.test_operation', $1, false)", [operation])
+        assert.deepEqual((await asRole('anon', null, "select name from storage.objects where name='READ/receipt'")).rows, [])
+        assert.deepEqual((await asRole('authenticated', 'staff', "select name from storage.objects where name='READ/receipt'")).rows, [{ name: 'READ/receipt' }])
+      }
+    })
     console.log(`PostgreSQL offline: ${passed} passed, 0 failed. JWT/RLS giả lập; chưa kiểm Supabase thật.`)
   } finally { await db.close() }
 }

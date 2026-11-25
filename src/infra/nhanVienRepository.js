@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto')
 const { supabase } = require('./supabaseClient')
 const { PhongRepository, chuanHoaTrangThai } = require('./phongRepository')
 
@@ -121,7 +122,7 @@ class NhanVienRepository {
 
     if (!data) return null
     const cached = this._bookingCache.get(data.id) || this._bookingCache.get(data.booking_code)
-    return cached ? { ...data, ...cached } : data
+    return cached ? { ...data, ...cached, identity_path: data.identity_path } : data
   }
 
   /**
@@ -272,29 +273,50 @@ class NhanVienRepository {
       throw new Error(`Không tìm thấy đơn đặt phòng: ${idOrCode}`)
     }
 
-    let uploadedUrl = identityUrl || null
+    if (!identityFile && !identityUrl) {
+      return this.capNhatDonDatPhong(don.id, { status: 'da_nhan_phong' })
+    }
 
-    if (identityFile && supabase.storage) {
-      try {
-        const objectPath = `${encodeURIComponent(don.id)}/identity-card`
-        await supabase.storage
-          .from('guest-identification')
-          .upload(objectPath, identityFile, {
-            upsert: true,
-            contentType: identityFile.type || 'image/jpeg'
-          })
-        uploadedUrl = objectPath
-      } catch {
-        // Bỏ qua lỗi storage nếu bucket chưa phân quyền, tiếp tục cập nhật trạng thái
+    if (don.status !== 'da_dat') throw new Error('Đơn đã thay đổi trạng thái. Hãy tải lại danh sách.')
+    let identityPath = identityUrl
+    if (identityFile) {
+      const contentType = identityFile.type || 'image/jpeg'
+      const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[contentType]
+      if (!extension) throw new Error('Ảnh CCCD phải là JPG, PNG hoặc WEBP.')
+      if (!supabase.storage) throw new Error('Chưa kết nối kho ảnh CCCD.')
+      identityPath = `${don.id}/${randomUUID()}.${extension}`
+      const { error } = await supabase.storage.from('guest-identification')
+        .upload(identityPath, identityFile, { upsert: false, contentType })
+      if (error) throw new Error(`Không tải được ảnh CCCD: ${error.message}`)
+    } else if (identityPath !== don.identity_path && identityPath !== `${don.id}/identity-card`) {
+      throw new Error('Đường dẫn ảnh CCCD không thuộc đơn đặt phòng.')
+    }
+
+    let saved
+    try {
+      const { data, error } = await supabase.from('bookings')
+        .update({ status: 'da_nhan_phong', identity_path: identityPath })
+        .eq('id', don.id).eq('status', 'da_dat').select().maybeSingle()
+      if (error) throw new Error(`Không lưu được ảnh CCCD vào đơn: ${error.message}`)
+      if (!data) throw new Error('Đơn đã thay đổi trạng thái. Hãy tải lại danh sách.')
+      saved = data
+    } catch (error) {
+      // Đọc lại sau lỗi để giữ ảnh đã được PATCH gắn vào đơn dù mất phản hồi.
+      const lookup = await Promise.resolve(supabase.from('bookings').select('*').eq('id', don.id).maybeSingle())
+        .catch(() => null)
+      const current = lookup?.error ? null : lookup?.data
+      if (current?.identity_path === identityPath && ['da_nhan_phong', 'da_tra_phong'].includes(current.status)) {
+        saved = current
+      } else {
+        if (identityFile && current && current.status !== 'da_dat' && current.identity_path !== identityPath) {
+          await Promise.resolve(supabase.storage.from('guest-identification').remove([identityPath])).catch(() => {})
+        }
+        throw error
       }
     }
-
-    const nowIso = new Date().toISOString()
-    const patch = {
-      status: 'da_nhan_phong'
-    }
-
-    return this.capNhatDonDatPhong(don.id, patch)
+    this._bookingCache.delete(don.id)
+    this._bookingCache.delete(don.booking_code)
+    return saved
   }
 
   /**
@@ -321,7 +343,7 @@ class NhanVienRepository {
     if (!don) return null
 
     try {
-      const objectPath = `${encodeURIComponent(don.id)}/identity-card`
+      const objectPath = don.identity_path || `${don.id}/identity-card`
       const { data, error } = await supabase.storage
         .from('guest-identification')
         .createSignedUrl(objectPath, expiresIn)

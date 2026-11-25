@@ -4,7 +4,9 @@ const { pathToFileURL } = require('node:url')
 const path = require('node:path')
 
 let receipts, createGuestBookingClient, createBookingRecord, guiBienNhanMotLan
-const receiptPath = 'BOOK-129/12345678-1234-1234-1234-123456789abc.pdf'
+const receiptPath = 'BOOK-129/receipt'
+const legacyPath = 'BOOK-129/12345678-1234-1234-1234-123456789abc.pdf'
+const uploadId = '12345678-1234-1234-1234-123456789abc'
 before(async () => {
   const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../../src/ui', file)).href)
   receipts = await load('booking-receipts.js')
@@ -29,7 +31,9 @@ test('upload gửi nội dung tệp, không dùng tên tệp làm địa chỉ b
   const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
     fetchImpl: async (url, options) => { uploaded = { url, options }; return Response.json({}) } })
   const storedPath = await client.uploadReceipt('BOOK-129', file)
-  assert.match(storedPath, /^BOOK-129\/[0-9a-f-]{36}\.pdf$/)
+  assert.equal(storedPath, receiptPath)
+  assert.equal(uploaded.options.headers['x-upsert'], 'true')
+  assert.match(JSON.parse(atob(uploaded.options.headers['x-metadata'])).receipt_upload_id, /^[0-9a-f-]{36}$/)
   assert.equal(uploaded.url, `https://receipts.invalid/storage/v1/object/booking-receipts/${storedPath}`)
   assert.equal(uploaded.options.body, file)
   assert.equal(uploaded.options.method, 'POST')
@@ -54,7 +58,7 @@ test('đơn chờ duyệt lưu đường dẫn Storage và không ghi tiền kh�
 
 test('thử lại PATCH chỉ nhận đơn đã lưu cùng mã, trạng thái và đường dẫn biên nhận', async () => {
   const record = { booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath,
-    deposit_paid: 0, total_price: 1_000_000, room_id: 'room-1' }
+    receipt_upload_id: uploadId, deposit_paid: 0, total_price: 1_000_000, room_id: 'room-1' }
   const requests = []
   const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
     fetchImpl: async (url, options) => {
@@ -66,11 +70,13 @@ test('thử lại PATCH chỉ nhận đơn đã lưu cùng mã, trạng thái v�
   const patch = JSON.parse(requests[0].options.body)
   assert.equal(patch.receipt_url, receiptPath)
   assert.equal(patch.deposit_paid, 0)
+  assert.equal(patch.receipt_upload_id, uploadId)
   assert.equal('total_price' in patch, false)
   assert.equal('room_id' in patch, false)
   const query = new URL(requests[1].url).searchParams
   assert.equal(query.get('booking_code'), 'eq.BOOK-129')
   assert.match(query.get('status'), /^in\.\(cho_duyet_coc,da_dat,/)
+  assert.equal(query.get('receipt_upload_id'), 'eq.' + uploadId)
   assert.equal(query.get('receipt_url'), `eq.${receiptPath}`)
   assert.equal(query.get('select'), 'booking_code,status,receipt_url,deposit_paid')
 })
@@ -99,15 +105,15 @@ test('hết giờ sau khi mất phản hồi PATCH vẫn đối chiếu biên nh
   assert.deepEqual(requests, ['POST', 'PATCH', 'GET'])
 })
 
-test('mất phản hồi upload thì thử lại cùng đường dẫn; Storage báo tệp đã có thì gửi PATCH', async () => {
+test('mất phản hồi upload thì thử lại cùng đường dẫn và mã lượt với UPSERT', async () => {
   const pending = { booking_code: 'BOOK-129', status: 'cho_duyet_coc', receipt_url: receiptPath }
   const uploaded = []
   const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
     fetchImpl: async (url, options) => {
       if (options.method === 'PATCH') return Response.json([pending])
-      uploaded.push(url)
+      uploaded.push([url, options.headers['x-metadata']])
       if (uploaded.length === 1) throw new TypeError('Mất phản hồi')
-      return Response.json({ code: 'ResourceAlreadyExists' }, { status: 409 })
+      return Response.json({})
     } })
   const ref = { current: null }
   const args = { code: pending.booking_code, file: { type: 'application/pdf', size: 200 },
@@ -116,7 +122,7 @@ test('mất phản hồi upload thì thử lại cùng đường dẫn; Storage 
   await assert.rejects(guiBienNhanMotLan(ref, args), /Không tải được biên nhận/)
   assert.deepEqual(await guiBienNhanMotLan(ref, args), pending)
   assert.equal(uploaded.length, 2)
-  assert.equal(uploaded[0], uploaded[1])
+  assert.deepEqual(uploaded[0], uploaded[1])
 })
 
 test('đọc biên nhận dùng JWT và liên kết có hạn; URL cũ không được dùng làm đường dẫn', async () => {
@@ -126,6 +132,8 @@ test('đọc biên nhận dùng JWT và liên kết có hạn; URL cũ không đ
   try {
     assert.equal(await receipts.signedReceiptUrl('https://receipts.invalid', 'public-test', 'staff-test-jwt', receiptPath),
       'https://receipts.invalid/storage/v1/object/sign/receipt?token=fake')
+    await receipts.signedReceiptUrl('https://receipts.invalid', 'public-test', 'staff-test-jwt', legacyPath)
+    assert.ok(request.url.endsWith(legacyPath))
     assert.equal(request.options.headers.Authorization, 'Bearer staff-test-jwt')
     assert.equal(JSON.parse(request.options.body).expiresIn, receipts.RECEIPT_LINK_SECONDS)
     await assert.rejects(receipts.signedReceiptUrl('https://receipts.invalid', 'public-test', 'jwt', 'https://old.invalid/file.pdf'), /Biên nhận cũ/)

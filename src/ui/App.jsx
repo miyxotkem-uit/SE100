@@ -11,6 +11,7 @@ import PaymentPage from './pages/PaymentPage.jsx'
 import PolicyPage from './pages/PolicyPage.jsx'
 import ContactPage from './pages/ContactPage.jsx'
 import CancellationPage from './pages/CancellationPage/CancellationPage.jsx'
+import { storedStaffUser } from './staff-client.js'
 import StaffLoginPage from './pages/StaffLoginPage.jsx'
 import StaffPortal from './pages/StaffPortal.jsx'
 import ManagerLoginPage from './pages/ManagerLoginPage.jsx'
@@ -77,13 +78,8 @@ function parseCancellationRoute() {
 
   const match = hash.match(/#\/(?:dat-phong|booking)\/([^/?#]+)\/(?:huy|cancel)/i)
   if (match) {
-    const code = match[1]
-    const params = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '')
-    return {
-      isCancellation: true,
-      bookingCode: code,
-      status: params.get('status') || undefined,
-    }
+    try { return { isCancellation: true, bookingCode: decodeURIComponent(match[1]) } }
+    catch { return { isCancellation: true, bookingCode: '' } }
   }
 
   if (hash.startsWith('#cancellation') || search.includes('cancellation')) {
@@ -91,12 +87,11 @@ function parseCancellationRoute() {
     const params = new URLSearchParams(queryStr)
     return {
       isCancellation: true,
-      bookingCode: params.get('booking') || params.get('code') || 'KN-261024-084',
-      status: params.get('status') || undefined,
+      bookingCode: params.get('booking') || params.get('code') || '',
     }
   }
 
-  return { isCancellation: false, bookingCode: 'KN-261024-084', status: undefined }
+  return { isCancellation: false, bookingCode: '' }
 }
 
 function parseReviewRoute() {
@@ -104,14 +99,6 @@ function parseReviewRoute() {
   if (!/^#review(?:\?|$)/.test(hash)) return { isReview: false, bookingCode: '' }
   const params = new URLSearchParams(hash.includes('?') ? hash.split('?')[1] : '')
   return { isReview: true, bookingCode: params.get('booking') || '', token: params.get('token') || '', demoPreview: params.get('demo') === '1' }
-}
-
-function storedStaffUser() {
-  try {
-    const raw = localStorage.getItem('knock_staff_session') || sessionStorage.getItem('knock_staff_session')
-    const user = raw ? JSON.parse(raw).user : null
-    return ['staff', 'manager'].includes(user?.app_metadata?.role) ? user : null
-  } catch { return null }
 }
 
 function storedManagerUser() {
@@ -143,7 +130,7 @@ export default function App() {
     bookingDraftRef.current = details
     setBookingDraft(details)
   }, [])
-  const [bookingCode, setBookingCode] = useState('DEMO-KNOCK-2410')
+  const [bookingCode, setBookingCode] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('vnpay')
   const [depositPercent, setDepositPercent] = useState(30)
   const [receipt, setReceipt] = useState(null)
@@ -157,10 +144,7 @@ export default function App() {
   // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
   const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
-  const [cancellationInfo, setCancellationInfo] = useState(() => {
-    const route = parseCancellationRoute()
-    return { bookingCode: route.bookingCode, status: route.status }
-  })
+  const [cancellationCode, setCancellationCode] = useState(() => parseCancellationRoute().bookingCode)
   const showProgress = ['booking', 'payment', 'redirect', 'success', 'pending', 'failed', 'expired'].includes(screen)
   const canShowResults = screen === 'results' && search?.checkIn >= toISODate(new Date())
     && search?.checkOut > search?.checkIn
@@ -188,10 +172,17 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (staffRoute === '#staff-portal' && !storedStaffUser()) {
+      setStaffUser(null)
+      window.location.hash = '#staff-login'
+    }
+  }, [staffRoute])
+
+  useEffect(() => {
     const route = parseCancellationRoute()
     const initialScreen = route.isCancellation ? 'cancellation' : 'home'
     if (route.isCancellation) {
-      setCancellationInfo({ bookingCode: route.bookingCode, status: route.status })
+      setCancellationCode(route.bookingCode)
     }
     currentScreen.current = initialScreen
     setScreen(initialScreen)
@@ -231,7 +222,7 @@ export default function App() {
     function handleHashChange() {
       const nextRoute = parseCancellationRoute()
       if (nextRoute.isCancellation) {
-        setCancellationInfo({ bookingCode: nextRoute.bookingCode, status: nextRoute.status })
+        setCancellationCode(nextRoute.bookingCode)
         navigate('cancellation')
       }
     }
@@ -415,9 +406,9 @@ export default function App() {
     })
   }
 
-  async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false, receiptPath } = {}) {
+  async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false, receiptPath, receiptUploadId } = {}) {
     const record = { ...createBookingRecord({ rooms: selectedRooms, search, details, code, status,
-      depositPercent, benefit, paymentMethod, receiptPath }), rooms_fetched_at: selectedRooms.map((room) => room.fetched_at ?? null) }
+      depositPercent, benefit, paymentMethod, receiptPath }), receipt_upload_id: receiptUploadId, rooms_fetched_at: selectedRooms.map((room) => room.fetched_at ?? null) }
     return guestBookingClient.save(record, { create })
   }
 
@@ -435,7 +426,7 @@ export default function App() {
             hetHan: () => paymentMethod !== 'bank' || holdExpired(),
             taoDuongDan: createReceiptPath,
             taiLen: guestBookingClient.uploadReceipt,
-            luu: (receiptPath) => saveBookingToDatabase('cho_duyet_coc', { receiptPath }),
+            luu: (receiptPath, receiptUploadId) => saveBookingToDatabase('cho_duyet_coc', { receiptPath, receiptUploadId }),
             docLai: guestBookingClient.findSubmittedReceipt,
           })
           if (saved) {
@@ -498,7 +489,7 @@ export default function App() {
     if (staffRoute === '#staff-preview') {
       return <StaffPortal preview user={{ email: 'Xem thử' }} onLogout={() => { window.location.hash = '#staff-login' }} />
     }
-    if (staffRoute === '#staff-login' || !staffUser) {
+    if (staffRoute === '#staff-login' || !staffUser || !storedStaffUser()) {
       return <StaffLoginPage
         onAuthenticated={({ user }) => { setStaffUser(user); window.location.hash = '#staff-portal' }}
         onPreviewStaff={() => { window.location.hash = '#staff-preview' }}
@@ -515,8 +506,8 @@ export default function App() {
   if (screen === 'cancellation') {
     return (
       <CancellationPage
-        bookingCode={cancellationInfo.bookingCode}
-        initialStatus={cancellationInfo.status}
+        key={cancellationCode}
+        bookingCode={cancellationCode}
         onBackToHome={() => navigate('home')}
         onContactClick={() => navigate('contact')}
       />
@@ -573,31 +564,19 @@ export default function App() {
                 <p className={`status-badge status-${screen}`}>{screen === 'success' ? 'Đã thanh toán' : screen === 'pending' ? 'Chờ duyệt' : screen === 'failed' ? 'Đang giữ phòng' : 'Hết hạn'}</p>
                 <h2>{screen === 'success' ? 'Thanh toán VNPAY thành công' : screen === 'pending' ? 'Đang chờ chủ nhà/quản lý duyệt đơn' : screen === 'failed' ? 'Thanh toán thất bại, vui lòng thử lại.' : 'Đơn đặt phòng đã quá hạn 15 phút giữ phòng.'}</h2>
                 <p>{screen === 'pending' ? `Biên nhận ${uploadedReceiptRef.current?.file?.name ?? ''} đã được tiếp nhận. Đơn chưa được xác nhận nhận phòng.` : screen === 'success' ? 'Đã gửi Email/SMS xác nhận trong bản minh họa.' : screen === 'failed' ? 'Chưa có giao dịch thanh toán được xác nhận.' : 'Phòng không còn được giữ. Tình trạng phòng có thể thay đổi khi bạn tìm lại.'}</p>
-                <strong>Mã đơn minh họa: {bookingCode}</strong>
+                <strong>Mã đơn: {bookingCode}</strong>
                 {screen === 'success' && (
                   <>
                     <div className="checkin-code"><img className="success-qr" src={decorativeCode} alt="Mã QR minh họa" /><div><strong>Mã nhận phòng minh họa: DEMO-2410</strong><p>Xuất trình mã nhận phòng khi đến homestay.</p></div></div>
-                    <div style={{ marginTop: '16px', padding: '14px 16px', background: '#f5f2eb', border: '1px solid #e0ded5', textAlign: 'left', borderRadius: '2px' }}>
-                      <strong style={{ display: 'block', fontSize: '13px', color: '#354c3e', marginBottom: '4px' }}>
-                        ✉️ Mô phỏng đường dẫn gửi trong Email đặt phòng:
-                      </strong>
-                      <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#60685d' }}>
-                        Khách có thể mở link này từ email để theo dõi hoặc thực hiện Hủy phòng &amp; Hoàn cọc.
-                      </p>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        style={{ fontSize: '12px', padding: '6px 14px' }}
-                        onClick={() => {
-                          const code = bookingCode || 'KN-261024-084'
-                          setCancellationInfo({ bookingCode: code, status: undefined })
-                          window.location.hash = `/dat-phong/${code}/huy`
-                          navigate('cancellation')
-                        }}
-                      >
-                        Mở trang Hủy phòng &amp; Hoàn cọc (Figma) ↗
+                    {bookingCode && (
+                      <button type="button" className="secondary-button" onClick={() => {
+                        setCancellationCode(bookingCode)
+                        window.location.hash = `/dat-phong/${encodeURIComponent(bookingCode)}/huy`
+                        navigate('cancellation')
+                      }}>
+                        Hủy phòng &amp; Hoàn cọc
                       </button>
-                    </div>
+                    )}
                   </>
                 )}
                 {screen === 'failed' && <button className="primary-button wide-button" onClick={() => backTo('payment')}>Thử lại thanh toán qua VNPAY ↗</button>}

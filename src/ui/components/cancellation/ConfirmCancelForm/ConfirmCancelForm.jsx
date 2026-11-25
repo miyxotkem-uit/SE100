@@ -6,7 +6,7 @@ export default function ConfirmCancelForm({
   onKeepBooking,
   policyDeadline = '14:00 ngày nhận phòng',
   refundPercent = 'theo thời điểm xác nhận',
-  refundAmount = 1200000,
+  refundAmount,
 }) {
   const [agreed, setAgreed] = useState(false)
   const [error, setError] = useState('')
