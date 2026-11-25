@@ -36,11 +36,13 @@ export function storedStaffUser() {
   } catch { return null }
 }
 
-function expireSession() {
+function expireSession(status) {
   localStorage.removeItem(SESSION_KEY)
   sessionStorage.removeItem(SESSION_KEY)
   window.dispatchEvent(new Event('staff-auth-expired'))
-  throw new Error('Phiên nhân viên đã hết hạn. Vui lòng đăng nhập lại.')
+  const error = new Error('Phiên nhân viên đã hết hạn. Vui lòng đăng nhập lại.')
+  error.status = status
+  throw error
 }
 
 async function accessToken(requireManager = false) {
@@ -87,7 +89,7 @@ async function request(path, options = {}) {
     ...options,
     headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}`, ...options.headers },
   })
-  if (response.status === 401) expireSession()
+  if (response.status === 401) expireSession(response.status)
   if (!response.ok) {
     const body = await response.text()
     let message = body

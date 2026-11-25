@@ -392,7 +392,9 @@ export class DatPhongUseCase {
   // Chỉ gọi sau tín hiệu thanh toán đã được xác thực hoặc tiếp nhận biên nhận.
   async ghiNhanThanhToan(
     bookingCode: string, receiptUrl?: string, hienTai = new Date(),
-    luaChon: { paymentMethod?: 'bank' | 'vnpay'; depositPercent?: 30 | 100; benefit?: QuyenLoiTraDu } = {},
+    luaChon: {
+      paymentMethod?: 'bank' | 'vnpay'; depositPercent?: 30 | 100; benefit?: QuyenLoiTraDu; receiptUploadId?: string;
+    } = {},
   ): Promise<any> {
     const don = await this.docDon(bookingCode);
     const created = Date.parse(don.created_at || don.createdAt);
@@ -409,6 +411,9 @@ export class DatPhongUseCase {
     const total = Number(don.total_price ?? don.totalPrice);
     return this.chuyenTrangThai(don, method === 'bank' ? 'cho_duyet_coc' : 'da_dat', {
       receipt_url: method === 'bank' ? receiptUrl : null,
+      ...(method === 'bank' && luaChon.receiptUploadId !== undefined
+        ? { receipt_upload_id: luaChon.receiptUploadId }
+        : {}),
       deposit_paid: method === 'bank' ? 0 : Math.round(total * percent / 100),
       payment_method: method, deposit_percent: percent, benefit,
     });

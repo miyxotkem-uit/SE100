@@ -53,6 +53,14 @@ const TITLES = {
   },
 }
 
+function formatCancellationTimestamp(value) {
+  if (!value) return value
+  const timestamp = new Date(value)
+  return Number.isNaN(timestamp.getTime())
+    ? value
+    : timestamp.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+}
+
 export default function CancellationPage({
   bookingCode,
   onBackToHome,
@@ -176,6 +184,7 @@ export default function CancellationPage({
     return () => controller.abort()
   }, [bookingCode])
 
+  const receivedAt = formatCancellationTimestamp(accountInfo?.receivedAt)
   const currentTitle = TITLES[status] || TITLES['confirm-cancel']
 
   async function handleAccountSubmit(formData) {
@@ -287,7 +296,7 @@ export default function CancellationPage({
                 </div>
                 <div className="recorded-info-row">
                   <span className="recorded-label">{cancellationPending ? 'Trạng thái yêu cầu' : 'Thời gian hủy'}</span>
-                  <span className="recorded-val">{cancellationPending ? (cancellationAllowed ? 'Chờ bạn xác nhận' : 'Không thể hủy') : (data.cancelTime || '—')}</span>
+                  <span className="recorded-val">{cancellationPending ? (cancellationAllowed ? 'Chờ bạn xác nhận' : 'Không thể hủy') : (formatCancellationTimestamp(data.cancelTime) || '—')}</span>
                 </div>
                 <div className="recorded-info-row">
                   <span className="recorded-label">Trạng thái đặt phòng</span>
@@ -312,7 +321,7 @@ export default function CancellationPage({
               policyRule={data.policyRule}
               refundDetails={{
                 account: [accountInfo?.bank, accountInfo?.maskedAccountNumber].filter(Boolean).join(' · '),
-                completedAt: data.refundCompletedAt,
+                completedAt: formatCancellationTimestamp(data.refundCompletedAt),
                 transactionCode: data.refundTransactionCode,
               }}
               onUpdateAccountClick={status === 'update-account' ? handleFocusForm : undefined}
@@ -342,12 +351,12 @@ export default function CancellationPage({
                   bank={accountInfo.bank}
                   maskedAccountNumber={accountInfo.maskedAccountNumber}
                   accountHolder={accountInfo.accountHolder}
-                  receivedAt={accountInfo.receivedAt}
+                  receivedAt={receivedAt}
                 />
                 <RefundTimeline
                   status={status}
                   refundAmount={data.refundAmount}
-                  receivedTimestamp={accountInfo.receivedAt}
+                  receivedTimestamp={receivedAt}
                 />
               </>
             )}
@@ -356,7 +365,7 @@ export default function CancellationPage({
               <RefundTimeline
                 status={status}
                 refundAmount={data.refundAmount}
-                receivedTimestamp={accountInfo?.receivedAt}
+                receivedTimestamp={receivedAt}
               />
             )}
 

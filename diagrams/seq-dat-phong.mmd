@@ -72,7 +72,7 @@ end
 opt Chỉ tiếp tục khi đã tạo đơn thành công
 Note over KhachHang,DatPhongUseCase: Chọn cọc 30% hoặc trả đủ 100%.<br/>Trả đủ chọn một quyền lợi nhận 13h hoặc trả 13h
 alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
-    KhachHang->>DatPhongUseCase: ghiNhanThanhToan(bookingCode, receiptUrl)
+    KhachHang->>DatPhongUseCase: ghiNhanThanhToan(bookingCode, receiptUrl, hienTai, luaChon)
     DatPhongUseCase->>DatPhongRepository: docDatPhongTheoMa(bookingCode)
     DatPhongRepository-->>DatPhongUseCase: Đơn và thời điểm bắt đầu giữ
     alt VNPAY thành công đã được xác thực
@@ -80,8 +80,8 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
         DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, soTien, cho_thanh_toan)
         DatPhongUseCase-->>KhachHang: Đã xác nhận
     else Chuyển khoản có biên nhận
-        Note over KhachHang,Supabase: UI tải JPG/PNG/PDF tối đa 10 MB vào bucket booking-receipts riêng tư.<br/>Trigger kiểm tệp và hạn giữ khi cập nhật đơn.
-        DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, cho_duyet_coc, bienNhan, cho_thanh_toan)
+        Note over KhachHang,Supabase: UI tải JPG/PNG/PDF tối đa 10 MB vào bucket booking-receipts riêng tư.<br/>Lựa chọn chuyển khoản kèm receiptUploadId của lượt tải hiện hành.<br/>Trigger kiểm tệp, mã lượt tải và hạn giữ.
+        DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, cho_duyet_coc, receipt_url và receipt_upload_id, cho_thanh_toan)
         Note over DatPhongUseCase,Supabase: deposit_paid = 0, nhân viên/quản lý đọc biên nhận bằng liên kết ký 300 giây.
         DatPhongUseCase-->>KhachHang: Đã đặt, chờ duyệt, không áp dụng hạn 15 phút
         ChuNha->>DatPhongUseCase: duyetCoc(bookingCode, hopLe)

@@ -293,22 +293,28 @@ class NhanVienRepository {
     }
 
     let saved
+    let rejected = false
     try {
-      const { data, error } = await supabase.from('bookings')
+      const { data, error, status } = await supabase.from('bookings')
         .update({ status: 'da_nhan_phong', identity_path: identityPath })
         .eq('id', don.id).eq('status', 'da_dat').select().maybeSingle()
-      if (error) throw new Error(`Không lưu được ảnh CCCD vào đơn: ${error.message}`)
+      if (error) {
+        const code = error.code ?? ''
+        // Lỗi SQL xác định PATCH bị từ chối. Lỗi kết nối hoặc hoàn tất chưa rõ cần đọc lại.
+        rejected = !(status >= 500) && /^[0-9A-Z]{5}$/.test(code) && !/^(08|40003|57P0[1-3])/.test(code)
+        throw new Error(`Không lưu được ảnh CCCD vào đơn: ${error.message}`)
+      }
       if (!data) throw new Error('Đơn đã thay đổi trạng thái. Hãy tải lại danh sách.')
       saved = data
     } catch (error) {
       // Đọc lại sau lỗi để giữ ảnh đã được PATCH gắn vào đơn dù mất phản hồi.
-      const lookup = await Promise.resolve(supabase.from('bookings').select('*').eq('id', don.id).maybeSingle())
+      const lookup = rejected ? null : await Promise.resolve(supabase.from('bookings').select('*').eq('id', don.id).maybeSingle())
         .catch(() => null)
       const current = lookup?.error ? null : lookup?.data
       if (current?.identity_path === identityPath && ['da_nhan_phong', 'da_tra_phong'].includes(current.status)) {
         saved = current
       } else {
-        if (identityFile && current && current.status !== 'da_dat' && current.identity_path !== identityPath) {
+        if (identityFile && (rejected || (current && current.status !== 'da_dat' && current.identity_path !== identityPath))) {
           await Promise.resolve(supabase.storage.from('guest-identification').remove([identityPath])).catch(() => {})
         }
         throw error

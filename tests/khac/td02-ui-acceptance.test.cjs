@@ -713,6 +713,7 @@ test('#173: URL hủy dùng mã thật và thông tin đã lưu, bỏ qua trạn
     assert.match(document.body.textContent, /3 khách · 5 đêm/)
     assert.match(document.body.textContent, /777\.123/)
     assert.match(document.body.textContent, /Lý do đã lưu/)
+    assert.match(document.body.textContent, /10:30:00,?\s+24\/10\/2026/)
     assert.doesNotMatch(document.body.textContent, /KN-261024-084|Tiền cọc đã được hoàn|minh họa/i)
     assert.equal(document.querySelector('.card-room-photo').getAttribute('src'), room.image)
     assert.equal(document.querySelector('.demo-banner'), null)
@@ -733,5 +734,18 @@ test('#173: mở cổng nhân viên với phiên hết hạn chuyển đến has
   }, ({ document, window }) => {
     assert.equal(window.location.hash, '#staff-login')
     assert.match(document.body.textContent, /Đăng nhập/i)
+  })
+})
+
+test('#173: giờ hoàn tiền theo giờ Việt Nam và giữ nguyên ghi chú thời gian cũ', async () => {
+  const booking = {
+    booking_code: 'REFUNDED-173', status: 'da_huy', room_id: ROOM.id,
+    check_in: '2026-11-04', check_out: '2026-11-09', total_price: 1000000, deposit_paid: 300000,
+    refund_amount: 300000, refund_status: 'da_hoan_tien', refund_completed_at: '2026-10-24T08:15:00Z',
+    refund_received_at: 'Đã tiếp nhận qua lễ tân',
+  }
+  await withPage({ hash: '#cancellation?code=' + booking.booking_code, readBookings: () => [booking] }, ({ document }) => {
+    assert.match(document.body.textContent, /15:15:00,?\s+24\/10\/2026/)
+    assert.match(document.body.textContent, /Đã tiếp nhận qua lễ tân/)
   })
 })

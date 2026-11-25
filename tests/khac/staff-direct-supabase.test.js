@@ -313,7 +313,8 @@ test('#173: ảnh CCCD từ Node và cổng nhân viên dùng cùng quy ước, 
   const savedClient = require.cache[clientFile].exports
   const savedRepo = require.cache[repoFile]
   let booking = { id, booking_code: 'IDENTITY-173', status: 'da_dat' }
-  let nodePath, signed, uploadError, lostPatchResponse
+  let nodePath, signed, uploadError, lostPatchResponse, rejectedPatch
+  const removed = []
   const mockClient = {
     from(table) {
       assert.equal(table, 'bookings')
@@ -323,6 +324,7 @@ test('#173: ảnh CCCD từ Node và cổng nhân viên dùng cùng quy ước, 
         update(patch) { this.patch = patch; return this },
         async maybeSingle() {
           if (this.patch) {
+            if (rejectedPatch) return { status: 403, error: { code: '42501', message: 'RLS từ chối PATCH' } }
             booking = { ...booking, ...this.patch }
             if (lostPatchResponse) return { error: { message: 'Mất phản hồi PATCH' } }
           }
@@ -340,6 +342,7 @@ test('#173: ảnh CCCD từ Node và cổng nhân viên dùng cùng quy ước, 
             assert.equal(options.upsert, false)
             return { error: uploadError }
           },
+          async remove(paths) { removed.push(...paths) },
           async createSignedUrl(path) {
             signed = path
             return { data: { signedUrl: 'https://staff-test.invalid/signed-url' } }
@@ -367,10 +370,18 @@ test('#173: ảnh CCCD từ Node và cổng nhân viên dùng cùng quy ước, 
     assert.equal(booking.identity_path, browserPath)
 
     uploadError = null
+    rejectedPatch = true
+    await assert.rejects(repo.xacNhanCheckIn(booking.booking_code, { identityFile: file }), /RLS từ chối PATCH/)
+    assert.deepEqual(removed, [nodePath])
+    assert.equal(booking.status, 'da_dat')
+    assert.equal(booking.identity_path, browserPath)
+
+    rejectedPatch = false
     lostPatchResponse = true
     const saved = await repo.xacNhanCheckIn(booking.booking_code, { identityFile: file })
     assert.match(nodePath, pattern)
     assert.equal(saved.identity_path, nodePath)
+    assert.equal(removed.length, 1)
     await staff.signedIdentityUrl(saved.identity_path)
     assert.equal(staffSigned, nodePath)
   } finally {
@@ -400,4 +411,34 @@ test('#173: cổng nhân viên giữ ảnh CCCD nếu PATCH đã ghi và mất p
   const saved = await operations.checkIn(booking.id, new File(['image'], 'cccd.png', { type: 'image/png' }))
   assert.equal(saved.status, 'da_nhan_phong')
   assert.match(saved.identity_path, /^booking-staff-173\/[a-f0-9-]{36}\.png$/)
+})
+
+test('#173: cổng nhân viên xóa ảnh vừa tải khi PATCH bị từ chối', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-20T14:00:00+07:00') })
+  fakeSession()
+  const booking = {
+    id: 'booking-staff-rejection', status: 'da_dat', check_in: '2026-11-20',
+    room_price: 1_000_000, total_price: 1_000_000, deposit_paid: 300_000,
+  }
+  let uploadedPath
+  let bookingReads = 0
+  let deletedPaths
+  global.fetch = async (url, options = {}) => {
+    if (url.includes('/auth/v1/user')) return Response.json({ app_metadata: { role: 'staff' } })
+    if (options.method === 'PATCH') return Response.json({ message: 'RLS từ chối PATCH' }, { status: 403 })
+    if (options.method === 'DELETE') {
+      deletedPaths = JSON.parse(options.body).prefixes
+      return Response.json([])
+    }
+    if (url.includes('/storage/')) {
+      uploadedPath = url.split('/guest-identification/')[1]
+      return Response.json({})
+    }
+    bookingReads++
+    return Response.json([booking])
+  }
+  await assert.rejects(operations.checkIn(booking.id, new File(['image'], 'cccd.png', { type: 'image/png' })), /RLS từ chối PATCH/)
+  assert.match(uploadedPath, /^booking-staff-rejection\/[a-f0-9-]{36}\.png$/)
+  assert.deepEqual(deletedPaths, [uploadedPath])
+  assert.equal(bookingReads, 1)
 })
