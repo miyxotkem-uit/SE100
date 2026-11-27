@@ -158,6 +158,31 @@ async function main() {
       }
     })
 
+    await check('C6 RPC tìm phòng: cho_thanh_toan quá 15 phút có receipt_url vẫn hiện trong busy_ranges, không có receipt_url thì không', async () => {
+      const d1 = isoDaysFromToday(11)
+      const d2 = isoDaysFromToday(13)
+
+      await db.query(
+        `insert into public.bookings (
+          booking_code, room_id, room_ids, guest_name, guest_phone, check_in, check_out, status, created_at, receipt_url
+        ) values
+          ('B-20M-RECEIPT', 'nook7', array['nook7'], 'Khach Co BN', '0900000021', $1::date, $2::date, 'cho_thanh_toan', now() - interval '20 minutes', 'B-20M-RECEIPT/12345678-1234-4234-8234-123456789abc.png'),
+          ('B-20M-NO-RECEIPT', 'nook8', array['nook8'], 'Khach Khong BN', '0900000022', $1::date, $2::date, 'cho_thanh_toan', now() - interval '20 minutes', null)`,
+        [d1, d2],
+      )
+
+      const { rows } = await asRole(
+        db,
+        'anon',
+        {},
+        'select * from public.get_rooms_availability($1::date, $2::date)',
+        [d1, d2],
+      )
+      const byId = new Map(rows.map((r) => [r.id, r]))
+      assert.deepEqual(byId.get('nook7').busy_ranges, [{ check_in: d1, check_out: d2 }])
+      assert.deepEqual(byId.get('nook8').busy_ranges, [])
+    })
+
     await check('BR-03 RPC giữ chỗ: combo 3+1 ra phụ thu 100.000đ/đêm (2.700.000đ) và 2+2 ra 2.600.000đ', async () => {
       const d1 = isoDaysFromToday(3)
       const d2 = isoDaysFromToday(4)

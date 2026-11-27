@@ -186,14 +186,12 @@ begin
       )
       from public.bookings b
       where (b.room_id = r.id or r.id = any(coalesce(b.room_ids, '{}'::text[])))
-        and (
-          b.status in ('cho_duyet_coc', 'da_dat', 'da_nhan_phong')
-          or (
-            b.status = 'cho_thanh_toan'
-            and b.created_at is not null
-            and b.created_at <= now()
-            and b.created_at > now() - interval '15 minutes'
-          )
+        and b.status in ('cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong')
+        and not (
+          b.status = 'cho_thanh_toan'
+          and b.created_at is not null
+          and b.created_at <= now() - interval '15 minutes'
+          and coalesce(b.receipt_url, '') !~ '\S'
         )
         and (
           p_check_in is null
@@ -410,6 +408,7 @@ begin
      where b.status in ('cho_thanh_toan', 'cho_duyet_coc', 'da_dat', 'da_nhan_phong')
        and not (
          b.status = 'cho_thanh_toan'
+         and b.created_at is not null
          and b.created_at <= now() - interval '15 minutes'
          and coalesce(b.receipt_url, '') !~ '\S'
        )
