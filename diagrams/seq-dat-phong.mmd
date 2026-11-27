@@ -43,7 +43,7 @@ alt Không có thời điểm tải hoặc bản sao trống
 else Có phòng tải quá 1 giờ
     DatPhongUseCase-->>KhachHang: Lỗi dữ liệu phòng đã cũ hơn 1 giờ, không gọi lưu đơn
 end
-Note over KhachHang,Supabase: Đường UI App.jsx → guestBookingClient.save(record, { create: true }) kiểm cùng luật trên rooms_fetched_at trước POST bookings.<br/>Kiểm tại CSDL trong giao dịch ghi thuộc #132, chưa có.
+Note over KhachHang,Supabase: Đường UI App.jsx → guestBookingClient.save(record, { create: true }) hiện vẫn gọi REST bookings và kiểm rooms_fetched_at trước POST (A7).<br/>Phía CSDL đã có RPC get_rooms_availability, create_booking_hold và get_booking_for_guest (20261128_booking_guest_rpc.sql); UI chuyển sang gọi RPC ở PR phần UI của #132.
 DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
 DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
 DatPhongUseCase->>chuanHoaSoDienThoai: chuanHoaSoDienThoai(guestPhone)
@@ -58,7 +58,7 @@ else Dưới hạn mức hoặc có mã cần CSDL xác minh
     kiemTraTaoDonTheoHanMuc-->>DatPhongUseCase: Kết quả kiểm sớm và mã đã trim nếu cần
     DatPhongUseCase->>DatPhongRepository: luuDonDatPhong(donChoThanhToan)
     DatPhongRepository->>Supabase: INSERT cho_thanh_toan, deposit_paid=0, admin_override_code
-    Note over Supabase: Trigger dọn hold quá hạn, khóa số điện thoại và đếm lại.<br/>Nếu cần thì xác minh/tiêu mã cùng giao dịch (TD-02). Mọi đường INSERT/UPDATE phải chịu kiểm tra này.
+    Note over Supabase: Trigger dọn hold quá hạn, khóa số điện thoại và đếm lại.<br/>Nếu cần thì xác minh/tiêu mã cùng giao dịch (TD-02). Mọi đường INSERT/UPDATE phải chịu kiểm tra này.<br/>RPC create_booking_hold cũng đi qua các trigger trên, tự tính giá BR-03 từng phòng, khóa phòng trong room_ids và kiểm rooms.fetched_at <= 1 giờ.
     alt Hạn mức hoặc mã không hợp lệ khi ghi
         Supabase-->>DatPhongRepository: TD02_LIMIT_3 hoặc TD02_INVALID_CODE, rollback
         DatPhongRepository-->>DatPhongUseCase: Lỗi lưu đơn
