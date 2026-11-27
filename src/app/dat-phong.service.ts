@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { QuyenLoiTraDu, kiemTraQuyenLoi, trangThaiQuaHan, THOI_GIAN_GIU_MS } from '../domain/chinh-sach-dat-phong';
 import { chuanHoaSoDienThoai, kiemTraTaoDonTheoHanMuc } from '../domain/luat-han-muc-don';
 import { danhGiaTuoiDuLieuPhong, LOI_DU_LIEU_PHONG_CU } from '../domain/luat-tuoi-du-lieu-phong';
+import { tinhPhuThuNguoiLonTheoPhong } from '../domain/gia-phong.core';
 
 // TD-07 (ADR-0003 T1): rooms là bản sao chỉ đọc; mỗi phòng mang fetched_at của lần đồng bộ thành công.
 export interface PhongBanSao {
@@ -60,9 +61,16 @@ export interface TimKiemYeuCau {
   hienTai?: Date;
 }
 
+export interface PhanBoKhachPhong {
+  roomId: string | number;
+  soNguoiLon: number;
+  soTreEm?: number;
+}
+
 export interface DatPhongYeuCau {
   roomId?: string | number;
   roomIds?: (string | number)[];
+  rooms?: readonly PhanBoKhachPhong[];
   checkIn: string;
   checkOut: string;
   guestsCount: number;
@@ -291,16 +299,7 @@ export class DatPhongUseCase {
     const primaryRoom = loadedRooms[0];
     const roomPrice = Number(primaryRoom.price || primaryRoom.gia || 0);
     const totalRoomPrice = loadedRooms.reduce((sum, p) => sum + Number(p.price || p.gia || 0), 0) * nights;
-
-    let surchargeTotal = 0;
-    if (req.adultsCount !== undefined) {
-      const totalStandard = loadedRooms.reduce((sum, p) => {
-        const typeStandard = Number(String(p.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1]);
-        return sum + Number(p.standard_guests || typeStandard || 2);
-      }, 0);
-      const extraAdults = Math.max(0, req.adultsCount - totalStandard);
-      surchargeTotal = extraAdults * 100_000 * nights;
-    }
+    const surchargeTotal = this.tinhPhuThuTheoPhong(loadedRooms, req) * nights;
 
     const totalPrice = totalRoomPrice + surchargeTotal;
     const depositPercent = req.depositPercent || 100;
@@ -373,6 +372,65 @@ export class DatPhongUseCase {
     const ketQua = await this.docPhongKemTinhTrang(roomIds, hienTai);
     if (!ketQua.tinhTrang.conDungDuoc) throw new Error(LOI_DU_LIEU_PHONG_CU);
     return ketQua;
+  }
+
+  private tinhPhuThuTheoPhong(loadedRooms: any[], req: DatPhongYeuCau): number {
+    const sucChuaTieuChuan = (p: any): number => {
+      const typeStandard = Number(String(p.type || '').match(/tiêu chuẩn\s*(\d+)/i)?.[1]);
+      return Number(p.standard_guests || typeStandard || 2);
+    };
+    const sucChuaToiDa = (p: any): number => Number(p.max_guests || p.capacity || p.sucChua || 2);
+
+    if (req.rooms !== undefined) {
+      if (!Array.isArray(req.rooms) || req.rooms.length !== loadedRooms.length) {
+        throw new Error('Phân bổ khách theo từng phòng không khớp danh sách phòng đã chọn');
+      }
+      const phanBoTheoPhong = new Map<string, PhanBoKhachPhong>();
+      for (const muc of req.rooms) {
+        const ma = String(muc.roomId);
+        if (phanBoTheoPhong.has(ma)) {
+          throw new Error('Phân bổ khách theo từng phòng không được trùng mã phòng');
+        }
+        phanBoTheoPhong.set(ma, muc);
+      }
+
+      let tongKhach = 0;
+      let tongNguoiLon = 0;
+      const danhSachTinh = loadedRooms.map((p) => {
+        const phanBo = phanBoTheoPhong.get(String(p.id));
+        if (!phanBo) {
+          throw new Error('Phân bổ khách theo từng phòng không khớp danh sách phòng đã chọn');
+        }
+        const soNguoiLon = phanBo.soNguoiLon;
+        const soTreEm = phanBo.soTreEm ?? 0;
+        if (!Number.isSafeInteger(soNguoiLon) || soNguoiLon < 0
+          || !Number.isSafeInteger(soTreEm) || soTreEm < 0
+          || soNguoiLon + soTreEm < 1
+          || soNguoiLon + soTreEm > sucChuaToiDa(p)) {
+          throw new Error(`Phân bổ khách của phòng ${p.name || p.id} không hợp lệ hoặc vượt sức chứa`);
+        }
+        tongKhach += soNguoiLon + soTreEm;
+        tongNguoiLon += soNguoiLon;
+        return { soNguoiLon, sucChuaTieuChuan: sucChuaTieuChuan(p) };
+      });
+
+      if (tongKhach !== req.guestsCount
+        || (req.adultsCount !== undefined && tongNguoiLon !== req.adultsCount)) {
+        throw new Error('Tổng số khách phân bổ theo phòng không khớp yêu cầu');
+      }
+      return tinhPhuThuNguoiLonTheoPhong(danhSachTinh);
+    }
+
+    if (req.adultsCount === undefined) return 0;
+    if (!Number.isSafeInteger(req.adultsCount) || req.adultsCount < 0 || req.adultsCount > req.guestsCount) {
+      throw new Error('Số người lớn không hợp lệ');
+    }
+    if (loadedRooms.length > 1) {
+      throw new Error('Cần phân bổ số người lớn theo từng phòng cho tổ hợp nhiều phòng');
+    }
+    return tinhPhuThuNguoiLonTheoPhong([
+      { soNguoiLon: req.adultsCount, sucChuaTieuChuan: sucChuaTieuChuan(loadedRooms[0]) },
+    ]);
   }
 
   private async docDon(bookingCode: string): Promise<any> {

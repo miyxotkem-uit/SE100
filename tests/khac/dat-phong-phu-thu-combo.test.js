@@ -1,0 +1,52 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { taoBoKiemThu, yeuCauDat } = require('../support/luat-fixture.cjs');
+
+test('BR-03 DatPhongUseCase: trẻ em tính vào sức chứa từng phòng nhưng không tính phụ thu', async () => {
+  const f = await taoBoKiemThu();
+  const don = await f.app.datPhong(yeuCauDat({
+    roomIds: ['nook1', 'nook2'],
+    rooms: [
+      { roomId: 'nook1', soNguoiLon: 2, soTreEm: 1 },
+      { roomId: 'nook2', soNguoiLon: 2, soTreEm: 0 },
+    ],
+    checkOut: '2026-11-11',
+    guestsCount: 5,
+    adultsCount: 4,
+    depositPercent: 30,
+  }));
+
+  assert.equal(Number(don.total_price), 2_600_000);
+  assert.equal(Number(don.deposit_paid), 0);
+});
+
+test('BR-03 DatPhongUseCase: từ chối phân bổ phòng vượt sức chứa hoặc sai tổng khách', async () => {
+  const f = await taoBoKiemThu();
+  await assert.rejects(
+    () => f.app.datPhong(yeuCauDat({
+      roomIds: ['nook1', 'nook2'],
+      rooms: [
+        { roomId: 'nook1', soNguoiLon: 3, soTreEm: 1 },
+        { roomId: 'nook2', soNguoiLon: 1, soTreEm: 0 },
+      ],
+      checkOut: '2026-11-11',
+      guestsCount: 5,
+      adultsCount: 4,
+    })),
+    /sức chứa/,
+  );
+
+  await assert.rejects(
+    () => f.app.datPhong(yeuCauDat({
+      roomIds: ['nook1', 'nook2'],
+      rooms: [
+        { roomId: 'nook1', soNguoiLon: 2, soTreEm: 0 },
+        { roomId: 'nook2', soNguoiLon: 1, soTreEm: 0 },
+      ],
+      checkOut: '2026-11-11',
+      guestsCount: 4,
+      adultsCount: 3,
+    })),
+    /Tổng số khách/,
+  );
+});
