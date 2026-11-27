@@ -17,7 +17,7 @@ DatPhongUseCase->>PhongRepository: docDanhSachPhong()
 PhongRepository->>Supabase: SELECT rooms
 Supabase-->>PhongRepository: Danh sách phòng kèm fetched_at
 PhongRepository-->>DatPhongUseCase: Danh sách phòng, mỗi phòng mang fetched_at, bản sao trống thì báo lỗi
-Note over PhongRepository,Supabase: TD-07: rooms là bản sao chỉ đọc do dongBoPhong.js (#135) ghi kèm fetched_at. Điểm kích hoạt đồng bộ chưa chốt.
+Note over PhongRepository,Supabase: TD-07: rooms là bản sao chỉ đọc, ghi kèm fetched_at qua RPC sync_rooms_snapshot.<br/>Trên lịch: pg_cron job dong-bo-phong (*/15 * * * *) gọi net.http_post tới Edge Function dong-bo-phong. dongBoPhong.js chỉ chạy tay.
 alt Bản sao trống
     DatPhongUseCase-->>KhachHang: Lỗi "Không tải được dữ liệu phòng", không trả danh sách rỗng
 end
@@ -94,8 +94,13 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
         end
     end
 else Đủ 15 phút chưa thanh toán hoặc tiếp nhận biên nhận
-    Note over DatPhongUseCase: Scheduler gọi xuLyDonQuaHan(hienTai)<br/>Thiết kế: chưa có lịch chạy gọi điểm vào này (#131, #132).
-    DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_huy, lyDo, cho_thanh_toan)
-    Note over DatPhongRepository,Supabase: Nhả lịch
+    Note over Supabase: pg_cron job xu-ly-don-qua-han (* * * * *), migration 20261124_xu_ly_don_qua_han.sql
+    Supabase->>Supabase: public.xu_ly_don_qua_han()
+    alt cho_thanh_toan quá 15 phút từ created_at, receipt_url trống
+        Note over Supabase: UPDATE bookings: da_huy, "Hết hạn giữ phòng 15 phút",<br/>refund_amount = 0, refund_status = khong_hoan. Nhả lịch
+    else Đã có receipt_url
+        Note over Supabase: Hàm SQL giữ nguyên cho_thanh_toan
+    end
+    Note over DatPhongUseCase,Supabase: Khác bản JS: xuLyDonQuaHan.js → DatPhongUseCase.xuLyDonQuaHan() hủy cả đơn đã có biên nhận.<br/>Lịch chỉ gọi hàm SQL, không gọi xuLyDonQuaHan.js.
 end
 end

@@ -15,8 +15,9 @@ stateDiagram-v2
     ChoThanhToan --> DaHuy: Khách hủy trước 14h ngày nhận / Nhả lịch, không phát sinh hoàn
     ChoThanhToan --> DaXacNhan: VNPAY xác nhận thành công trong hạn giữ (FR-03)
     note left of ChoThanhToan
-        Thiết kế: chưa có mã VNPAY và chưa có lịch chạy
-        tự nhả hold quá 15 phút (#131, #132).
+        Thiết kế: chưa có mã VNPAY.
+        Hold quá 15 phút chưa có biên nhận: pg_cron job xu-ly-don-qua-han
+        gọi public.xu_ly_don_qua_han() mỗi phút (#131).
     end note
     ChoThanhToan --> ChoDuyetCoc: Tiếp nhận biên nhận chuyển khoản trong hạn giữ (FR-03)
     note right of ChoDuyetCoc

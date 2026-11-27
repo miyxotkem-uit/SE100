@@ -10,12 +10,13 @@ Person(quan_ly, "Chủ homestay / Quản lý", "Quản lý phòng và duyệt ch
 System_Boundary(homestay, "Hệ thống Homestay vài phòng") {
     Container(web, "Website chính", "React + Vite / trình duyệt", "Tìm/đặt, hủy phòng và hoàn cọc; nhân viên/quản lý; đánh giá tích hợp")
     Container(review_web, "Website đánh giá riêng", "React + Vite / trình duyệt", "Bản build tùy chọn từ review-main.jsx; có thể triển khai riêng")
-    Container(sync_phong, "Đồng bộ phòng TD-07", "Node.js / dongBoPhong.js, apiPhongClient.js", "Đọc API ngoài qua giới hạn 60 lệnh/phút, ghi bản sao rooms kèm fetched_at; chưa có lịch chạy (#131)")
+    Container(sync_phong, "Đồng bộ phòng TD-07 (Node)", "Node.js / dongBoPhong.js, apiPhongClient.js", "Chạy tay và test; đọc API ngoài qua giới hạn 60 lệnh/phút, ghi bản sao rooms kèm fetched_at")
+    Container(edge_dong_bo, "Edge Function dong-bo-phong", "Deno / supabase/functions/dong-bo-phong (index.ts, dong-bo.ts)", "Đồng bộ phòng trên lịch; đường ghi rooms thứ hai; thiếu khóa thì 401")
 }
 
 Boundary(ngoai, "Hệ thống ngoài") {
-    System_Ext(supabase, "Supabase", "Data API và RPC cho PostgreSQL; Auth cho phiên; Storage cho ảnh giấy tờ và biên nhận")
-    System_Ext(phong_ngoai, "Hệ thống phòng ngoài (giả định)", "Sở hữu danh mục, giá và khóa phòng; chạy thử bằng bản giả apiPhongGia.js")
+    System_Ext(supabase, "Supabase", "Data API và RPC cho PostgreSQL; Auth cho phiên; Storage cho ảnh giấy tờ và biên nhận; pg_cron chạy job xu-ly-don-qua-han và dong-bo-phong")
+    System_Ext(phong_ngoai, "Hệ thống phòng ngoài (giả định)", "Sở hữu danh mục, giá và khóa phòng; chạy thử bằng bản giả apiPhongGia.js, trên lịch là Edge Function api-phong-gia")
 }
 
 Rel(khach, web, "Đặt, hủy và đánh giá", "HTTPS")
@@ -27,6 +28,9 @@ Rel(review_web, supabase, "RPC đánh giá", "HTTPS / JSON")
 Rel(quan_ly, phong_ngoai, "Quản lý danh mục/khóa phòng", "Theo hệ thống ngoài")
 Rel(sync_phong, phong_ngoai, "Đọc phòng tối đa 60 yêu cầu/phút", "API / JSON")
 Rel(sync_phong, supabase, "RPC sync_rooms_snapshot (service role)", "HTTPS / JSON")
+Rel(supabase, edge_dong_bo, "pg_cron dong-bo-phong */15: net.http_post", "pg_net / HTTPS")
+Rel(edge_dong_bo, phong_ngoai, "GET /rooms qua API_PHONG_URL", "API / JSON")
+Rel(edge_dong_bo, supabase, "RPC sync_rooms_snapshot (service role)", "HTTPS / JSON")
 
 %% Cùng ranh giới với C4 context: Supabase là hệ thống ngoài, không tách nội bộ nhà cung cấp.
 %% PostgreSQL giữ rooms, bookings, reviews, review_invitations, booking_override_grants; Storage giữ ảnh giấy tờ (guest-identification) và biên nhận chuyển khoản (booking-receipts).
@@ -34,10 +38,13 @@ Rel(sync_phong, supabase, "RPC sync_rooms_snapshot (service role)", "HTTPS / JSO
 %% Hai frontend cùng dùng một nguồn dữ liệu; review_web là đầu ra triển khai tùy chọn.
 %% CancellationPage dùng chung main.jsx/App.jsx và build mặc định; các tuyến #/dat-phong/<ma>/huy hoặc #cancellation.
 %% Hủy/hoàn cọc gọi Supabase qua CancellationPage/refund-account.js; hiện không có build hủy phòng độc lập trong main.
-%% sync_phong chạy tay bằng node; bộ giới hạn 60 lệnh/phút chỉ dùng chung trong một tiến trình. Lịch chạy thuộc #131.
+%% Lịch chạy (#131, ADR-0003 C8/C9): pg_cron trong Supabase, không phải container của nhóm.
+%% Job dong-bo-phong (*/15 * * * *, 20261124_lich_dong_bo_phong.sql) gọi net.http_post tới edge_dong_bo; URL và khóa lấy từ Vault (dong_bo_phong_url, dong_bo_phong_secret).
+%% sync_phong chạy tay bằng node, không nằm trên lịch; bộ giới hạn 60 lệnh/phút ở cả hai bản chỉ dùng chung trong một tiến trình/isolate.
 %% web và review_web chỉ đọc rooms; quyền ghi rooms của quản lý đã bỏ (20261118_rooms_ban_sao.sql).
 %% domain/app/infra là module mã, không phải container hay server chạy độc lập.
-%% xuLyDonQuaHan.js mới là điểm vào cho tác vụ; chưa có scheduler được cấu hình trong kho.
+%% Job xu-ly-don-qua-han (* * * * *, 20261124_xu_ly_don_qua_han.sql) gọi hàm SQL public.xu_ly_don_qua_han() bên trong Supabase, không gọi điểm vào JS xuLyDonQuaHan.js.
+%% Hai bản khác nhau: hold cho_thanh_toan quá 15 phút đã có receipt_url thì xuLyDonQuaHan.js hủy, hàm SQL giữ lại.
 UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
 UpdateRelStyle(khach, web, $offsetX="-100", $offsetY="-20")
 UpdateRelStyle(nhan_vien, web, $offsetX="-70", $offsetY="-30")
@@ -45,3 +52,8 @@ UpdateRelStyle(quan_ly, web, $offsetX="60", $offsetY="30")
 UpdateRelStyle(khach, review_web, $offsetX="110", $offsetY="-30")
 UpdateRelStyle(web, supabase, $offsetX="-100", $offsetY="0")
 UpdateRelStyle(review_web, supabase, $offsetX="100", $offsetY="30")
+UpdateRelStyle(supabase, edge_dong_bo, $offsetX="60", $offsetY="-40")
+UpdateRelStyle(edge_dong_bo, supabase, $offsetX="40", $offsetY="20")
+UpdateRelStyle(edge_dong_bo, phong_ngoai, $offsetX="60", $offsetY="80")
+UpdateRelStyle(sync_phong, supabase, $offsetX="-200", $offsetY="10")
+UpdateRelStyle(sync_phong, phong_ngoai, $offsetX="-200", $offsetY="120")
