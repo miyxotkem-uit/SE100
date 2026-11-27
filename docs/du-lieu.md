@@ -84,7 +84,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | payment_method | TEXT | `'vnpay'` | `vnpay`, `bank`, `chuyen_khoan` |
 | receipt_url | TEXT | | Đường dẫn biên nhận trong bucket `booking-receipts`, dạng mới `<booking_code>/receipt`, vẫn đọc đường dẫn UUID cũ |
 | receipt_upload_id | UUID | | Mã lượt tải tệp hiện hành; `NULL` với biên nhận cũ |
-| deposit_percent | INT | NULL | 30 hoặc 100 do khách chọn; repository ghi 100 nếu không truyền; NULL ở dữ liệu cũ chưa xác minh |
+| deposit_percent | INT | NULL | 30 hoặc 100 do khách chọn; repository ghi 100 nếu không truyền; NULL ở dữ liệu cũ chưa xác minh; RPC `create_booking_hold` bắt buộc truyền, không có mặc định |
 | deposit_paid | NUMERIC | 0 | Tiền đã trả; 0 khi chờ thanh toán/chờ duyệt |
 | benefit | TEXT | NULL | `nhan_som` hoặc `tra_muon`, chỉ một giá trị, chỉ với đơn trả đủ 100% |
 | early_checkin_fee | NUMERIC NOT NULL | 0 | Phụ thu nhận sớm theo BR-03 |

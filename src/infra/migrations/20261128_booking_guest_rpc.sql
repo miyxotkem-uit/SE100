@@ -213,9 +213,9 @@ create or replace function public.create_booking_hold(
   p_guest_name text,
   p_guest_phone text,
   p_guest_email text,
+  p_deposit_percent integer,
   p_guest_note text default '',
   p_payment_method text default 'vnpay',
-  p_deposit_percent integer default 30,
   p_benefit text default null,
   p_admin_override_code uuid default null,
   p_booking_code text default null,
@@ -252,7 +252,7 @@ declare
   v_guest_phone text := pg_catalog.regexp_replace(coalesce(p_guest_phone, ''), '\s+', '', 'g');
   v_guest_email text := pg_catalog.btrim(coalesce(p_guest_email, ''));
   v_payment_method text := coalesce(nullif(pg_catalog.btrim(p_payment_method), ''), 'vnpay');
-  v_deposit_percent integer := coalesce(p_deposit_percent, 30);
+  v_deposit_percent integer := p_deposit_percent;
   v_benefit text := nullif(pg_catalog.btrim(coalesce(p_benefit, '')), '');
   v_booking_code text := coalesce(nullif(pg_catalog.btrim(p_booking_code), ''), 'KNOCK-' || pg_catalog.gen_random_uuid()::text);
   v_elem jsonb;
@@ -292,7 +292,7 @@ begin
   end if;
   v_nights := p_check_out - p_check_in;
 
-  if v_deposit_percent not in (30, 100) then
+  if v_deposit_percent is null or v_deposit_percent not in (30, 100) then
     raise exception 'BOOKING_INVALID_DEPOSIT_PERCENT: Tỷ lệ thanh toán phải là 30 hoặc 100';
   end if;
   if v_benefit is not null and v_benefit not in ('nhan_som', 'tra_muon') then
@@ -493,10 +493,10 @@ revoke all on function public.get_rooms_availability(date, date) from public, an
 grant execute on function public.get_rooms_availability(date, date) to anon, authenticated;
 
 revoke all on function public.create_booking_hold(
-  jsonb, date, date, text, text, text, text, text, integer, text, uuid, text, numeric, numeric, jsonb
+  jsonb, date, date, text, text, text, integer, text, text, text, uuid, text, numeric, numeric, jsonb
 ) from public, anon, authenticated;
 grant execute on function public.create_booking_hold(
-  jsonb, date, date, text, text, text, text, text, integer, text, uuid, text, numeric, numeric, jsonb
+  jsonb, date, date, text, text, text, integer, text, text, text, uuid, text, numeric, numeric, jsonb
 ) to anon, authenticated;
 
 commit;

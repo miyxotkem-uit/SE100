@@ -193,7 +193,7 @@ async function main() {
         {},
         `select * from public.create_booking_hold(
           $1::jsonb, $2::date, $3::date, 'Khach Combo', '0900000001', 'c1@example.com',
-          '', 'vnpay', 30, null, null, 'KNOCK-31'
+          30, '', 'vnpay', null, null, 'KNOCK-31'
         )`,
         [JSON.stringify([{ room_id: 'nook1', adults: 3, children: 0 }, { room_id: 'nook2', adults: 1, children: 0 }]), d1, d2],
       )
@@ -211,7 +211,7 @@ async function main() {
         {},
         `select * from public.create_booking_hold(
           $1::jsonb, $2::date, $3::date, 'Khach Combo 2', '0900000002', 'c2@example.com',
-          '', 'vnpay', 30, null, null, 'KNOCK-22'
+          30, '', 'vnpay', null, null, 'KNOCK-22'
         )`,
         [JSON.stringify([{ room_id: 'nook1', adults: 2, children: 0 }, { room_id: 'nook2', adults: 2, children: 0 }]), d3, d4],
       )
@@ -229,7 +229,7 @@ async function main() {
         {},
         `select * from public.create_booking_hold(
           $1::jsonb, $2::date, $3::date, 'Khach Sua Gia', '0900000003', 'tamper@example.com',
-          '', 'vnpay', 100, 'tra_muon', null, 'KNOCK-TAMPER', 1, 1
+          100, '', 'vnpay', 'tra_muon', null, 'KNOCK-TAMPER', 1, 1
         )`,
         [JSON.stringify([{ room_id: 'nook1', adults: 3, children: 0 }]), d1, d2],
       )
@@ -263,7 +263,7 @@ async function main() {
           {},
           `select * from public.create_booking_hold(
             $1::jsonb, $2::date, $3::date, 'Khach Trung', '0900000005', 'dup@example.com',
-            '', 'vnpay', 30, null, null, 'KNOCK-DUP-SEC'
+            30, '', 'vnpay', null, null, 'KNOCK-DUP-SEC'
           )`,
           [JSON.stringify([{ room_id: 'nook2', adults: 1, children: 0 }, { room_id: 'nook1', adults: 1, children: 0 }]), d1, d2],
         ),
@@ -279,7 +279,7 @@ async function main() {
         {},
         `select * from public.create_booking_hold(
           $1::jsonb, $2::date, $3::date, 'Dong Thoi A', '0900000006', 'a@example.com',
-          '', 'vnpay', 30, null, null, 'KNOCK-CONC-A'
+          30, '', 'vnpay', null, null, 'KNOCK-CONC-A'
         )`,
         [JSON.stringify([{ room_id: 'nook1', adults: 2, children: 0 }]), d3, d4],
       )
@@ -289,7 +289,7 @@ async function main() {
         {},
         `select * from public.create_booking_hold(
           $1::jsonb, $2::date, $3::date, 'Dong Thoi B', '0900000007', 'b@example.com',
-          '', 'vnpay', 30, null, null, 'KNOCK-CONC-B'
+          30, '', 'vnpay', null, null, 'KNOCK-CONC-B'
         )`,
         [JSON.stringify([{ room_id: 'nook2', adults: 1, children: 0 }, { room_id: 'nook1', adults: 1, children: 0 }]), d3, d4],
       )
@@ -314,7 +314,7 @@ async function main() {
           {},
           `select * from public.create_booking_hold(
             $1::jsonb, $2::date, $3::date, 'Khach Stale', '0900000008', 'stale@example.com',
-            '', 'vnpay', 30, null, null, 'KNOCK-STALE', null, null, $4::jsonb
+            30, '', 'vnpay', null, null, 'KNOCK-STALE', null, null, $4::jsonb
           )`,
           [
             JSON.stringify([{ room_id: 'nook1', adults: 1, children: 0 }, { room_id: 'nook2', adults: 1, children: 0 }]),
@@ -333,7 +333,7 @@ async function main() {
           'anon',
           {},
           `select * from public.create_booking_hold(
-            $1::jsonb, $2::date, $3::date, 'Khach Null', '0900000008', 'null@example.com'
+            $1::jsonb, $2::date, $3::date, 'Khach Null', '0900000008', 'null@example.com', 30
           )`,
           [JSON.stringify([{ room_id: 'nook1', adults: 1, children: 0 }, { room_id: 'nook2', adults: 1, children: 0 }]), d1, d2],
         ),
@@ -350,7 +350,7 @@ async function main() {
           {},
           `select * from public.create_booking_hold(
             $1::jsonb, $2::date, $3::date, 'Khach Fresh', '0900000008', 'fresh@example.com',
-            '', 'vnpay', 30, null, null, 'KNOCK-EDGE-1H'
+            30, '', 'vnpay', null, null, 'KNOCK-EDGE-1H'
           )`,
           [JSON.stringify([{ room_id: 'nook1', adults: 1, children: 0 }, { room_id: 'nook2', adults: 1, children: 0 }]), d1, d2],
         )
@@ -387,7 +387,7 @@ async function main() {
         {},
         `select * from public.create_booking_hold(
           $1::jsonb, $2::date, $3::date, 'Khach TD02', $4, 'td02@example.com',
-          '', 'vnpay', 30, null, null, 'OPEN-3'
+          30, '', 'vnpay', null, null, 'OPEN-3'
         )`,
         [JSON.stringify([{ room_id: 'nook3', adults: 2, children: 0 }]), isoDaysFromToday(30), isoDaysFromToday(31), phone],
       )
@@ -405,7 +405,7 @@ async function main() {
           {},
           `select * from public.create_booking_hold(
             $1::jsonb, $2::date, $3::date, 'Khach TD02', $4, 'td02@example.com',
-            '', 'bank', 30, null, null, 'KNOCK-LIMIT-4'
+            30, '', 'bank', null, null, 'KNOCK-LIMIT-4'
           )`,
           [JSON.stringify([{ room_id: 'nook5', adults: 2, children: 0 }]), d1, d2, phone],
         ),
@@ -428,7 +428,7 @@ async function main() {
         {},
         `select * from public.create_booking_hold(
           $1::jsonb, $2::date, $3::date, 'Khach TD02', $4, 'td02@example.com',
-          '', 'bank', 30, null, $5::uuid, 'KNOCK-OVERRIDE-4'
+          30, '', 'bank', null, $5::uuid, 'KNOCK-OVERRIDE-4'
         )`,
         [JSON.stringify([{ room_id: 'nook5', adults: 2, children: 0 }]), d1, d2, phone, overrideCode],
       )
@@ -488,7 +488,7 @@ async function main() {
         {},
         `select * from public.create_booking_hold(
           $1::jsonb, $2::date, $3::date, 'Moi', '0900000011', 'm@example.com',
-          '', 'vnpay', 30, null, null, 'KNOCK-RECLAIM'
+          30, '', 'vnpay', null, null, 'KNOCK-RECLAIM'
         )`,
         [JSON.stringify([{ room_id: 'nook1', adults: 2, children: 1 }]), d1, d2],
       )
@@ -502,7 +502,7 @@ async function main() {
           'anon',
           {},
           `select * from public.create_booking_hold(
-            $1::jsonb, $2::date, $3::date, 'Qua Suc Chua', '0900000012', 'q@example.com'
+            $1::jsonb, $2::date, $3::date, 'Qua Suc Chua', '0900000012', 'q@example.com', 30
           )`,
           [JSON.stringify([{ room_id: 'nook1', adults: 3, children: 1 }]), isoDaysFromToday(22), isoDaysFromToday(23)],
         ),
@@ -517,7 +517,7 @@ async function main() {
           {},
           `select * from public.create_booking_hold(
             $1::jsonb, $2::date, $3::date, 'Sai Quyen Loi', '0900000013', 'b@example.com',
-            '', 'vnpay', 30, 'nhan_som'
+            30, '', 'vnpay', 'nhan_som'
           )`,
           [JSON.stringify([{ room_id: 'nook3', adults: 1, children: 0 }]), isoDaysFromToday(22), isoDaysFromToday(23)],
         ),
@@ -532,12 +532,53 @@ async function main() {
           'anon',
           {},
           `select * from public.create_booking_hold(
-            $1::jsonb, $2::date, $3::date, 'Phong Khoa', '0900000014', 'k@example.com'
+            $1::jsonb, $2::date, $3::date, 'Phong Khoa', '0900000014', 'k@example.com', 30
           )`,
           [JSON.stringify([{ room_id: 'nook3', adults: 1, children: 0 }]), isoDaysFromToday(22), isoDaysFromToday(23)],
         ),
         /TD07_ROOM_INACTIVE/,
       )
+    })
+
+    await check('RPC giữ chỗ bắt buộc p_deposit_percent: truyền null hoặc không truyền đều bị từ chối, không tạo đơn', async () => {
+      const d1 = isoDaysFromToday(25)
+      const d2 = isoDaysFromToday(26)
+      const roomsArg = JSON.stringify([{ room_id: 'nook1', adults: 2, children: 0 }])
+
+      await assert.rejects(
+        asRole(
+          db,
+          'anon',
+          {},
+          `select * from public.create_booking_hold(
+            p_rooms => $1::jsonb,
+            p_check_in => $2::date,
+            p_check_out => $3::date,
+            p_guest_name => 'Thieu Coc Null',
+            p_guest_phone => '0900000015',
+            p_guest_email => 'nullcoc@example.com',
+            p_deposit_percent => null
+          )`,
+          [roomsArg, d1, d2],
+        ),
+        /BOOKING_INVALID_DEPOSIT_PERCENT/,
+      )
+
+      await assert.rejects(
+        asRole(
+          db,
+          'anon',
+          {},
+          `select * from public.create_booking_hold(
+            $1::jsonb, $2::date, $3::date, 'Thieu Coc', '0900000016', 'omitcoc@example.com'
+          )`,
+          [roomsArg, d1, d2],
+        ),
+        /does not exist/,
+      )
+
+      const count = await db.query('select count(*)::int as n from public.bookings')
+      assert.equal(count.rows[0].n, 0)
     })
 
     await check('Migration chạy lại (idempotent) không lỗi', async () => {
