@@ -80,6 +80,7 @@ async function main() {
         'guest_name', 'guest_phone', 'guest_email', 'guest_note',
         'refund_account_number', 'smart_lock_code', 'identity_path',
         'admin_override_by', 'admin_override_reason',
+        'room_price', 'payment_method', 'created_at', 'receipt_url', 'receipt_upload_id',
       ]) {
         assert.equal(Object.hasOwn(row, forbidden), false, `Không được trả cột ${forbidden}`)
       }

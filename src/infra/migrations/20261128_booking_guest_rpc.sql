@@ -21,15 +21,10 @@ returns table(
   check_out date,
   nights integer,
   guests_count integer,
-  room_price numeric,
   total_price numeric,
   deposit_paid numeric,
   deposit_percent integer,
-  payment_method text,
   benefit text,
-  created_at timestamptz,
-  receipt_url text,
-  receipt_upload_id uuid,
   cancelled_at timestamptz,
   cancellation_reason text,
   refund_amount numeric,
@@ -102,15 +97,10 @@ begin
   check_out := v_b.check_out;
   nights := v_b.nights;
   guests_count := v_b.guests_count;
-  room_price := v_b.room_price;
   total_price := v_b.total_price;
   deposit_paid := v_b.deposit_paid;
   deposit_percent := v_b.deposit_percent;
-  payment_method := v_b.payment_method;
   benefit := v_b.benefit;
-  created_at := v_b.created_at;
-  receipt_url := v_b.receipt_url;
-  receipt_upload_id := v_b.receipt_upload_id;
   cancelled_at := v_b.cancelled_at;
   cancellation_reason := v_b.cancellation_reason;
   refund_amount := v_b.refund_amount;
