@@ -218,6 +218,8 @@ classDiagram
   }
 
   class Supabase {
+    +undo_completed_booking(p_booking_id, p_reason)
+    +set_booking_undo_window(p_window_days)
     +select(bang, dieuKien)
     +insert(bang, banGhi)
     +update(bang, duLieu, dieuKien)

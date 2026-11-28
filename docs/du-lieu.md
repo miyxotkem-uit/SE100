@@ -101,7 +101,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | created_at | TIMESTAMPTZ | NOW() | Bắt đầu hạn giữ 15 phút của đơn chờ thanh toán |
 | actual_check_in, actual_check_out | TIMESTAMPTZ | | Thời điểm thực tế do lễ tân xác nhận |
 | identity_path | TEXT | NULL | Đường dẫn đối tượng ảnh giấy tờ trong bucket riêng `guest-identification`; không lưu ảnh hay URL đã ký trong cột này |
-| completed_at | TIMESTAMPTZ | | Hiện tác vụ nền ghi khi kết thúc giữ phòng cho đơn trả đủ không đến. TD-13 sẽ dùng cột này làm mốc chung của mọi đường hoàn tất, xem mục 8 |
+| completed_at | TIMESTAMPTZ | | Trigger C3 ghi khi chuyển sang da_tra_phong; dữ liệu cũ được điền từ actual_check_out, xem mục TD-13 |
 | cancelled_at, cancellation_reason | TIMESTAMPTZ, TEXT | | Thời điểm, lý do hủy / hết hạn / no-show / quản lý từ chối chuyển khoản |
 
 ### Hoàn tiền
@@ -177,6 +177,8 @@ Dữ liệu hủy kiểu cũ: một số đơn lưu JSON (`bank`, `accountNumber
 
 ### TD-13 · Giao kèo dữ liệu đã chốt cho #147
 
+Áp `20261128_booking_undo.sql` sau các migration quyết toán, lời mời và phần CSDL #132. `booking_undo_settings` giữ khung hiện hành; `booking_undo_window_changes` lưu lịch sử đổi khung, `booking_undo_log` lưu một dấu vết cho mỗi đơn. Chỉ quản lý đọc cấu hình và dấu vết qua RLS. Các thay đổi đi qua `set_booking_undo_window`, `undo_completed_booking` và `confirm_booking_undo_refund`. Xác nhận thực hoàn lưu mã giao dịch, mốc xác nhận, khoản khấu trừ và lý do khi có khấu trừ.
+
 | Dữ liệu hoặc bất biến | Thiết kế thực thi theo ADR-0004 |
 |---|---|
 | Mốc hoàn tất | Migration mới thêm `bookings.completed_at` kiểu `TIMESTAMPTZ` nếu thiếu, điền từ `actual_check_out` khi `completed_at` còn trống. Trigger `BEFORE UPDATE` ghi `now()` khi đơn chuyển sang `da_tra_phong` từ bất kỳ đường hoàn tất nào. Đơn cũ thiếu cả hai mốc bị từ chối hoàn tác và đưa vào đối soát. |
@@ -224,7 +226,7 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 ## 8. Lệch giữa mã và schema (cần xử lý)
 
 - #129 đồng bộ tiếp nhận và duyệt chuyển khoản thành `cho_duyet_coc`. Migration `20261118_transfer_receipts.sql` tạo bucket riêng tư `booking-receipts`, kiểm tệp và hạn giữ trong trigger, chỉ cho quản lý ghi tiền lúc duyệt. Cần áp dụng migration trên môi trường kiểm thử sau review để nghiệm thu quyền thật.
-- `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`. Khối `ALTER TABLE` hiện có và các migration chưa bổ sung cột cho bảng dựng từ trước. Phần CSDL của #147 sẽ thêm migration riêng và điền mốc cho dữ liệu cũ theo giao kèo TD-13 ở mục 5.
+- Migration `20261128_booking_undo.sql` thêm `completed_at` cho bảng cũ và điền từ `actual_check_out` khi có dữ liệu. Đơn hoàn tất thiếu mốc xuất hiện trong view `booking_undo_reconciliation` dành cho quản lý.
 - `staff-operations.js` cần các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid`. Migration `20261118_staff_booking_settlement.sql` bổ sung chúng. CSDL kiểm thử và các CSDL đã dựng cần có migration này trước khi nghiệm thu nhận/trả phòng. Policy truy cập `bookings` và Storage vẫn theo cấu hình riêng của từng môi trường.
 - **C15 / #173 (FR-12).** Cổng nhân viên và repository Node ghi `<id>/<uuid>.<đuôi>` (JPG/PNG/WEBP) vào `bookings.identity_path`. Khi đọc, cả hai ưu tiên đường dẫn đã lưu và dùng `<id>/identity-card` cho đơn cũ chưa lưu đường dẫn. Các ảnh cũ giữ nguyên tại chỗ. Khi PATCH bị từ chối xác định, xóa ảnh vừa tải nếu phiên còn quyền Storage. Khi chưa rõ PATCH đã ghi hay chưa, đọc lại `identity_path` trước khi xóa. Nếu chưa xác minh được, đối chiếu ảnh mồ côi với đường dẫn đã lưu và đường dẫn cố định của đơn cũ trước khi dọn qua Storage.
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.

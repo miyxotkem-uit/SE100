@@ -1,0 +1,92 @@
+// PostgreSQL WASM cục bộ. Truyền đường dẫn package PGlite.
+const assert = require('node:assert/strict');
+const { taoDb, asRole, migration } = require('./booking-guest-rpc-pglite.cjs');
+
+const manager = '00000000-0000-4000-8000-000000000001';
+const staff = '00000000-0000-4000-8000-000000000002';
+
+async function main() {
+  const db = await taoDb(process.argv[2]);
+  try {
+    for (const file of ['20261106_reviews.sql', '20261107_review_rpc.sql', '20261109_kiem_chuoi_trang.sql']) {
+      await db.exec(migration(file));
+    }
+    await db.exec('alter table public.bookings drop column completed_at');
+    const fixture = (code, phone, status, actual) => db.query(
+      'insert into public.bookings (booking_code, guest_name, guest_phone, room_id, check_in, check_out, status, actual_check_out, deposit_paid, additional_paid) ' +
+      "values ($1, 'Khách thử', $2, 'nook1', current_date - 5, current_date - 3, $3, $4, 1200000, 60000) returning id",
+      [code, phone, status, actual],
+    ).then(({ rows }) => rows[0].id);
+    const checkout = (await db.query("select now() - interval '48 hours' as ts")).rows[0].ts;
+    const old = await fixture('TD13-OLD', '0900000061', 'da_tra_phong', checkout);
+    const missing = await fixture('TD13-MISSING', '0900000062', 'da_tra_phong', null);
+    const fresh = await fixture('TD13-FRESH', '0900000063', 'da_nhan_phong', null);
+    await db.exec(migration('20261128_booking_undo.sql'));
+
+    await db.query("insert into auth.users(id, raw_app_meta_data) values ($1, '{\"role\":\"manager\"}'), ($2, '{\"role\":\"staff\"}')", [manager, staff]);
+    const claims = (uid, role) => ({ sub: uid, app_metadata: { role } });
+    const asManager = (sql, args) => asRole(db, 'authenticated', claims(manager, 'manager'), sql, args);
+    const asStaff = (sql, args) => asRole(db, 'authenticated', claims(staff, 'staff'), sql, args);
+    const undo = 'select public.undo_completed_booking($1, $2) as result';
+    const configure = 'select public.set_booking_undo_window($1) as result';
+    const rejects = (promise, code, message) => assert.rejects(promise, (error) => error.code === code && (!message || error.message === message));
+
+    const oldMarker = (await db.query('select completed_at from bookings where id = $1', [old])).rows[0];
+    assert.equal(oldMarker.completed_at.getTime(), checkout.getTime());
+    const reconcile = await asManager('select booking_id from public.booking_undo_reconciliation');
+    assert.deepEqual(reconcile.rows.map((row) => row.booking_id), [missing]);
+    await rejects(asManager(undo, [missing, 'Thiếu mốc']), 'PT409', 'MISSING_COMPLETED_AT');
+    await rejects(asRole(db, 'anon', {}, undo, [old, 'Khách']), '42501');
+    await rejects(asStaff(undo, [old, 'Nhân viên']), '42501', 'FORBIDDEN');
+    await rejects(asStaff(configure, [1]), '42501', 'FORBIDDEN');
+    await rejects(asManager(undo, [old, '\t\n']), '22023', 'REASON_REQUIRED');
+    for (const value of [0, 31, 1.5, null]) {
+      await rejects(asManager(configure, [value]), '22023', 'INVALID_WINDOW');
+    }
+    const setOne = (await asManager(configure, [1])).rows[0].result;
+    assert.equal(setOne.previous_window_days, 7);
+    await rejects(asManager(undo, [old, 'Quá hạn']), 'PT409', 'WINDOW_EXPIRED');
+    assert.equal((await asManager(configure, [30])).rows[0].result.window_days, 30);
+
+    const { token } = (await asManager('select public.review_create_invitation($1) as result', [old])).rows[0].result;
+    const asGuest = (sql, args) => asRole(db, 'anon', {}, sql, args);
+    await asGuest('select public.review_submit($1, $2, 5, $3)', ['TD13-OLD', token, 'Tốt']);
+    assert.equal((await asGuest('select public.review_list() as result')).rows[0].result.total, 1);
+
+    const result = (await asManager(undo, [old, ' Điều chỉnh quyết toán '])).rows[0].result;
+    assert.equal(result.status, 'da_hoan_tac');
+    assert.equal(result.refund_amount, 1260000);
+    await rejects(asManager(undo, [old, 'Lần hai']), 'PT409', 'INVALID_STATUS');
+    await rejects(asGuest("update public.bookings set status = 'da_huy' where id = $1", [old]), '42501');
+    await rejects(asGuest("update public.bookings set refund_amount = 0 where id = $1", [old]), '42501');
+    await rejects(asManager("update public.bookings set status = 'da_tra_phong' where id = $1", [old]), '42501');
+    const audit = (await asManager('select reason, had_review_invitation from public.booking_undo_log where booking_id = $1', [old])).rows;
+    assert.deepEqual(audit, [{ reason: 'Điều chỉnh quyết toán', had_review_invitation: true }]);
+    const context = (await asGuest('select public.review_context($1, $2) as result', ['TD13-OLD', token])).rows[0].result;
+    assert.equal(context.booking.undoneAt, result.undone_at);
+    assert.equal(context.booking.status, 'da_hoan_tac');
+    assert.equal((await asGuest('select public.review_list() as result')).rows[0].result.summary.count, 0);
+    assert.equal((await db.query('select count(*)::int as n from public.reviews')).rows[0].n, 1);
+    await rejects(asGuest('select public.review_submit($1, $2, 5, $3)', ['TD13-OLD', token, 'Tốt']), 'P0001', 'BOOKING_NOT_COMPLETED');
+
+    await db.query("update public.bookings set refund_bank = 'Ngân hàng thử', refund_account_number = '123456', refund_account_holder = 'KHACH THU' where id = $1", [old]);
+    const confirm = 'select public.confirm_booking_undo_refund($1, $2, $3, $4) as result';
+    await rejects(asStaff(confirm, [old, 'RF-TD13', 1, 'Lý do']), '42501', 'FORBIDDEN');
+    await rejects(asManager(confirm, [old, 'RF-TD13', 1, null]), '22023', 'INVALID_REFUND');
+    await asManager(confirm, [old, 'RF-TD13', 10000, 'Điều chỉnh']);
+    const paid = (await db.query('select refund_status, refund_amount, refund_deduction, deposit_paid, additional_paid from public.bookings where id = $1', [old])).rows[0];
+    assert.deepEqual(paid, { refund_status: 'da_hoan_tien', refund_amount: '1260000', refund_deduction: '10000', deposit_paid: '1200000', additional_paid: '60000' });
+    await rejects(asManager(confirm, [old, 'RF-TD13-2', 0, null]), 'PT409', 'INVALID_REFUND_STATUS');
+
+    const completion = await asStaff("update public.bookings set status = 'da_tra_phong' where id = $1 returning completed_at", [fresh]);
+    assert.ok(completion.rows[0].completed_at instanceof Date);
+    console.log('TD-13 PostgreSQL offline: migration, quyền, khung, hoàn tiền, đánh giá và mốc hoàn tất đều đạt.');
+  } finally {
+    await db.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

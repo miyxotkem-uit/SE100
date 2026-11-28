@@ -17,6 +17,8 @@ flowchart LR
         UC05(UC-05 Đánh giá trải nghiệm lưu trú)
         UC03(UC-03 Xác nhận nhận phòng và cấp mã khóa cửa)
         UC08(UC-08 Xác nhận trả phòng)
+        TD13(Hoàn tác đơn đã hoàn tất)
+        TD13Config(Đổi thời hạn hoàn tác)
     end
 
     KH --> UC04
@@ -28,6 +30,8 @@ flowchart LR
     UC07(UC-07 Khóa phòng bảo trì ở hệ thống ngoài)
     QL --> UC06
     QL --> UC07
+    QL --> TD13
+    QL --> TD13Config
     UC06 --> NGOAI
     UC07 --> NGOAI
     NGOAI -. dữ liệu phòng đồng bộ vào bản sao .-> UC04
