@@ -116,7 +116,6 @@ export default function App() {
   const [managerUser, setManagerUser] = useState(storedManagerUser)
   const [screen, setScreen] = useState('home')
   const currentScreen = useRef('home')
-  const redirectTimer = useRef(null)
   const [search, setSearch] = useState(null)
   const [selectedRooms, setSelectedRooms] = useState([])
   const searchRef = useRef(search)
@@ -131,9 +130,10 @@ export default function App() {
     setBookingDraft(details)
   }, [])
   const [bookingCode, setBookingCode] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState('vnpay')
+  const paymentMethod = 'bank'
   const [depositPercent, setDepositPercent] = useState(30)
   const [receipt, setReceipt] = useState(null)
+  const [heldTotal, setHeldTotal] = useState(null)
   const uploadedReceiptRef = useRef(null)
   const [bookingFormVersion, setBookingFormVersion] = useState(0)
   const [holdStartedAt, setHoldStartedAt] = useState(null)
@@ -141,6 +141,7 @@ export default function App() {
   const [saving, setSaving] = useState(false)
   const confirmingRef = useRef(false)
   const pendingCodeRef = useRef(null)
+  const pendingPhoneRef = useRef('')
   // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
   const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
@@ -252,13 +253,6 @@ export default function App() {
     return () => window.cancelAnimationFrame(frame)
   }, [staffRoute])
 
-  useEffect(() => {
-    if (screen !== 'redirect' && redirectTimer.current !== null) {
-      window.clearTimeout(redirectTimer.current)
-      redirectTimer.current = null
-    }
-  }, [screen])
-
   function navigate(nextScreen, { replace = false } = {}) {
     if (nextScreen === currentScreen.current) return
 
@@ -310,11 +304,11 @@ export default function App() {
         let recoveredCreatedAt
         let recoveredScope
         async function recoverHold(code) {
-          const previous = await guestBookingClient.findPendingHold(code)
+          const heldPhone = pendingPhoneRef.current
+          const previous = await guestBookingClient.findPendingHold(code, heldPhone)
           if (!previous) return false
           const createdAt = Date.parse(previous.created_at)
-          if (previous.booking_code !== code || !Number.isFinite(createdAt) || createdAt > Date.now()
-            || typeof previous.guest_phone !== 'string' || !previous.guest_phone.trim()) {
+          if (previous.booking_code !== code || !Number.isFinite(createdAt) || createdAt > Date.now()) {
             throw new Error('Thông tin đơn vừa gửi chưa đầy đủ. Vui lòng thử lại.')
           }
           if (previous.status !== 'cho_thanh_toan' || Date.now() >= createdAt + THOI_GIAN_GIU_MS) {
@@ -328,7 +322,6 @@ export default function App() {
           }
           recoveredCreatedAt = createdAt
           confirmedBookingRef.current = recoveredScope
-          const heldPhone = previous.guest_phone.trim().replace(/\s+/g, '')
           confirmedGuestRef.current = { ...confirmedGuestRef.current, phone: heldPhone }
           const draft = { ...details, phone: heldPhone, adminOverrideCode: '' }
           bookingDraftRef.current = draft
@@ -345,6 +338,7 @@ export default function App() {
           if (!create && !matchesHeldRoomsAndDates(recoveredScope ?? confirmedBookingRef.current)) {
             kiemTuoiDuLieuPhong(selectedRooms.map((room) => room.fetched_at))
           }
+          if (create) pendingPhoneRef.current = phone
           return saveBookingToDatabase('cho_thanh_toan', { code, details, create })
         }
         const { saved, createdAt } = reuseHold
@@ -360,6 +354,7 @@ export default function App() {
         setBookingDraft(confirmed)
         setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))
         setBookingCode(saved.booking_code)
+        setHeldTotal(Number.isFinite(Number(saved.total_price)) ? Number(saved.total_price) : null)
         setHoldStartedAt(recoveredCreatedAt ?? createdAt)
         navigate('payment')
       } catch (err) {
@@ -382,7 +377,7 @@ export default function App() {
       setSaving(true)
       setBookingError('')
       try {
-        await guestBookingClient.cancelHold(bookingCode)
+        await guestBookingClient.cancelHold(bookingCode, confirmedGuestRef.current.phone)
         const draft = { ...bookingDraftRef.current, phone: '', adminOverrideCode: '' }
         bookingDraftRef.current = draft
         confirmedGuestRef.current = draft
@@ -394,9 +389,9 @@ export default function App() {
         setBookingCode('')
         setHoldStartedAt(null)
         setReceipt(null)
+        setHeldTotal(null)
         setBenefit(null)
         setDepositPercent(30)
-        setPaymentMethod('vnpay')
         setBookingFormVersion((version) => version + 1)
       } catch (err) {
         setBookingError(err.message)
@@ -408,7 +403,7 @@ export default function App() {
 
   async function saveBookingToDatabase(status, { code = bookingCode, details = guest, create = false, receiptPath, receiptUploadId } = {}) {
     const record = { ...createBookingRecord({ rooms: selectedRooms, search, details, code, status,
-      depositPercent, benefit, paymentMethod, receiptPath }), receipt_upload_id: receiptUploadId, rooms_fetched_at: selectedRooms.map((room) => room.fetched_at ?? null) }
+      depositPercent, benefit, paymentMethod, receiptPath }), receipt_upload_id: receiptUploadId, room_allocations: details.roomGuests.map(({ roomId, adults, children }) => ({ roomId, soNguoiLon: adults, soTreEm: children })), rooms_fetched_at: selectedRooms.map((room) => room.fetched_at ?? null) }
     return guestBookingClient.save(record, { create })
   }
 
@@ -427,7 +422,7 @@ export default function App() {
             taoDuongDan: createReceiptPath,
             taiLen: guestBookingClient.uploadReceipt,
             luu: (receiptPath, receiptUploadId) => saveBookingToDatabase('cho_duyet_coc', { receiptPath, receiptUploadId }),
-            docLai: guestBookingClient.findSubmittedReceipt,
+            docLai: (code, path, uploadId) => guestBookingClient.findSubmittedReceipt(code, path, uploadId, guest.phone),
           })
           if (saved) {
             setHoldStartedAt(null)
@@ -440,17 +435,7 @@ export default function App() {
             return
           }
         }
-        if (holdExpired() || paymentMethod === 'bank') {
-          navigate('expired')
-          return
-        }
-        await saveBookingToDatabase('da_dat')
-        setHoldStartedAt(null)
-        navigate('redirect')
-        redirectTimer.current = window.setTimeout(() => {
-          redirectTimer.current = null
-          navigate('success', { replace: true })
-        }, 1400)
+        navigate('expired')
       } catch (err) {
         setBookingError(err.message)
       } finally {
@@ -550,7 +535,7 @@ export default function App() {
         {screen === 'booking' && <BookingPage key={bookingFormVersion} rooms={selectedRooms} onCancelHold={cancelHeldBooking} canRecoverPendingHold={pendingCodeRef.current !== null} saving={saving} search={search} initialGuest={bookingDraft} holdExpiresAt={holdStartedAt ? holdStartedAt + THOI_GIAN_GIU_MS : null} freshnessHoldExpiresAt={holdStartedAt !== null && matchesHeldRoomsAndDates() ? holdStartedAt + THOI_GIAN_GIU_MS : null} heldPhone={confirmedGuestRef.current.phone} onDraftChange={handleBookingDraftChange} onBack={() => { setFocusRoomBookingAction(true); backTo('results') }} onContinue={confirmBooking} />}
 
         {(screen === 'payment' || screen === 'redirect') && (
-          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} onMethodChange={setPaymentMethod} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} paymentRecorded={screen === 'redirect'} saving={saving} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onFail={() => navigate('failed')} onExpire={expirePayment} isRedirecting={screen === 'redirect'} />
+          <PaymentPage rooms={selectedRooms} search={search} guest={guest} bookingCode={bookingCode} method={paymentMethod} heldTotal={heldTotal} depositPercent={depositPercent} onDepositPercentChange={(percent) => { setDepositPercent(percent); if (percent === 30) setBenefit(null) }} benefit={benefit} onBenefitChange={setBenefit} holdExpiresAt={holdStartedAt + THOI_GIAN_GIU_MS} saving={saving} receipt={receipt} onReceiptChange={setReceipt} onBack={() => backTo('booking')} onOpenPolicy={openPolicy} onFinish={finishPayment} onExpire={expirePayment} />
         )}
 
         {(screen === 'success' || screen === 'pending' || screen === 'failed' || screen === 'expired') && (

@@ -41,7 +41,8 @@ test('TD07_save_du_lieu_chua_qua_1_gio_gui_don_va_khong_ghi_cot_phu', async () =
   assert.equal(calls[0].options.method, 'POST')
   const body = JSON.parse(calls[0].options.body)
   assert.equal('rooms_fetched_at' in body, false)
-  assert.equal(body.booking_code, 'TD07-1')
+  assert.equal(new URL(calls[0].url).pathname, '/rest/v1/rpc/create_booking_hold')
+  assert.equal(body.p_booking_code, 'TD07-1')
 })
 
 test('TD07_save_loi_ghi_van_tra_ve_nguoi_dung', async () => {

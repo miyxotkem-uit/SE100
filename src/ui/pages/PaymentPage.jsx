@@ -9,7 +9,7 @@ function BankQrIllustration() {
   return <img className="transfer-qr-image" src={decorativeCode} alt="Mã QR trang trí, không dùng để chuyển khoản" />
 }
 
-export default function PaymentPage({ rooms, search, guest, bookingCode, method, onMethodChange, depositPercent = 30, onDepositPercentChange = () => {}, benefit, onBenefitChange, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onFail, onExpire, isRedirecting = false, holdExpiresAt, paymentRecorded = false, saving = false }) {
+export default function PaymentPage({ rooms, search, guest, bookingCode, method, heldTotal, depositPercent = 30, onDepositPercentChange = () => {}, benefit, onBenefitChange, receipt, onReceiptChange, onBack, onOpenPolicy, onFinish, onExpire, holdExpiresAt, saving = false }) {
   const [secondsLeft, setSecondsLeft] = useState(15 * 60)
   const [warningDismissed, setWarningDismissed] = useState(false)
   const [receiptError, setReceiptError] = useState('')
@@ -17,13 +17,13 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
   const nights = Math.max(search?.nights ?? 1, 1)
   const adults = Number(guest?.adultsCount ?? search?.adults) || 1
   const children = Number(guest?.childrenCount ?? search?.children) || 0
-  const { roomTotal, surchargeTotal, total } = calculateBookingPrice(rooms, guest.roomGuests, adults, children, nights)
+  const { roomTotal, surchargeTotal, total: estimate } = calculateBookingPrice(rooms, guest.roomGuests, adults, children, nights)
+  const total = heldTotal ?? estimate
   const depositAmount = Math.round(total * depositPercent / 100)
   const remainingAmount = total - depositAmount
   const timer = `${String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:${String(secondsLeft % 60).padStart(2, '0')}`
 
   useEffect(() => {
-    if (paymentRecorded) return undefined
     function tick() {
       const remaining = Math.max(0, Math.ceil((holdExpiresAt - Date.now()) / 1000))
       setSecondsLeft(remaining)
@@ -34,7 +34,7 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
     tick()
     const interval = window.setInterval(tick, 1000)
     return () => window.clearInterval(interval)
-  }, [holdExpiresAt, onExpire, paymentRecorded, saving])
+  }, [holdExpiresAt, onExpire, saving])
 
   function submit(event) {
     event.preventDefault()
@@ -81,19 +81,15 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
               </button>)}
             </div>
             {depositPercent === 100 && (
-              <fieldset disabled={saving || paymentRecorded}>
+              <fieldset disabled={saving}>
                 <legend>Quyền lợi khi trả đủ</legend>
                 <label><input type="radio" name="booking-benefit" required checked={benefit === 'nhan_som'} onChange={() => onBenefitChange('nhan_som')} /> Nhận phòng lúc 13:00 ngày nhận</label>
                 <label><input type="radio" name="booking-benefit" required checked={benefit === 'tra_muon'} onChange={() => onBenefitChange('tra_muon')} /> Trả phòng lúc 13:00 ngày trả</label>
               </fieldset>
             )}
             <div className="deposit-amount"><span>{depositPercent === 30 ? 'Thanh toán ngay' : 'Tổng thanh toán ngay'}</span><strong>{formatMoney(depositAmount)}</strong><small>{depositPercent === 30 ? `Còn lại ${formatMoney(remainingAmount)} thanh toán khi nhận phòng` : 'Bạn đã thanh toán toàn bộ tiền phòng và phụ thu'}</small></div>
-            <label className={`payment-method${method === 'vnpay' ? ' selected' : ''}`}>
-              <input type="radio" name="payment-method" value="vnpay" checked={method === 'vnpay'} onChange={() => onMethodChange('vnpay')} />
-              <span className="method-icon">⌁</span><span><strong>VNPAY</strong><small>Thanh toán an toàn tại cổng VNPAY</small>{method === 'vnpay' && <em>Bạn sẽ được chuyển đến VNPAY để tiếp tục.</em>}</span>
-            </label>
             <label className={`payment-method${method === 'bank' ? ' selected' : ''}`}>
-              <input type="radio" name="payment-method" value="bank" checked={method === 'bank'} onChange={() => onMethodChange('bank')} />
+              <input type="radio" name="payment-method" value="bank" checked={method === 'bank'} readOnly />
               <span className="method-icon">▤</span><span><strong>Chuyển khoản ngân hàng</strong><small>Chuyển khoản và gửi ảnh biên nhận</small>{method === 'bank' && <em>Bản minh họa này không nhận giao dịch thật.</em>}</span>
             </label>
           </section>
@@ -120,7 +116,6 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
             <button className="primary-button wide-button" type="submit" disabled={saving || (method === 'bank' && !receipt)}>{method === 'bank' ? 'Gửi biên nhận để duyệt ↗' : 'Thanh toán cọc qua VNPAY ↗'}</button>
             <button className="secondary-button wide-button" type="button" onClick={onBack}>Trở lại thông tin ↗</button>
             <p className="form-hint">Thanh toán qua kết nối bảo mật. Không có chức năng thanh toán thực trong bản thiết kế.</p>
-            {method === 'vnpay' && <button className="simulate-failure" type="button" onClick={onFail}>Mô phỏng thanh toán thất bại</button>}
           </section>
         </form>
 
@@ -141,7 +136,6 @@ export default function PaymentPage({ rooms, search, guest, bookingCode, method,
         </aside>
       </div>
 
-      {isRedirecting && <div className="dialog-backdrop redirect-backdrop"><section className="small-dialog redirect-dialog" role="status"><span className="loading-spinner"/><h2>Đang chuyển đến VNPAY…</h2><p>Vui lòng chờ trong giây lát. Không đóng trang khi chuyển đến cổng thanh toán.</p><small>Trạng thái chuyển hướng minh họa · Không có giao dịch thực</small></section></div>}
     </main>
   )
 }

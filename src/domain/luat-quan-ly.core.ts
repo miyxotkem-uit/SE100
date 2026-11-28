@@ -234,7 +234,7 @@ export class LuatQuanLyCore {
         || congTien(coc, thuThem) > gia!) {
         throw new RangeError('Số tiền của đơn không hợp lệ');
       }
-      if (DON_HIEU_LUC.has(don.trangThai)) {
+      if (DON_HIEU_LUC.has(don.trangThai) || don.trangThai === 'da_hoan_tac') {
         tong.tongDoanhThuHieuLuc = congTien(tong.tongDoanhThuHieuLuc, gia!);
         tong.soDonHieuLuc++;
         tong.tongCocDaThu = congTien(tong.tongCocDaThu, coc);

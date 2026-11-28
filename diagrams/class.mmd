@@ -220,6 +220,9 @@ classDiagram
   class Supabase {
     +undo_completed_booking(p_booking_id, p_reason)
     +set_booking_undo_window(p_window_days)
+    +cancel_guest_booking(p_booking_code, p_guest_phone, p_reason, p_hold_only)
+    +submit_guest_refund_account(p_booking_code, p_guest_phone, p_bank, p_account_number, p_account_holder)
+    +confirm_booking_undo_refund(p_booking_id, p_transaction_code, p_deduction, p_deduction_reason)
     +select(bang, dieuKien)
     +insert(bang, banGhi)
     +update(bang, duLieu, dieuKien)

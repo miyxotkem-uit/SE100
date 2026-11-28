@@ -80,6 +80,30 @@ async function main() {
 
     const completion = await asStaff("update public.bookings set status = 'da_tra_phong' where id = $1 returning completed_at", [fresh]);
     assert.ok(completion.rows[0].completed_at instanceof Date);
+    if (process.argv.includes('--ui')) {
+      const held = (await db.query(`
+        insert into public.bookings(booking_code, guest_name, guest_phone, room_id, room_ids, check_in, check_out, status, deposit_paid, deposit_percent)
+        values ('TD13-HOLD', 'Khách thử', '0900000064', 'nook2', array['nook2'], current_date+2, current_date+4, 'cho_thanh_toan', 0, 30) returning id
+      `)).rows[0].id;
+      assert.equal((await asGuest('select status from public.bookings where id=$1', [held])).rows[0].status, 'cho_thanh_toan');
+      await db.exec(migration('20261128_booking_guest_ui.sql'));
+      await rejects(asGuest('select status from public.bookings where id=$1', [held]), '42501');
+      await rejects(asGuest("update public.bookings set status='da_huy' where id=$1", [old]), '42501');
+      const cancel = 'select public.cancel_guest_booking($1,$2,$3,$4) as result';
+      await rejects(asGuest(cancel, ['TD13-HOLD', '0900000065', 'Thử', true]), 'PT404', 'BOOKING_NOT_FOUND');
+      assert.equal((await asGuest(cancel, ['TD13-HOLD', '0900000064', 'Khách hủy lượt giữ chỗ để đặt lại', true])).rows[0].result.refund_amount, 0);
+      await rejects(asGuest(cancel, ['TD13-OLD', '0900000061', 'Thử', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
+      const guestAccount = 'select public.submit_guest_refund_account($1,$2,$3,$4,$5) as result';
+      await rejects(asGuest(guestAccount, ['TD13-OLD', '0900000061', 'ACB', '987654', 'KHACH THU']), 'P0001');
+      await asManager(undo, [fresh, 'Thử luồng hoàn sau bật policy']);
+      const account = (await asGuest(guestAccount, ['TD13-FRESH', '0900000063', 'ACB', '987654', 'KHACH THU'])).rows[0].result;
+      assert.equal(account.masked_refund_account_number, '•••• 7654');
+      const late = await fixture('TD13-LATE', '0900000066', 'da_dat', null);
+      await rejects(asGuest(cancel, ['TD13-LATE', '0900000066', 'Quá giờ', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
+      const lateOrder = (await asStaff('select status, refund_amount from public.bookings where id=$1', [late])).rows[0];
+      assert.deepEqual(lateOrder, { status: 'da_dat', refund_amount: '0' });
+      console.log('UI chung PostgreSQL offline: quyền sau đổi policy, hủy giữ chỗ, hủy quá hạn và nhận tài khoản TD-13 đều đạt.');
+    }
     console.log('TD-13 PostgreSQL offline: migration, quyền, khung, hoàn tiền, đánh giá và mốc hoàn tất đều đạt.');
   } finally {
     await db.close();

@@ -1,4 +1,5 @@
 import { LuatQuanLyCore } from '../domain/luat-quan-ly.core.ts'
+import { undoRefundAmounts } from '../domain/booking-refund-amounts.js'
 import * as repository from './manager-repository.js'
 
 const roomsIn = (booking) => [...new Set([...(booking.room_ids || []), booking.room_id].filter(Boolean).map(String))]
@@ -13,7 +14,7 @@ const totalWithFees = (booking) => money(booking.total_price, 'Tổng tiền')
   + money(booking.additional_fee ?? 0, 'Phụ thu phát sinh')
 
 // Đơn có dòng trong bảng/CSV doanh thu; no_show chỉ tính tiền thực nhận (#160).
-const REVENUE_STATUSES = ['da_dat', 'da_nhan_phong', 'da_tra_phong', 'no_show']
+const REVENUE_STATUSES = ['da_dat', 'da_nhan_phong', 'da_tra_phong', 'no_show', 'da_hoan_tac']
 export function revenueBookings(bookings, report) {
   const excludedIds = new Set((report?.excludedBookings || []).map((item) => item.id))
   return bookings.filter((booking) => !excludedIds.has(booking.id) && REVENUE_STATUSES.includes(booking.status))
@@ -69,7 +70,13 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
     const active = rooms.filter((room) => room.is_active !== false)
     const day = vietnamDate(now())
     const revenue = rules.tinhBaoCaoDoanhThu(validBookings)
+    const included = revenueBookings(bookings, { excludedBookings })
+    const refunds = included.reduce((total, booking) => {
+      const { payable, paid } = undoRefundAmounts(booking)
+      return { payable: total.payable + payable, paid: total.paid + paid }
+    }, { payable: 0, paid: 0 })
     return {
+      refunds: { ...refunds, net: revenue.tongDaThu - refunds.paid },
       roomTypes: rules.thongKeHangPhong(rooms),
       revenue, excludedBookings,
       occupancy: rules.tinhTyLeLapDay(domainBookings(bookings, new Set(active.map((room) => String(room.id)))), active.length, day, nextDate(day)),
