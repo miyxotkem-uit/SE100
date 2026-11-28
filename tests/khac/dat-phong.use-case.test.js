@@ -123,6 +123,10 @@ test('UC-02: Đặt combo nhiều phòng thành công và lưu đúng danh sách
   // Đặt combo p1 (sức chứa 1) và p3 (sức chứa 4) -> tổng sức chứa 5 cho 4 khách
   const don = await app.datPhong({
     roomIds: ['p1', 'p3'],
+    rooms: [
+      { roomId: 'p1', soNguoiLon: 1, soTreEm: 0 },
+      { roomId: 'p3', soNguoiLon: 2, soTreEm: 1 },
+    ],
     checkIn: '2026-10-25',
     checkOut: '2026-10-27',
     guestsCount: 4,
