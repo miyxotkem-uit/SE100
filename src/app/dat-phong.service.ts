@@ -421,12 +421,12 @@ export class DatPhongUseCase {
       return tinhPhuThuNguoiLonTheoPhong(danhSachTinh);
     }
 
+    if (loadedRooms.length > 1) {
+      throw new Error('Cần phân bổ số người lớn theo từng phòng cho tổ hợp nhiều phòng');
+    }
     if (req.adultsCount === undefined) return 0;
     if (!Number.isSafeInteger(req.adultsCount) || req.adultsCount < 0 || req.adultsCount > req.guestsCount) {
       throw new Error('Số người lớn không hợp lệ');
-    }
-    if (loadedRooms.length > 1) {
-      throw new Error('Cần phân bổ số người lớn theo từng phòng cho tổ hợp nhiều phòng');
     }
     return tinhPhuThuNguoiLonTheoPhong([
       { soNguoiLon: req.adultsCount, sucChuaTieuChuan: sucChuaTieuChuan(loadedRooms[0]) },

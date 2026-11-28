@@ -50,3 +50,20 @@ test('BR-03 DatPhongUseCase: từ chối phân bổ phòng vượt sức chứa 
     /Tổng số khách/,
   );
 });
+
+test('BR-03 DatPhongUseCase: combo hai phòng thiếu cả rooms lẫn adultsCount bị từ chối và không ghi đơn', async (t) => {
+  const f = await taoBoKiemThu();
+  const luuDon = t.mock.method(f.datRepo, 'luuDonDatPhong');
+
+  await assert.rejects(
+    () => f.app.datPhong(yeuCauDat({
+      roomId: undefined,
+      roomIds: ['nook1', 'nook2'],
+      adultsCount: undefined,
+      checkOut: '2026-11-11',
+      guestsCount: 4,
+    })),
+    /Cần phân bổ số người lớn theo từng phòng/,
+  );
+  assert.equal(luuDon.mock.callCount(), 0);
+});
