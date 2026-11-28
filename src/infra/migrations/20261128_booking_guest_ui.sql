@@ -106,8 +106,10 @@ begin
   end if;
   if v_booking.status is null or v_booking.status not in ('cho_thanh_toan','cho_duyet_coc','da_dat')
     or v_booking.actual_check_in is not null
+    or (v_booking.status = 'da_dat' and coalesce(v_booking.deposit_paid,0) <= 0)
+    or (v_booking.status = 'cho_thanh_toan' and coalesce(v_booking.deposit_paid,0) <> 0)
     or (coalesce(p_hold_only,false) and (v_booking.status <> 'cho_thanh_toan'
-      or coalesce(v_booking.deposit_paid,0) <> 0 or v_booking.receipt_url is not null)) then
+      or v_booking.receipt_url is not null)) then
     raise exception using errcode = 'PT409', message = 'BOOKING_CANCEL_NOT_ALLOWED';
   end if;
   v_left := ((v_booking.check_in + time '14:00') at time zone 'Asia/Ho_Chi_Minh') - v_now;

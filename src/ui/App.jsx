@@ -142,6 +142,7 @@ export default function App() {
   const confirmingRef = useRef(false)
   const pendingCodeRef = useRef(null)
   const pendingPhoneRef = useRef('')
+  const pendingRoomGuestsRef = useRef(null)
   // Điểm nối cho UI radio quyền lợi do người điều khiển bổ sung.
   const [benefit, setBenefit] = useState(null)
   const [focusRoomBookingAction, setFocusRoomBookingAction] = useState(false)
@@ -319,6 +320,7 @@ export default function App() {
             roomIds: Array.isArray(previous.room_ids) && previous.room_ids.length
               ? previous.room_ids : previous.room_id != null ? [previous.room_id] : [],
             search: { checkIn: previous.check_in, checkOut: previous.check_out },
+            roomGuests: pendingRoomGuestsRef.current,
           }
           recoveredCreatedAt = createdAt
           confirmedBookingRef.current = recoveredScope
@@ -335,10 +337,23 @@ export default function App() {
           return true
         }
         const luu = (code, create) => {
-          if (!create && !matchesHeldRoomsAndDates(recoveredScope ?? confirmedBookingRef.current)) {
-            kiemTuoiDuLieuPhong(selectedRooms.map((room) => room.fetched_at))
+          if (create) {
+            pendingPhoneRef.current = phone
+            pendingRoomGuestsRef.current = details.roomGuests
+          } else {
+            const held = recoveredScope ?? confirmedBookingRef.current
+            if (!matchesHeldRoomsAndDates(held)) {
+              kiemTuoiDuLieuPhong(selectedRooms.map((room) => room.fetched_at))
+            }
+            const heldGuests = held?.roomGuests
+            const sameAllocation = heldGuests?.length === details.roomGuests.length
+              && details.roomGuests.every(({ roomId, adults, children }) => heldGuests.some(
+                (room) => room.roomId === roomId && room.adults === adults && room.children === children,
+              ))
+            if (!sameAllocation) {
+              throw new Error('Phân bổ khách theo phòng đã đổi. Hãy hủy lượt giữ chỗ và đặt lại.')
+            }
           }
-          if (create) pendingPhoneRef.current = phone
           return saveBookingToDatabase('cho_thanh_toan', { code, details, create })
         }
         const { saved, createdAt } = reuseHold
@@ -349,7 +364,8 @@ export default function App() {
         confirmedGuestRef.current = confirmed
         bookingDraftRef.current = confirmed
         confirmedBookingRef.current = { roomIds: selectedRooms.map((room) => room.id),
-          search: { ...search, adults: details.adultsCount, children: details.childrenCount } }
+          search: { ...search, adults: details.adultsCount, children: details.childrenCount },
+          roomGuests: details.roomGuests }
         setGuest(confirmed)
         setBookingDraft(confirmed)
         setSearch((current) => ({ ...current, adults: details.adultsCount, children: details.childrenCount }))

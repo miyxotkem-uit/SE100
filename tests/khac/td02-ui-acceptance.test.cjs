@@ -421,6 +421,71 @@ test('#130: giữ chỗ khóa số điện thoại và chuyển về cọc 30% x
   })
 })
 
+for (const lostResponse of [false, true]) {
+  test(`#189: giữ nguyên phân bổ combo đã tính giá (mất phản hồi: ${lostResponse})`, async () => {
+    const secondRoom = { ...ROOM, id: 'room-b', name: 'Phòng B' }
+    const heldAllocation = lostResponse ? [3, 1] : [2, 2]
+    const editedAllocation = lostResponse ? [2, 2] : [3, 1]
+    let stored
+    await withPage({
+      roomRows: [ROOM, secondRoom],
+      readBookings: () => stored ? [stored] : [],
+      write: ({ rpc, body }) => {
+        if (rpc === 'create_booking_hold') {
+          stored = { ...savedBooking(body), booking_code: body.booking_code,
+            total_price: lostResponse ? 2100000 : 2000000 }
+          if (lostResponse) throw new Error('Mất phản hồi sau khi lưu')
+        }
+        return response([stored])
+      },
+    }, async ({ document, window, writes, button, click, field, fill, openSearch, searchRooms, submit }) => {
+      await openSearch()
+      const increase = document.querySelector('button[aria-label="Tăng người lớn"]')
+      const initialAdults = Number(increase.previousElementSibling.textContent)
+      for (let adults = initialAdults; adults < 4; adults++) await click(increase)
+      await searchRooms()
+      for (const input of document.querySelectorAll('.room-card input[type="checkbox"]')) {
+        if (!input.checked) await click(input)
+      }
+      await click(document.querySelector('.selection-summary button'))
+      await click(button('Tiếp tục nhập thông tin', document.querySelector('[role="dialog"]')))
+      await fill(field('Họ và tên'), 'Khách thử')
+      await fill(field('Số điện thoại'), '0901234567')
+      await fill(field('Email'), 'guest@example.test')
+      async function setAllocation(counts) {
+        const rooms = [...document.querySelectorAll('.room-guest-row')]
+        assert.equal(rooms.length, counts.length)
+        for (const [index, room] of rooms.entries()) {
+          await fill(room.querySelector('input[type="number"]'), counts[index])
+        }
+      }
+      const submitBooking = () => submit(document.querySelector('.checkout-page form'))
+      await setAllocation(heldAllocation)
+      await click(document.querySelector('.policy-check input'))
+      await submitBooking()
+      assert.deepEqual(writes[0].raw.p_rooms.map((room) => room.soNguoiLon), heldAllocation)
+      if (!lostResponse) {
+        assert.ok(document.querySelector('.payment-page'))
+        const back = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+        await click(button('Trở lại thông tin'))
+        await act(async () => back)
+        await click(document.querySelector('.policy-check input'))
+      }
+      await setAllocation(editedAllocation)
+      await submitBooking()
+      assert.match(document.querySelector('.search-error').textContent, /Phân bổ khách.*hủy lượt giữ chỗ/)
+      assert.equal(writes.length, 1)
+      assert.ok(document.querySelector('.checkout-page'))
+      assert.ok(!document.querySelector('.payment-page'))
+
+      await setAllocation(heldAllocation)
+      await submitBooking()
+      assert.equal(writes[1].rpc, 'update_guest_booking_hold')
+      assert.ok(document.querySelector('.payment-page'))
+    })
+  })
+}
+
 for (const [method, percent, choice, expected] of [
   ['bank', 100, 0, 'nhan_som'],
   ['bank', 100, 1, 'tra_muon'],

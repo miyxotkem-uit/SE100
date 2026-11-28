@@ -93,6 +93,23 @@ async function main() {
       await rejects(asGuest(cancel, ['TD13-HOLD', '0900000065', 'Thử', true]), 'PT404', 'BOOKING_NOT_FOUND');
       assert.equal((await asGuest(cancel, ['TD13-HOLD', '0900000064', 'Khách hủy lượt giữ chỗ để đặt lại', true])).rows[0].result.refund_amount, 0);
       await rejects(asGuest(cancel, ['TD13-OLD', '0900000061', 'Thử', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
+      for (const [index, status, deposit] of [
+        [0, 'da_dat', 0], [1, 'da_dat', null], [2, 'cho_thanh_toan', 300000],
+      ]) {
+        const code = `BR01-INVALID-${index}`;
+        const phone = `090000007${index}`;
+        await db.query(`
+          insert into public.bookings (booking_code, guest_name, guest_phone, room_id, check_in, check_out, status, deposit_paid)
+          values ($1, 'Khách thử', $2, 'nook2', current_date + 10 + $3::int * 2, current_date + 11 + $3::int * 2, $4, $5)
+        `, [code, phone, index, status, deposit]);
+        const snapshot = () => asStaff(`
+          select status, deposit_paid, refund_amount, refund_deduction, refund_status, cancelled_at
+          from public.bookings where booking_code = $1
+        `, [code]).then(({ rows }) => rows[0]);
+        const before = await snapshot();
+        await rejects(asGuest(cancel, [code, phone, 'Thử', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
+        assert.deepEqual(await snapshot(), before);
+      }
       const guestAccount = 'select public.submit_guest_refund_account($1,$2,$3,$4,$5) as result';
       await rejects(asGuest(guestAccount, ['TD13-OLD', '0900000061', 'ACB', '987654', 'KHACH THU']), 'P0001');
       await asManager(undo, [fresh, 'Thử luồng hoàn sau bật policy']);
@@ -102,7 +119,7 @@ async function main() {
       await rejects(asGuest(cancel, ['TD13-LATE', '0900000066', 'Quá giờ', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
       const lateOrder = (await asStaff('select status, refund_amount from public.bookings where id=$1', [late])).rows[0];
       assert.deepEqual(lateOrder, { status: 'da_dat', refund_amount: '0' });
-      console.log('UI chung PostgreSQL offline: quyền sau đổi policy, hủy giữ chỗ, hủy quá hạn và nhận tài khoản TD-13 đều đạt.');
+      console.log('UI chung PostgreSQL offline: quyền sau đổi policy, hủy giữ chỗ, hủy quá hạn, từ chối cọc sai BR-01 và nhận tài khoản TD-13 đều đạt.');
     }
     console.log('TD-13 PostgreSQL offline: migration, quyền, khung, hoàn tiền, đánh giá và mốc hoàn tất đều đạt.');
   } finally {
