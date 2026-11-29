@@ -16,7 +16,7 @@ before(async () => {
   server = await createServer({
     root: uiRoot, configFile: false, plugins: [react()], logLevel: 'error',
     server: { middlewareMode: true, hmr: false },
-    define: { 'import.meta.env.VITE_SUPABASE_URL': '"http://supabase.test"', 'import.meta.env.VITE_SUPABASE_ANON_KEY': '"khoa-thu"' },
+    define: { 'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: 'http://supabase.test', VITE_SUPABASE_ANON_KEY: 'khoa-thu' }) },
   })
   ;({ default: RoomResultsPage } = await server.ssrLoadModule('/pages/RoomResultsPage.jsx'))
 })
@@ -28,7 +28,7 @@ async function renderWithRooms(rooms, searchOverrides = {}, selector = '.room-gr
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage,
     IS_REACT_ACT_ENVIRONMENT: true, IntersectionObserver: class { observe() {} disconnect() {} },
-    fetch: async (url) => ({ ok: true, json: async () => (String(url).includes('/rooms') ? rooms : []) }),
+    fetch: async (url) => ({ ok: true, json: async () => (String(url).endsWith('/get_rooms_availability') ? rooms : []) }),
   }
   const saved = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })

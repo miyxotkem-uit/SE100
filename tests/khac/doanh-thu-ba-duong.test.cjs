@@ -59,7 +59,7 @@ test('#160: ba đường cho cùng số; no_show cộng 600.000đ vào doanh thu
   const truoc = await baDuong(nen)
   const sau = await baDuong([...nen, noShow])
   for (const { core, kho, report } of [truoc, sau]) {
-    assert.deepEqual(kho, core)
+    assert.deepEqual(Object.fromEntries(Object.keys(core).map((key) => [key, kho[key]])), core)
     assert.deepEqual(report.revenue, core)
   }
   assert.deepEqual(sau.report.excludedBookings, [])
@@ -86,8 +86,8 @@ test('#160: CSV bao-cao-doanh-thu có đơn no_show với phải thu/thực thu 
   portal.exportBookingsToExcel(rows, 'bao-cao-doanh-thu.csv', (id) => id, ops.revenueAmounts)
 
   const [header, ...lines] = csv.replace(/^﻿/, '').split('\r\n').map((line) => line.split(',').map((c) => c.replace(/^"|"$/g, '')))
-  assert.deepEqual(header.slice(-3), ['Phải thu (VNĐ)', 'Thực thu (VNĐ)', 'Còn nợ (VNĐ)'])
-  const cot = (code) => lines.find((line) => line[0] === code).slice(-3)
+  assert.deepEqual(header.slice(-6, -3), ['Phải thu (VNĐ)', 'Thực thu (VNĐ)', 'Còn nợ (VNĐ)'])
+  const cot = (code) => lines.find((line) => line[0] === code).slice(-6, -3)
   assert.deepEqual(cot('NS'), ['600000', '600000', '0'])
   assert.deepEqual(cot('A'), ['1000000', '300000', '700000'])
   assert.deepEqual(cot('B'), ['1500000', '950000', '550000'])
@@ -124,4 +124,25 @@ test('#160: repository không suy cọc 30% và không mặc định đơn đã 
   assert.equal(kq.tongCocDaThu, 600_000)
   assert.equal(kq.tongDaThu, 1_000_000)
   assert.equal(kq.congNoConLai, 2_000_000)
+})
+
+test('TD-13: thu gốc giữ nguyên và thu ròng chỉ trừ số thực hoàn sau xác nhận', async () => {
+  const pending = { ...nen[1], status: 'da_hoan_tac', refund_amount: 950000, refund_status: 'cho_cap_nhat_tai_khoan' }
+  const unconfirmed = await baDuong([pending])
+  const complete = { ...pending, refund_status: 'da_hoan_tien', refund_transaction_code: 'RF-TD13', refund_deduction: 50000 }
+  const confirmed = await baDuong([complete])
+  assert.equal(unconfirmed.kho.tongDaThu, confirmed.kho.tongDaThu)
+  assert.equal(unconfirmed.report.revenue.tongDaThu, confirmed.report.revenue.tongDaThu)
+  assert.deepEqual(unconfirmed.report.refunds, { payable: 950000, paid: 0, net: 950000 })
+  assert.deepEqual(confirmed.report.refunds, { payable: 950000, paid: 900000, net: 50000 })
+  assert.deepEqual([confirmed.kho.tongPhaiHoan, confirmed.kho.tongThucHoan, confirmed.kho.tongThuRong], [950000, 900000, 50000])
+  assert.equal(ops.revenueBookings([complete], confirmed.report).length, 1)
+
+  let csv
+  globalThis.window = { alert: (msg) => assert.fail(msg) }
+  globalThis.Blob = class { constructor(parts) { csv = parts.join('') } }
+  globalThis.URL = { createObjectURL: () => 'blob:x', revokeObjectURL() {} }
+  globalThis.document = { createElement: () => ({ setAttribute() {}, click() {} }), body: { appendChild() {}, removeChild() {} } }
+  portal.exportBookingsToExcel([complete], 'bao-cao-doanh-thu.csv', (id) => id, ops.revenueAmounts)
+  assert.deepEqual(csv.split('\r\n')[1].split(',').slice(-3), ['"950000"', '"900000"', '"50000"'])
 })

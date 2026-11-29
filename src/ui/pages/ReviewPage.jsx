@@ -149,7 +149,7 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
   }, [bookingCode, token, demo, contextRetry])
 
   useEffect(() => {
-    if (demo || !invite) return undefined
+    if (demo || !invite || invite.status === 'da_hoan_tac') return undefined
     const controller = new AbortController()
     setListLoading(true)
     setListError('')
@@ -198,7 +198,7 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
 
   async function submitReview(event) {
     event.preventDefault()
-    if (saving) return
+    if (saving || invite?.status === 'da_hoan_tac') return
     if (!rating) return setFormError('Bạn hãy chọn số sao tổng thể trước nhé.')
     if (!comment.trim()) return setFormError('Hãy chia sẻ đôi điều về kỳ nghỉ.')
     setSaving(true)
@@ -242,6 +242,10 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
   function changeFilter(value) { setFilter(value); setPage(1) }
   const retry = () => setRevision((value) => value + 1)
 
+  if (!contextLoading && invite?.status === 'da_hoan_tac') {
+    const undoneDate = new Date(invite.undoneAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+    return <div className="review-page"><Header /><main className="review-shell"><h1>Đơn đã được hoàn tác</h1><p>Ngày hoàn tác: {undoneDate}. Lời mời đánh giá đã hết hiệu lực.</p></main><Footer /></div>
+  }
   if (contextLoading || !invite) return <div className="review-page"><Header /><ReviewStatus loading={contextLoading} error={contextError} onRetry={() => setContextRetry((value) => value + 1)} /><Footer /></div>
 
   return <div className="review-page">

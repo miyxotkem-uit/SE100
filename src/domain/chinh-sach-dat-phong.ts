@@ -1,6 +1,6 @@
 // Luật dùng chung cho domain, app và giao diện; mọi mốc đều theo UTC+07:00.
 export type TrangThaiDatPhong = 'cho_thanh_toan' | 'cho_duyet_coc' | 'da_dat'
-  | 'da_nhan_phong' | 'da_tra_phong' | 'da_huy' | 'no_show';
+  | 'da_nhan_phong' | 'da_tra_phong' | 'da_hoan_tac' | 'da_huy' | 'no_show';
 export type QuyenLoiTraDu = 'nhan_som' | 'tra_muon' | null;
 export type TiLeHoan = 100 | 50 | 30 | 0;
 export const THOI_GIAN_GIU_MS = 15 * 60 * 1000;

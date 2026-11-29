@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import RoomSearchForm from '../components/RoomSearchForm.jsx'
 import RoomReviews from '../components/RoomReviews.jsx'
 import { calculateBookingPrice, suggestRoomGuests } from '../guest-pricing.js'
-import { SUPABASE_URL, SUPABASE_KEY } from '../staff-client.js'
+import { guestBookingClient } from '../guest-booking-client.js'
 import RoomReplicaNotice, { useRoomFreshness } from '../components/RoomReplicaNotice.jsx'
 import { readResultRooms } from '../room-replica-client.js'
 
@@ -53,35 +53,28 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
   const { checkIn, checkOut } = search
   const [rooms, setRooms] = useState([])
   const [roomsStatus, setRoomsStatus] = useState({ loading: true, error: '' })
-  const [existingBookings, setExistingBookings] = useState([])
   const [selectedIds, setSelectedIds] = useState([])
   const [detailRoom, setDetailRoom] = useState(null)
   const [showCapacityConfirm, setShowCapacityConfirm] = useState(false)
   const bookingActionRef = useRef(null)
 
   useEffect(() => {
-    // 1. Lấy danh sách phòng từ bản sao; lỗi thì hiện rõ và không cho đặt (#135).
-    readResultRooms().then(({ rooms: loaded, error }) => {
-      setRooms(loaded)
-      setRoomsStatus({ loading: false, error })
-    })
-    if (!SUPABASE_URL || !SUPABASE_KEY) return
-
-    // 2. Lấy danh sách các đơn đã đặt để loại trừ phòng bị trùng lịch
-    fetch(`${SUPABASE_URL}/rest/v1/bookings?select=*`, {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`
+    const controller = new AbortController()
+    setRoomsStatus({ loading: true, error: '' })
+    readResultRooms({ read: async () => {
+      const rows = await guestBookingClient.rpc('get_rooms_availability', {
+        p_check_in: checkIn || null, p_check_out: checkOut || null,
+      }, controller.signal)
+      if (!Array.isArray(rows) || !rows.length) throw new Error('Không tải được dữ liệu phòng: bản sao phòng trống.')
+      return rows
+    } }).then(({ rooms: loaded, error }) => {
+      if (!controller.signal.aborted) {
+        setRooms(loaded)
+        setRoomsStatus({ loading: false, error })
       }
     })
-      .then((res) => res.json())
-      .then((data) => {
-        if (Array.isArray(data)) {
-          setExistingBookings(data)
-        }
-      })
-      .catch((err) => console.warn('Không tải được danh sách đặt phòng từ Supabase:', err))
-  }, [])
+    return () => controller.abort()
+  }, [checkIn, checkOut])
 
   const adults = Math.min(20, Math.max(1, Number(search?.adults) || 2))
   const children = Math.min(20, Math.max(0, Number(search?.children) || 0))
@@ -90,27 +83,9 @@ export default function RoomResultsPage({ search, onSearch, onBook, focusBooking
   const nights = Math.max(search?.nights ?? 1, 1)
 
   // Tìm phòng theo ngày và mức sức chứa tối đa cho từng căn.
-  const availableRooms = useMemo(() => {
-    return rooms.filter((room) => {
-      if (room.is_active === false) return false
-      const biTrungLich = existingBookings.some((don) => {
-        const occupiedIds = [...(Array.isArray(don.room_ids) ? don.room_ids : []), don.room_id].filter(Boolean).map(String)
-        const phongBiChiem = occupiedIds.includes(String(room.id))
-        if (!phongBiChiem) return false
-
-        // Chờ duyệt vẫn chiếm lịch; lượt chờ thanh toán chỉ chiếm trong 15 phút.
-        const conHieuLuc = ['cho_duyet_coc', 'da_dat', 'da_nhan_phong'].includes(don.status)
-          || (don.status === 'cho_thanh_toan' && Date.now() < Date.parse(don.created_at) + 15 * 60 * 1000)
-        if (!conHieuLuc) return false
-
-        // Ràng buộc BR-04: Hai khoảng ngày giao nhau khi checkIn < don.check_out && don.check_in < checkOut
-        const giaoNgay = checkIn < don.check_out && don.check_in < checkOut
-        return giaoNgay
-      })
-
-      return !biTrungLich
-    })
-  }, [rooms, checkIn, checkOut, existingBookings])
+  const availableRooms = useMemo(() => rooms.filter((room) => room.is_active !== false
+    && !room.busy_ranges?.some((range) => checkIn < range.check_out && range.check_in < checkOut)),
+  [rooms, checkIn, checkOut])
 
   const recommendation = useMemo(() => {
     const maxRooms = Math.min(9, availableRooms.length)

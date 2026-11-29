@@ -1,3 +1,4 @@
+const { undoRefundAmounts } = require('../domain/booking-refund-amounts.js')
 const { supabase } = require('./supabaseClient')
 const { PhongRepository, chuanHoaTrangThai } = require('./phongRepository')
 
@@ -194,6 +195,8 @@ class QuanLyRepository {
     let soDonDaHuy = 0
     let tongCocDaThu = 0
     let tongDaThu = 0
+    let tongPhaiHoan = 0
+    let tongThucHoan = 0
 
     for (const b of bookings) {
       const totalPrice = Number(b.total_price) || 0
@@ -201,7 +204,10 @@ class QuanLyRepository {
       const depositPaid = Number(b.deposit_paid) || 0
       const daNhan = depositPaid + (Number(b.additional_paid) || 0)
 
-      if (this._laDonHieuLuc(b)) {
+      if (this._laDonHieuLuc(b) || b.status === 'da_hoan_tac') {
+        const refund = undoRefundAmounts(b)
+        tongPhaiHoan += refund.payable
+        tongThucHoan += refund.paid
         tongDoanhThuHieuLuc += totalPrice
         soDonHieuLuc++
         tongCocDaThu += depositPaid
@@ -229,6 +235,9 @@ class QuanLyRepository {
       soDonDaHuy,
       tongCocDaThu,
       tongDaThu,
+      tongPhaiHoan,
+      tongThucHoan,
+      tongThuRong: tongDaThu - tongThucHoan,
       congNoConLai
     }
   }
@@ -242,7 +251,7 @@ class QuanLyRepository {
     const roomMap = new Map(rooms.map((r) => [String(r.id), r.name]))
 
     return bookings
-      .filter((b) => this._laDonHieuLuc(b))
+      .filter((b) => this._laDonHieuLuc(b) || b.status === 'da_hoan_tac')
       .map((b) => {
         const roomIds = this._chuanHoaDanhSachPhong(b)
         const roomNames = roomIds.map((id) => roomMap.get(id) || id).join(', ')
@@ -260,6 +269,8 @@ class QuanLyRepository {
           guests_count: Number(b.guests_count) || 2,
           total_price: Number(b.total_price) || 0,
           deposit_paid: Number(b.deposit_paid !== undefined ? b.deposit_paid : Math.round((Number(b.total_price) || 0) * 0.3)),
+          ...undoRefundAmounts(b),
+          thuRong: (Number(b.deposit_paid) || 0) + (Number(b.additional_paid) || 0) - undoRefundAmounts(b).paid,
           payment_method: b.payment_method || 'bank',
           status: b.status,
           created_at: b.created_at

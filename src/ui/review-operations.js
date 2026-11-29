@@ -7,7 +7,7 @@ export function createReviewOperations(repository) {
     isConfigured: repository.isConfigured,
     async getContext(input) {
       const context = await repository.getContext(input)
-      rules.kiemTraDuocPhepDanhGia(context.booking.status, false)
+      if (context.booking.status !== 'da_hoan_tac') rules.kiemTraDuocPhepDanhGia(context.booking.status, false)
       return context
     },
     list: (input) => repository.list(input),

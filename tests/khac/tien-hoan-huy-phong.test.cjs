@@ -16,7 +16,7 @@ before(async () => {
   server = await createServer({
     root: uiRoot, configFile: false, plugins: [react()], logLevel: 'error',
     server: { middlewareMode: true, hmr: false },
-    define: { 'import.meta.env.VITE_SUPABASE_URL': '"http://supabase.test"', 'import.meta.env.VITE_SUPABASE_ANON_KEY': '"khoa-thu"' },
+    define: { 'import.meta.env': JSON.stringify({ VITE_SUPABASE_URL: 'http://supabase.test', VITE_SUPABASE_ANON_KEY: 'khoa-thu' }) },
   })
   ;({ default: CancellationPage } = await server.ssrLoadModule('/pages/CancellationPage/CancellationPage.jsx'))
   ;({ tinhHoanKhiHuy } = await server.ssrLoadModule('/refund-account.js'))
@@ -48,9 +48,10 @@ async function huyQuaTrang(booking) {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     localStorage: dom.window.localStorage, sessionStorage: dom.window.sessionStorage, IS_REACT_ACT_ENVIRONMENT: true,
     fetch: async (url, options = {}) => {
-      if (options.method === 'PATCH') {
+      if (new URL(url).pathname.endsWith('/cancel_guest_booking')) {
         patches.push({ url: new URL(url), body: JSON.parse(options.body) })
-        return { ok: true, json: async () => [{ id: 'b1' }] }
+        const refund = booking.status === 'da_dat' ? booking.deposit_paid : 0
+        return { ok: true, json: async () => ({ status: 'da_huy', refund_amount: refund, refund_deduction: 0 }) }
       }
       return { ok: true, json: async () => [booking] }
     },
@@ -64,7 +65,7 @@ async function huyQuaTrang(booking) {
   const doc = dom.window.document
   const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
   try {
-    await act(async () => root.render(createElement(CancellationPage, { bookingCode: booking.booking_code })))
+    await act(async () => root.render(createElement(CancellationPage, { bookingCode: booking.booking_code, guestPhone: '0901234567' })))
     await flush()
     const checkbox = doc.querySelector('.checkbox-custom')
     assert.ok(checkbox, 'trang phải hiện form xác nhận hủy')
@@ -93,26 +94,16 @@ async function huyQuaTrang(booking) {
 // Ngày nhận cách hiện tại hơn 72 giờ để luôn ở mốc hoàn 100%.
 const ngayXa = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10)
 
-test('hủy đơn da_dat trên 72 giờ ghi đúng tiền hoàn, lọc theo trạng thái đã đọc', async () => {
-  const patches = await huyQuaTrang({ booking_code: 'BK-DD', status: 'da_dat', deposit_paid: 1000000, total_price: 3000000, refund_amount: 0, check_in: ngayXa, check_out: ngayXa, room_id: 'nook1' })
-  assert.equal(patches.length, 1)
-  assert.equal(patches[0].url.searchParams.get('status'), 'eq.da_dat')
-  assert.equal(patches[0].body.status, 'da_huy')
-  assert.equal(patches[0].body.refund_amount, 1000000)
-  assert.equal(patches[0].body.refund_status, 'cho_cap_nhat_tai_khoan')
-})
-
-test('hủy được đơn cho_thanh_toan chưa trả tiền, không phát sinh hoàn', async () => {
-  const patches = await huyQuaTrang({ booking_code: 'BK-CT', status: 'cho_thanh_toan', deposit_paid: 0, total_price: 3000000, refund_amount: 0, check_in: ngayXa, check_out: ngayXa, room_id: 'nook1' })
-  assert.equal(patches.length, 1)
-  assert.equal(patches[0].url.searchParams.get('status'), 'eq.cho_thanh_toan')
-  assert.equal(patches[0].body.refund_amount, 0)
-  assert.equal(patches[0].body.refund_status, 'khong_hoan')
-})
-
-test('hủy được đơn cho_duyet_coc', async () => {
-  const patches = await huyQuaTrang({ booking_code: 'BK-CD', status: 'cho_duyet_coc', deposit_paid: 900000, total_price: 3000000, refund_amount: 0, check_in: ngayXa, check_out: ngayXa, room_id: 'nook1' })
-  assert.equal(patches.length, 1)
-  assert.equal(patches[0].url.searchParams.get('status'), 'eq.cho_duyet_coc')
-  assert.equal(patches[0].body.status, 'da_huy')
-})
+for (const [status, deposit, code] of [
+  ['da_dat', 1000000, 'BK-DD'],
+  ['cho_thanh_toan', 0, 'BK-CT'],
+  ['cho_duyet_coc', 900000, 'BK-CD'],
+]) {
+  test(`hủy đơn ${status} qua RPC và để CSDL tính tiền hoàn`, async () => {
+    const calls = await huyQuaTrang({ booking_code: code, status, deposit_paid: deposit, total_price: 3000000,
+      refund_amount: 0, check_in: ngayXa, check_out: ngayXa, room_id: 'nook1' })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url.pathname, '/rest/v1/rpc/cancel_guest_booking')
+    assert.deepEqual(calls[0].body, { p_booking_code: code, p_guest_phone: '0901234567', p_reason: 'Đổi kế hoạch' })
+  })
+}

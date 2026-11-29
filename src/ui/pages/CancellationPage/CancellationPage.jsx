@@ -20,7 +20,8 @@ import ConfirmCancelForm from '../../components/cancellation/ConfirmCancelForm'
 import RefundAccountForm from '../../components/cancellation/RefundAccountForm'
 import ReceivedAccountInfo from '../../components/cancellation/ReceivedAccountInfo'
 import RefundTimeline from '../../components/cancellation/RefundTimeline'
-import { readLegacyRefundMeta, submitRefundAccount, tinhHoanKhiHuy } from '../../refund-account'
+import { submitRefundAccount, tinhHoanKhiHuy } from '../../refund-account'
+import { guestBookingClient } from '../../guest-booking-client.js'
 import { SUPABASE_URL, SUPABASE_KEY } from '../../staff-client.js'
 import { readRoomReplica } from '../../room-replica-client.js'
 import './CancellationPage.css'
@@ -63,10 +64,13 @@ function formatCancellationTimestamp(value) {
 
 export default function CancellationPage({
   bookingCode,
+  guestPhone: initialPhone = '',
   onBackToHome,
   onContactClick,
 }) {
   const [data, setData] = useState(null)
+  const [guestPhone, setGuestPhone] = useState(initialPhone)
+  const [phoneInput, setPhoneInput] = useState(initialPhone)
   const [status, setStatus] = useState('confirm-cancel')
   const [accountInfo, setAccountInfo] = useState(null)
   const [cancellationReason, setCancellationReason] = useState('')
@@ -80,6 +84,7 @@ export default function CancellationPage({
     da_dat: 'Đã đặt',
     da_nhan_phong: 'Đã nhận phòng',
     da_tra_phong: 'Đã trả phòng',
+    da_hoan_tac: 'Đã hoàn tác',
     da_huy: 'Đã hủy',
     no_show: 'Vắng mặt',
   }[data?.bookingStatus] || '—'
@@ -89,6 +94,7 @@ export default function CancellationPage({
       setBookingError('Cần mã đơn đặt phòng để tra cứu.')
       return
     }
+    if (!guestPhone) return
     if (!SUPABASE_URL || !SUPABASE_KEY) {
       setBookingError('Chưa kết nối hệ thống đặt phòng.')
       return
@@ -98,25 +104,14 @@ export default function CancellationPage({
     setBookingError('')
     setAccountInfo(null)
 
-    fetch(`${SUPABASE_URL}/rest/v1/bookings?${new URLSearchParams({ booking_code: `eq.${bookingCode}`, select: '*' })}`, {
-      signal: controller.signal,
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`
-      }
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error('Không đọc được đơn từ hệ thống.')
-        return res.json()
-      })
+    guestBookingClient.rpc('get_booking_for_guest', {
+      p_booking_code: bookingCode, p_guest_phone: guestPhone,
+    }, controller.signal)
       .then(async (records) => {
-        if (!Array.isArray(records) || records.length !== 1) throw new Error('Không tìm thấy đúng một đơn đặt phòng.')
+        if (!Array.isArray(records) || records.length !== 1) throw new Error('Không tìm thấy đơn với mã và số điện thoại đã nhập.')
         const b = records[0]
-        const legacy = readLegacyRefundMeta(b.guest_note)
-        const receivedAccount = b.refund_bank || b.refund_account_number || b.refund_account_holder || b.refund_received_at
-          || legacy.bank || legacy.accountNumber || legacy.accountHolder || legacy.receivedAt
-        // refund_amount mặc định 0 trong CSDL nên chỉ tin số đã lưu khi đơn thật sự đã kết thúc.
-        const daKetThuc = ['da_huy', 'no_show'].includes(b.status)
+        const receivedAccount = b.refund_bank || b.masked_refund_account_number || b.refund_account_holder || b.refund_received_at
+        const daKetThuc = ['da_huy', 'no_show', 'da_hoan_tac'].includes(b.status)
         const tinh = daKetThuc ? null : tinhHoanKhiHuy(b)
         const depositPaid = tinh?.depositPaid ?? Number(b.deposit_paid || 0)
         const refundAmount = daKetThuc ? Number(b.refund_amount || 0) : tinh.refundAmount
@@ -131,9 +126,7 @@ export default function CancellationPage({
         if (controller.signal.aborted) return
         const roomById = new Map(rooms.map(room => [room.id, room]))
         const mainRoom = roomById.get(b.room_id || ids[0])
-        const email = b.guest_email?.match(/^([^@])[^@]*(@[^@]+)$/)
         const tien = { tongTienDon: Number(b.total_price), tienCocDaTra: depositPaid }
-        const accountNumber = b.refund_account_number || legacy.accountNumber
         setData({
           bookingCode: b.booking_code,
           bookingStatus: b.status,
@@ -154,35 +147,38 @@ export default function CancellationPage({
           deduction,
           refundAmount,
           cancelTime: b.cancelled_at,
-          maskedEmail: email ? `${email[1]}•••${email[2]}` : '',
+          maskedEmail: b.masked_email || '',
           refundCompletedAt: b.refund_completed_at,
           refundTransactionCode: b.refund_transaction_code,
         })
         setCancellationReason(b.cancellation_reason || '')
         setAccountInfo({
-          bank: b.refund_bank || legacy.bank,
-          maskedAccountNumber: accountNumber ? `•••• ${String(accountNumber).slice(-4)}` : '',
-          accountHolder: b.refund_account_holder || legacy.accountHolder,
-          receivedAt: b.refund_received_at || legacy.receivedAt,
+          bank: b.refund_bank,
+          maskedAccountNumber: b.masked_refund_account_number,
+          accountHolder: b.refund_account_holder,
+          receivedAt: b.refund_received_at,
         })
 
         if (b.refund_status === 'da_hoan_tien' || b.refund_status === 'refunded') {
           setStatus('refunded')
-        } else if (receivedAccount || ['da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan'].includes(b.refund_status) || ['da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan'].includes(legacy.refundStatus)) {
+        } else if (receivedAccount || ['da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan'].includes(b.refund_status)) {
           setStatus('account-received')
-        } else if (b.status === 'no_show' || (b.status === 'da_huy' && refundAmount <= 0)) {
+        } else if (b.status === 'no_show' || (['da_huy', 'da_hoan_tac'].includes(b.status) && refundAmount <= 0)) {
           setStatus('cancelled-no-refund')
-        } else if (b.status === 'da_huy') {
+        } else if (['da_huy', 'da_hoan_tac'].includes(b.status)) {
           setStatus('update-account')
         } else {
           setStatus('confirm-cancel')
         }
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setBookingError(err.message || 'Không tải được đơn hủy từ hệ thống.')
+        if (!controller.signal.aborted) {
+          setGuestPhone('')
+          setBookingError(err.message || 'Không tải được đơn hủy từ hệ thống.')
+        }
       })
     return () => controller.abort()
-  }, [bookingCode])
+  }, [bookingCode, guestPhone])
 
   const receivedAt = formatCancellationTimestamp(accountInfo?.receivedAt)
   const currentTitle = TITLES[status] || TITLES['confirm-cancel']
@@ -191,12 +187,13 @@ export default function CancellationPage({
     const saved = await submitRefundAccount({
       ...formData,
       bookingCode: data.bookingCode,
+      guestPhone,
       baseUrl: SUPABASE_URL,
       key: SUPABASE_KEY,
     })
     const updatedAccountInfo = {
       bank: saved.refund_bank,
-      maskedAccountNumber: `•••• ${String(saved.refund_account_number).slice(-4)}`,
+      maskedAccountNumber: saved.masked_refund_account_number,
       accountHolder: saved.refund_account_holder,
       receivedAt: saved.refund_received_at,
     }
@@ -210,31 +207,14 @@ export default function CancellationPage({
     if (!duocPhepHuy(data.bookingStatus, data.checkIn, now)) {
       throw new Error('Chỉ được hủy trước 14:00 ngày nhận và khi chưa nhận phòng. Vui lòng tải lại trang.')
     }
-    // Tính lại tại lúc bấm hủy để không dùng tỷ lệ đã cũ từ lúc mở trang.
-    const { refundAmount, deduction } = tinhHoanKhiHuy({ status: data.bookingStatus, deposit_paid: data.depositPaid, check_in: data.checkIn }, now)
-    const query = new URLSearchParams({ booking_code: `eq.${data.bookingCode}`, status: `eq.${data.bookingStatus}`, select: 'id,cancelled_at,cancellation_reason' })
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/bookings?${query}`, {
-      method: 'PATCH',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=representation'
-      },
-      body: JSON.stringify({
-        status: 'da_huy',
-        cancelled_at: now.toISOString(),
-        cancellation_reason: reason,
-        refund_amount: refundAmount,
-        refund_deduction: deduction,
-        refund_status: refundAmount > 0 ? 'cho_cap_nhat_tai_khoan' : 'khong_hoan'
-      })
+    const updated = await guestBookingClient.rpc('cancel_guest_booking', {
+      p_booking_code: data.bookingCode, p_guest_phone: guestPhone, p_reason: reason,
     })
-    if (!response.ok) throw new Error('Không lưu được trạng thái hủy phòng.')
-    const updated = await response.json()
-    if (!Array.isArray(updated) || updated.length !== 1) throw new Error('Đơn đã thay đổi trạng thái. Vui lòng tải lại trang.')
-    setData((prev) => ({ ...prev, bookingStatus: 'da_huy', refundAmount, deduction, cancelTime: updated[0].cancelled_at ?? now.toISOString() }))
-    setCancellationReason(updated[0].cancellation_reason ?? reason)
+    if (updated?.status !== 'da_huy') throw new Error('Chưa xác nhận được trạng thái hủy. Vui lòng tải lại trang.')
+    const refundAmount = Number(updated.refund_amount)
+    const deduction = Number(updated.refund_deduction)
+    setData((prev) => ({ ...prev, bookingStatus: updated.status, refundAmount, deduction, cancelTime: updated.cancelled_at }))
+    setCancellationReason(updated.cancellation_reason ?? reason)
     if (refundAmount <= 0) {
       setStatus('cancelled-no-refund')
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -264,7 +244,7 @@ export default function CancellationPage({
   }
 
   if (!data) {
-    return <div className="cancellation-page-shell"><CancellationHeader onHomeClick={onBackToHome} onContactClick={onContactClick} /><main className="cancellation-main-wrap"><p role={bookingError ? 'alert' : 'status'}>{bookingError || 'Đang tải thông tin đơn đặt phòng...'}</p></main></div>
+    return <div className="cancellation-page-shell"><CancellationHeader onHomeClick={onBackToHome} onContactClick={onContactClick} /><main className="cancellation-main-wrap">{bookingError && <p role="alert">{bookingError}</p>}{bookingCode && (!guestPhone || bookingError) ? <form onSubmit={(event) => { event.preventDefault(); setGuestPhone(phoneInput.trim().replace(/\s+/g, '')) }}><label>Số điện thoại đặt phòng <input type="tel" value={phoneInput} onChange={(event) => setPhoneInput(event.target.value)} required /></label><button type="submit">Tra cứu đơn</button></form> : !bookingError && <p role="status">Đang tải thông tin đơn đặt phòng...</p>}</main></div>
   }
 
   return (
@@ -277,8 +257,8 @@ export default function CancellationPage({
       <main className="cancellation-main-wrap">
         <header className="cancellation-intro">
           <p className="cancellation-eyebrow">THÔNG TIN HỦY & HOÀN CỌC</p>
-          <h1 className="cancellation-heading">{currentTitle.h1}</h1>
-          <p className="cancellation-subcopy">{currentTitle.sub}</p>
+          <h1 className="cancellation-heading">{data.bookingStatus === 'da_hoan_tac' ? 'Đơn đã được hoàn tác.' : currentTitle.h1}</h1>
+          <p className="cancellation-subcopy">{data.bookingStatus === 'da_hoan_tac' ? 'Thông tin khoản hoàn đã lưu được hiển thị bên dưới.' : currentTitle.sub}</p>
         </header>
 
         <AlertBanner status={status} />
@@ -317,7 +297,7 @@ export default function CancellationPage({
               status={status}
               depositPaid={data.depositPaid}
               deduction={data.deduction}
-              refundAmount={data.refundAmount}
+              refundAmount={data.bookingStatus === 'da_hoan_tac' && status === 'refunded' ? Math.max(0, data.refundAmount - data.deduction) : data.refundAmount}
               policyRule={data.policyRule}
               refundDetails={{
                 account: [accountInfo?.bank, accountInfo?.maskedAccountNumber].filter(Boolean).join(' · '),

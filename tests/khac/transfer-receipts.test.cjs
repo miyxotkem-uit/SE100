@@ -63,22 +63,21 @@ test('thử lại PATCH chỉ nhận đơn đã lưu cùng mã, trạng thái v�
   const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
     fetchImpl: async (url, options) => {
       requests.push({ url, options })
-      return Response.json(options.method === 'PATCH' ? [] : [record])
+      return Response.json(url.endsWith('/submit_guest_booking_receipt') ? null : record)
     } })
   assert.deepEqual(await client.save(record), record)
   assert.equal(requests.length, 2)
-  const patch = JSON.parse(requests[0].options.body)
-  assert.equal(patch.receipt_url, receiptPath)
-  assert.equal(patch.deposit_paid, 0)
-  assert.equal(patch.receipt_upload_id, uploadId)
-  assert.equal('total_price' in patch, false)
-  assert.equal('room_id' in patch, false)
-  const query = new URL(requests[1].url).searchParams
-  assert.equal(query.get('booking_code'), 'eq.BOOK-129')
-  assert.match(query.get('status'), /^in\.\(cho_duyet_coc,da_dat,/)
-  assert.equal(query.get('receipt_upload_id'), 'eq.' + uploadId)
-  assert.equal(query.get('receipt_url'), `eq.${receiptPath}`)
-  assert.equal(query.get('select'), 'booking_code,status,receipt_url,deposit_paid')
+  const submit = JSON.parse(requests[0].options.body)
+  assert.match(requests[0].url, /\/rpc\/submit_guest_booking_receipt$/)
+  assert.equal(submit.p_receipt_url, receiptPath)
+  assert.equal(submit.p_receipt_upload_id, uploadId)
+  assert.equal('deposit_paid' in submit, false)
+  assert.equal('p_total_price' in submit, false)
+  assert.match(requests[1].url, /\/rpc\/get_guest_booking_attempt$/)
+  const lookup = JSON.parse(requests[1].options.body)
+  assert.equal(lookup.p_booking_code, 'BOOK-129')
+  assert.equal(lookup.p_receipt_upload_id, uploadId)
+  assert.equal(lookup.p_receipt_url, receiptPath)
 })
 
 test('không coi PATCH rỗng là thành công khi không tìm thấy biên nhận đã lưu', async () => {
@@ -92,9 +91,9 @@ test('hết giờ sau khi mất phản hồi PATCH vẫn đối chiếu biên nh
   const requests = []
   const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
     fetchImpl: async (url, options) => {
-      requests.push(options.method ?? 'GET')
-      if (options.method === 'PATCH') throw new TypeError('Mất phản hồi')
-      return Response.json(options.method === 'POST' ? {} : [pending])
+      requests.push(url.includes('/storage/') ? 'upload' : url.split('/').at(-1))
+      if (url.endsWith('/submit_guest_booking_receipt')) throw new TypeError('Mất phản hồi')
+      return Response.json(url.includes('/storage/') ? {} : pending)
     } })
   const ref = { current: null }
   const args = { code: pending.booking_code, file: { type: 'application/pdf', size: 200 },
@@ -102,7 +101,7 @@ test('hết giờ sau khi mất phản hồi PATCH vẫn đối chiếu biên nh
     luu: (path) => client.save({ ...pending, receipt_url: path }), docLai: client.findSubmittedReceipt }
   await assert.rejects(guiBienNhanMotLan(ref, args), /Mất phản hồi/)
   assert.deepEqual(await guiBienNhanMotLan(ref, { ...args, hetHan: () => true }), pending)
-  assert.deepEqual(requests, ['POST', 'PATCH', 'GET'])
+  assert.deepEqual(requests, ['upload', 'submit_guest_booking_receipt', 'get_guest_booking_attempt'])
 })
 
 test('mất phản hồi upload thì thử lại cùng đường dẫn và mã lượt với UPSERT', async () => {
@@ -110,7 +109,7 @@ test('mất phản hồi upload thì thử lại cùng đường dẫn và mã l
   const uploaded = []
   const client = createGuestBookingClient({ baseUrl: 'https://receipts.invalid', publicKey: 'public-test',
     fetchImpl: async (url, options) => {
-      if (options.method === 'PATCH') return Response.json([pending])
+      if (url.endsWith('/submit_guest_booking_receipt')) return Response.json(pending)
       uploaded.push([url, options.headers['x-metadata']])
       if (uploaded.length === 1) throw new TypeError('Mất phản hồi')
       return Response.json({})

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './ManagerPortal.css'
 
 import { managerOperations, revenueAmounts, revenueBookings } from '../manager-operations.js'
-import { signedManagerReceiptUrl } from '../manager-repository.js'
+import { signedManagerReceiptUrl, readManagerBooking } from '../manager-repository.js'
+import { UndoSettings, UndoBookingActions } from '../components/UndoBookingActions.jsx'
+import { undoRefundAmounts } from '../../domain/booking-refund-amounts.js'
 import ReceiptLink from '../components/ReceiptLink.jsx'
 import { donConChiemLich } from '../../domain/chinh-sach-dat-phong.ts'
 
@@ -12,6 +14,7 @@ const MANAGER_NAV = [
   ['overrides', 'Duyệt vượt hạn mức', '◇'],
   ['rooms', 'Danh sách phòng', '▣'],
   ['revenue', 'Báo cáo doanh thu', '▥'],
+  ['undo', 'Hoàn tác đơn', '↶'],
 ]
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -26,6 +29,7 @@ const statusName = (status) => ({
   no_show: 'Vắng mặt',
   da_nhan_phong: 'Đang lưu trú',
   da_tra_phong: 'Đã trả phòng',
+  da_hoan_tac: 'Đã hoàn tác',
   da_huy: 'Đã hủy',
   huy: 'Đã hủy',
 }[status] || status || 'Chưa rõ')
@@ -52,7 +56,8 @@ export function exportBookingsToExcel(data, filename = 'danh-sach-dat-phong.csv'
     return
   }
   const headers = ['"Mã đơn"', '"Khách hàng"', '"Số điện thoại"', '"Email"', '"Phòng"', '"Ngày nhận"', '"Ngày trả"', '"Số khách"', '"Tổng tiền (VNĐ)"', '"Trạng thái"', '"Hình thức thanh toán"', '"Thời gian đặt"']
-  if (amounts) headers.push('"Phải thu (VNĐ)"', '"Thực thu (VNĐ)"', '"Còn nợ (VNĐ)"')
+  if (amounts) headers.push('"Phải thu (VNĐ)"', '"Thực thu (VNĐ)"', '"Còn nợ (VNĐ)"',
+    '"Phải hoàn (VNĐ)"', '"Thực hoàn (VNĐ)"', '"Thực thu ròng (VNĐ)"')
   const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`
   const rows = data.map((b) => [
     escapeCell(b.booking_code || b.id),
@@ -67,9 +72,15 @@ export function exportBookingsToExcel(data, filename = 'danh-sach-dat-phong.csv'
     escapeCell(statusName(b.status)),
     escapeCell(b.payment_method || '—'),
     escapeCell(b.created_at ? new Date(b.created_at).toLocaleString('vi-VN') : ''),
-    ...(amounts ? Object.values(amounts(b)).map(escapeCell) : []), // due, received, debt
+    ...(amounts ? revenueCsvCells(b, amounts).map(escapeCell) : []),
   ])
   exportToCsvFile(filename, headers, rows)
+}
+
+function revenueCsvCells(booking, amounts) {
+  const { due, received, debt } = amounts(booking)
+  const { payable, paid } = undoRefundAmounts(booking)
+  return [due, received, debt, payable, paid, received - paid]
 }
 
 function exportRoomsToExcel(rooms, filename = 'danh-sach-phong.csv') {
@@ -459,6 +470,12 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                 </>
               )}
 
+              {tab === 'undo' && <section className="staff-panel">
+                <PanelTitle title="Hoàn tác đơn đã hoàn tất" />
+                <UndoSettings preview={preview} />
+                <BookingTable rows={filtered.filter((booking) => ['da_tra_phong', 'da_hoan_tac'].includes(booking.status))}
+                  roomName={roomName} onSelect={setSelected} />
+              </section>}
               {/* TAB 4: BÁO CÁO DOANH THU (FR-10) */}
               {tab === 'revenue' && (
                 <Revenue
@@ -479,6 +496,11 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
           rooms={rooms}
           close={() => setSelected(null)}
           update={patchBooking}
+          onUndoSaved={preview ? undefined : async () => {
+            const booking = await readManagerBooking(selected.id)
+            setSelected(booking)
+            await refresh()
+          }}
           working={working}
         />
       )}
@@ -647,7 +669,7 @@ function BookingTable({ rows, roomName, onSelect }) {
   )
 }
 
-function BookingDetail({ booking, rooms, close, update, working = false, inline = false }) {
+function BookingDetail({ booking, rooms, close, update, onUndoSaved, working = false, inline = false }) {
   const [paid, setPaid] = useState('')
   const [confirmed, setConfirmed] = useState(false)
   useEffect(() => { setPaid(booking.deposit_paid || ''); setConfirmed(false) }, [booking.id])
@@ -684,6 +706,11 @@ function BookingDetail({ booking, rooms, close, update, working = false, inline 
         <ReceiptLink path={booking.receipt_url} signUrl={signedManagerReceiptUrl} />
       </section>
 
+      {booking.status === 'da_hoan_tac' && <section className="staff-detail-section">
+        <p>Phải hoàn {money(undoRefundAmounts(booking).payable)} · Thực hoàn {money(undoRefundAmounts(booking).paid)}</p>
+        {booking.refund_transaction_code && <p>Mã giao dịch {booking.refund_transaction_code}</p>}
+      </section>}
+      {onUndoSaved && <UndoBookingActions key={booking.id} booking={booking} onSaved={onUndoSaved} />}
       <div className="staff-detail-actions">
         {booking.status === 'cho_duyet_coc' && (
           <>
@@ -747,6 +774,10 @@ export function Revenue({ bookings, report, roomName, onSelect }) {
         <Metric label={excluded.length ? 'Giá trị đơn hợp lệ (tạm tính)' : 'Tổng giá trị đơn hiệu lực'} value={value} detail={`${report?.revenue?.soDonHieuLuc ?? '—'} đơn đã xác nhận/hoàn tất`} />
         <Metric label="Chờ thanh toán cọc" value={pending} detail={`${bookings.filter((b) => b.status === 'cho_thanh_toan').length} đơn`} />
         <Metric label="Đã hủy" value={bookings.filter(cancelled).length} detail="Không tính vào tổng doanh thu" />
+        <Metric label="Thu gốc" value={money(report?.revenue?.tongDaThu)} />
+        <Metric label="Khoản phải hoàn" value={money(report?.refunds?.payable)} />
+        <Metric label="Khoản thực hoàn" value={money(report?.refunds?.paid)} />
+        <Metric label="Thực thu ròng" value={money(report?.refunds?.net)} />
       </div>
 
       <section className="staff-panel">
