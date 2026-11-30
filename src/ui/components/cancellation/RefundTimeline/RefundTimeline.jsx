@@ -2,6 +2,7 @@ import './RefundTimeline.css'
 
 export default function RefundTimeline({
   status,
+  isUndo = false,
   refundAmount,
   receivedTimestamp,
 }) {
@@ -23,7 +24,7 @@ export default function RefundTimeline({
     },
     {
       id: 3,
-      title: 'Chuyển khoản hoàn cọc',
+      title: isUndo ? 'Chuyển khoản hoàn tiền' : 'Chuyển khoản hoàn cọc',
       desc: isRefunded
         ? `${money(refundAmount)} · Đã hoàn tất`
         : `${money(refundAmount)} · Thực hiện sau khi xác nhận tài khoản hợp lệ`,

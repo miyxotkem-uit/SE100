@@ -4,8 +4,11 @@ import './CancellationSummary.css'
 
 export default function CancellationSummary({
   status = 'update-account',
+  isUndo = false,
   depositPaid,
+  additionalPaid = 0,
   deduction,
+  deductionReason,
   refundAmount,
   policyRule = MO_TA_HOAN_COC,
   refundDetails,
@@ -19,7 +22,7 @@ export default function CancellationSummary({
       case 'confirm-cancellation':
         return <span className="summary-badge badge-update">• Chờ xác nhận hủy</span>
       case 'refunded':
-        return <span className="summary-badge badge-refunded">• Đã hoàn cọc</span>
+        return <span className="summary-badge badge-refunded">• {isUndo ? 'Đã hoàn tiền' : 'Đã hoàn cọc'}</span>
       case 'account-received':
         return onUpdateAccountClick ? (
           <button
@@ -55,21 +58,33 @@ export default function CancellationSummary({
   const isRefunded = status === 'refunded'
 
   return (
-    <section className="cancellation-summary-card" aria-label="Khoản hoàn cọc">
+    <section className="cancellation-summary-card" aria-label={isUndo ? 'Khoản hoàn tiền' : 'Khoản hoàn cọc'}>
       <div className="summary-card-header">
-        <h3 className="summary-title">Khoản hoàn cọc của bạn</h3>
+        <h3 className="summary-title">{isUndo ? 'Khoản hoàn tiền của bạn' : 'Khoản hoàn cọc của bạn'}</h3>
         {getBadge()}
       </div>
 
       <div className="summary-breakdown">
         <div className="summary-row">
-          <span className="summary-label">Tiền cọc đã thanh toán</span>
+          <span className="summary-label">{isUndo ? 'Tiền đã thanh toán khi đặt' : 'Tiền cọc đã thanh toán'}</span>
           <span className="summary-val">{money(depositPaid)}</span>
         </div>
+        {isUndo && additionalPaid > 0 && (
+          <div className="summary-row">
+            <span className="summary-label">Tiền thu thêm lúc trả phòng</span>
+            <span className="summary-val">{money(additionalPaid)}</span>
+          </div>
+        )}
         <div className="summary-row">
           <span className="summary-label">Khấu trừ</span>
           <span className="summary-val">{money(deduction)}</span>
         </div>
+        {isUndo && deduction > 0 && deductionReason && (
+          <div className="summary-row summary-deduction-reason">
+            <span className="summary-label">Lý do khấu trừ</span>
+            <span className="summary-val">{deductionReason}</span>
+          </div>
+        )}
       </div>
 
       <div className="summary-total-row">
@@ -81,7 +96,7 @@ export default function CancellationSummary({
         </span>
       </div>
 
-      <p className="summary-policy-note">{policyRule}</p>
+      {!isUndo && <p className="summary-policy-note">{policyRule}</p>}
 
       {isRefunded && (
         <RefundCompleteInfo

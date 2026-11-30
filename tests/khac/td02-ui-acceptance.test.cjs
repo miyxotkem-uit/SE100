@@ -919,7 +919,7 @@ test('#171: nút xem đơn ở màn chờ duyệt tra bằng cặp thông tin l�
   })
 })
 
-test('#171: tra trực tiếp, xem combo, tải lại sau duyệt và xóa kết quả cũ khi tra sai hoặc lỗi mạng', async () => {
+test('#171: tra trực tiếp, xem combo và biên nhận, tải lại sau duyệt và xóa kết quả cũ khi tra sai hoặc lỗi mạng', async () => {
   let approved = false
   let disconnected = false
   let lookupCount = 0
@@ -930,6 +930,11 @@ test('#171: tra trực tiếp, xem combo, tải lại sau duyệt và xóa kết
     lookupBooking: ({ p_booking_code, p_guest_phone }) => {
       lookupCount += 1
       if (disconnected) throw new TypeError('Offline')
+      if (p_booking_code === 'BK-171-NO-RECEIPT' && p_guest_phone === '0901234567') {
+        return response([{
+          booking_code: 'BK-171-NO-RECEIPT', status: 'cho_thanh_toan', room_ids: [ROOM.id], has_receipt: false,
+        }])
+      }
       if (p_booking_code !== 'BK-171' || p_guest_phone !== '0901234567') return response([])
       return response([{
         booking_code: 'BK-171', status: approved ? 'da_dat' : 'cho_duyet_coc',
@@ -987,5 +992,9 @@ test('#171: tra trực tiếp, xem combo, tải lại sau duyệt và xóa kết
     assert.equal(inputs()[1].value, '0901234567')
     await remount('reload')
     assert.deepEqual([...inputs()].map((input) => input.value), ['', ''])
+    disconnected = false
+    await lookup('BK-171-NO-RECEIPT', '0901234567')
+    assert.match(page(), /Chưa gửi biên nhận/)
+    assert.doesNotMatch(page(), /Đã gửi biên nhận/)
   })
 })

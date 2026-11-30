@@ -23,8 +23,9 @@ const ALERT_CONFIG = {
   },
 }
 
-export default function AlertBanner({ status = 'update-account' }) {
+export default function AlertBanner({ status = 'update-account', isUndo = false }) {
   const content = ALERT_CONFIG[status] || ALERT_CONFIG['update-account']
+  const title = isUndo && status === 'refunded' ? 'Khoản hoàn tiền đã được chuyển thành công.' : content.title
 
   return (
     <div className="alert-banner" role="alert">
@@ -35,7 +36,7 @@ export default function AlertBanner({ status = 'update-account' }) {
         </svg>
       </div>
       <div className="alert-body">
-        <strong className="alert-title">{content.title}</strong>
+        <strong className="alert-title">{title}</strong>
         <p className="alert-description">{content.description}</p>
       </div>
     </div>

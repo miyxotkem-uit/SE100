@@ -78,6 +78,16 @@ button.summary-badge.clickable:hover {
   font-weight: 500;
 }
 
+.summary-deduction-reason {
+  gap: 12px;
+}
+
+.summary-deduction-reason .summary-val {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
 .summary-total-row {
   display: flex;
   justify-content: space-between;

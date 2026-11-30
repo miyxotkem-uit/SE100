@@ -262,6 +262,7 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 21. `migrations/20261130_booking_guest_receipt_status.sql` (#171, sau bước 20 và trước khi triển khai trang tra cứu; thêm cờ `has_receipt` vào RPC đọc đơn, giữ hợp đồng trang hủy và không trả đường dẫn tệp)
 22. `migrations/20261130_rooms_select_grant.sql` (#192, sau bước 14; chỉ cấp `SELECT` trên `rooms` cho `anon`, `authenticated`, không cấp quyền ghi)
 23. `migrations/20261130_rooms_revoke_write.sql` (#192, sau bước 22; thu hồi `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` trên `rooms` của `anon`, `authenticated` để REST từ chối ghi bằng 42501 thay vì trả 200 với 0 dòng; `sync_rooms_snapshot` là `security definer` nên không bị ảnh hưởng)
+24. `migrations/20261130_guest_undo_refund_details.sql` (#193, PR #199, sau bước 19 và bước 21 của PR #197). Áp hai migration RPC theo đúng thứ tự bước 21 rồi bước 24 để giữ `has_receipt` kiểu boolean và bổ sung `additional_paid`, `refund_deduction_reason` cho đơn hoàn tác. RPC tiếp tục ẩn đường dẫn biên nhận và không đổi cách tính tiền hoàn.
 
 ### Chuẩn bị dữ liệu cũ cho #129
 
