@@ -15,8 +15,11 @@ stateDiagram-v2
     ChoThanhToan --> DaHuy: Khách hủy trước 14h ngày nhận / Nhả lịch, không phát sinh hoàn
     ChoThanhToan --> DaXacNhan: VNPAY xác nhận thành công trong hạn giữ (FR-03)
     note left of ChoThanhToan
-        Thiết kế: chưa có mã VNPAY và chưa có lịch chạy
-        tự nhả hold quá 15 phút (#131, #132).
+        Thiết kế: chưa có mã VNPAY.
+        Đủ 15 phút từ created_at, receipt_url trống hoặc chỉ có khoảng trắng:
+        pg_cron job xu-ly-don-qua-han gọi public.xu_ly_don_qua_han() mỗi phút (#131).
+        Đã có receipt_url nhưng chưa chuyển cho_duyet_coc: hàm SQL giữ nguyên
+        cho_thanh_toan, đơn vẫn chiếm lịch; xuLyDonQuaHan.js thì hủy.
     end note
     ChoThanhToan --> ChoDuyetCoc: Tiếp nhận biên nhận chuyển khoản trong hạn giữ (FR-03)
     note right of ChoDuyetCoc
@@ -51,6 +54,14 @@ stateDiagram-v2
     note right of HoanThanh
         FR-06: cho phép đánh giá sau khi hoàn thành.
         TD-13: CSDL ghi completed_at khi đơn vào trạng thái này.
+        Trả đủ 100% không đến: job xu-ly-don-qua-han chuyển từ 12:00 ngày trả
+        (13:00 nếu tra_muon), không ghi actual_check_in/out; trigger
+        guard_booking_undo vẫn ghi completed_at = lúc job chạy (20261128_booking_undo.sql).
+    end note
+    note left of VangMat
+        Do job xu-ly-don-qua-han chuyển: cọc 30%, actual_check_in trống,
+        sau 18:00 ngày nhận giờ Việt Nam; refund_amount = 0, khong_hoan.
+        Đơn đã có actual_check_in thì hàm SQL không tự chuyển.
     end note
     note right of DaHoanTac
         TD-13: trạng thái kết thúc, mỗi đơn chỉ hoàn tác một lần.

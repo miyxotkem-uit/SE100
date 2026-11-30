@@ -162,6 +162,7 @@ export default function LandingPage({ onFindRooms }) {
           <h1 id="landing-title">Gõ cửa một<br />khoảng<br />bình yên.</h1>
           <p className="landing-hero-description">Tạm gác nhịp vội. Dành cho mình một khoảng nghỉ, một góc nhỏ và những ngày thật chậm cùng Knock.</p>
           <a className="landing-button" href="#stay">Khám phá chỗ ở <img src={landingIcon} alt="" /></a>
+          <a className="landing-button secondary" href="#tra-cuu-don">Tra cứu đơn</a>
         </div>
         <div className="landing-hero-gallery" aria-label="Ảnh không gian Knock">
           <div className="landing-hero-images">

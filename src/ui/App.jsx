@@ -3,6 +3,8 @@ import SiteHeader from './components/layout/SiteHeader.jsx'
 import SiteFooter from './components/layout/SiteFooter.jsx'
 import LandingHeader from './components/layout/LandingHeader.jsx'
 import LandingFooter from './components/layout/LandingFooter.jsx'
+import BookingLookupPage from './pages/BookingLookupPage.jsx'
+import { BOOKING_LOOKUP_HASH, readBookingLookupOnReload, saveBookingLookup } from './booking-lookup-session.js'
 import LandingPage from './pages/LandingPage.jsx'
 import SearchPage from './pages/SearchPage.jsx'
 import RoomResultsPage from './pages/RoomResultsPage.jsx'
@@ -129,6 +131,9 @@ export default function App() {
     bookingDraftRef.current = details
     setBookingDraft(details)
   }, [])
+  const pendingLookup = useRef(null)
+  const lookupRoute = useRef(window.location.hash === BOOKING_LOOKUP_HASH)
+  const [lookupCredentials, setLookupCredentials] = useState(readBookingLookupOnReload)
   const [bookingCode, setBookingCode] = useState('')
   const paymentMethod = 'bank'
   const [depositPercent, setDepositPercent] = useState(30)
@@ -155,7 +160,20 @@ export default function App() {
   useEffect(() => { selectedRoomsRef.current = selectedRooms }, [selectedRooms])
 
   useEffect(() => {
-    const syncHash = () => { setStaffRoute(window.location.hash); setManagerRoute(window.location.hash) }
+    if (!readBookingLookupOnReload()) saveBookingLookup(null)
+
+    const syncHash = () => {
+      const hash = window.location.hash
+      const isLookup = hash === BOOKING_LOOKUP_HASH
+      if (isLookup !== lookupRoute.current) {
+        lookupRoute.current = isLookup
+        saveBookingLookup(null)
+        setLookupCredentials(isLookup ? pendingLookup.current : null)
+        pendingLookup.current = null
+      }
+      setStaffRoute(hash)
+      setManagerRoute(hash)
+    }
     const expireSession = () => {
       setStaffUser(null)
       window.location.hash = '#staff-login'
@@ -504,6 +522,10 @@ export default function App() {
     }} />
   }
 
+  if (staffRoute === BOOKING_LOOKUP_HASH) {
+    return <BookingLookupPage initialCredentials={lookupCredentials} />
+  }
+
   if (screen === 'cancellation') {
     return (
       <CancellationPage
@@ -581,7 +603,14 @@ export default function App() {
                   </>
                 )}
                 {screen === 'failed' && <button className="primary-button wide-button" onClick={() => backTo('payment')}>Thử lại thanh toán qua VNPAY ↗</button>}
-                {(screen === 'pending' || screen === 'success') && <button className="secondary-button wide-button" onClick={() => navigate('search')}>{screen === 'success' ? 'Về trang chủ' : 'Xem thông tin đơn'}</button>}
+                {(screen === 'pending' || screen === 'success') && <button className="secondary-button wide-button" onClick={() => {
+                  if (screen === 'success') {
+                    navigate('search')
+                  } else {
+                    pendingLookup.current = { code: bookingCode, phone: guest.phone }
+                    window.location.hash = BOOKING_LOOKUP_HASH
+                  }
+                }}>{screen === 'success' ? 'Về trang chủ' : 'Xem thông tin đơn'}</button>}
                 {screen === 'expired' && <button className="primary-button wide-button" onClick={() => navigate('search')}>Tìm phòng lại ↗</button>}
               </div>
               <BookingSummary rooms={selectedRooms} search={search} guest={guest} />
