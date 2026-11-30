@@ -13,6 +13,8 @@ export default function BookingInfoCard({
   checkOutTime,
   totalStay,
   depositPaid,
+  additionalPaid = 0,
+  isUndo = false,
   bookingStatusLabel,
 }) {
   const money = (val) => val == null ? '—' : new Intl.NumberFormat('vi-VN').format(val) + ' đ'
@@ -61,9 +63,15 @@ export default function BookingInfoCard({
             <strong className="financial-value">{money(totalStay)}</strong>
           </div>
           <div className="financial-row">
-            <span>Tiền cọc đã thanh toán</span>
+            <span>{isUndo ? 'Tiền đã thanh toán khi đặt' : 'Tiền cọc đã thanh toán'}</span>
             <strong className="financial-value">{money(depositPaid)}</strong>
           </div>
+          {isUndo && additionalPaid > 0 && (
+            <div className="financial-row">
+              <span>Tiền thu thêm lúc trả phòng</span>
+              <strong className="financial-value">{money(additionalPaid)}</strong>
+            </div>
+          )}
         </div>
 
       </div>

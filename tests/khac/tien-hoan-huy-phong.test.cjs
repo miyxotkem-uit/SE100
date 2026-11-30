@@ -94,6 +94,86 @@ async function huyQuaTrang(booking) {
 // Ngày nhận cách hiện tại hơn 72 giờ để luôn ở mốc hoàn 100%.
 const ngayXa = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10)
 
+test('#193: tra cứu đơn bằng SĐT và đối chiếu khoản hoàn trên trang hủy', async () => {
+  const dom = new JSDOM('<div id="root"></div>')
+  const doc = dom.window.document
+  const phone = '0901234567'
+  const pendingUndo = {
+    booking_code: 'BK-UNDO', status: 'da_hoan_tac', deposit_paid: '1000000', deposit_percent: 100,
+    total_price: '1000000', additional_paid: '200000', refund_amount: '1200000', refund_deduction: '0',
+    refund_status: 'cho_cap_nhat_tai_khoan',
+  }
+  const cases = [
+    [pendingUndo, /Số tiền được hoàn\s*1\.200\.000 đ/, /Khấu trừ\s*0 đ/],
+    [{
+      ...pendingUndo, booking_code: 'BK-CANCEL', status: 'da_huy', deposit_percent: 30,
+      total_price: '3000000', deposit_paid: '900000', additional_paid: null, refund_amount: '900000',
+      check_in: '2026-12-10', cancelled_at: '2026-12-06T05:00:00Z',
+    }, /Số tiền được hoàn\s*900\.000 đ/, /Khấu trừ\s*0 đ/],
+    [{
+      ...pendingUndo, booking_code: 'BK-REFUNDED', refund_status: 'da_hoan_tien',
+      refund_deduction: '50000', refund_deduction_reason: 'Điều chỉnh khoản thu',
+    }, /Số tiền đã hoàn\s*1\.150\.000 đ/, /Khấu trừ\s*50\.000 đ/],
+  ]
+  const lookups = []
+  const globals = {
+    window: dom.window, document: doc, IS_REACT_ACT_ENVIRONMENT: true,
+    fetch: async (url, options) => {
+      assert.equal(new URL(url).pathname, '/rest/v1/rpc/get_booking_for_guest')
+      const lookup = JSON.parse(options.body)
+      lookups.push(lookup)
+      const [booking] = cases.find(([row]) => row.booking_code === lookup.p_booking_code) || []
+      return { ok: true, json: async () => booking && lookup.p_guest_phone === phone ? [booking] : [] }
+    },
+  }
+  const saved = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
+  const { createRoot } = uiRequire('react-dom/client')
+  const root = createRoot(doc.getElementById('root'))
+  try {
+    for (const [booking, refund, deduction] of cases) {
+      await act(async () => root.render(createElement(CancellationPage, { key: booking.booking_code, bookingCode: booking.booking_code })))
+      const input = doc.querySelector('input[type="tel"]')
+      const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
+      await act(async () => {
+        setValue.call(input, phone)
+        input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+      })
+      await act(async () => input.form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })))
+      assert.deepEqual(lookups.at(-1), { p_booking_code: booking.booking_code, p_guest_phone: phone })
+
+      const summary = doc.querySelector('.cancellation-summary-card')
+      const bookingCard = doc.querySelector('.cancellation-booking-card')
+      assert.match(summary.textContent, refund)
+      assert.match(summary.textContent, deduction)
+      if (booking.status === 'da_huy') {
+        assert.match(summary.textContent, /Tiền cọc đã thanh toán\s*900\.000 đ/)
+        assert.match(summary.querySelector('.summary-policy-note').textContent, /14:00/)
+        assert.match(bookingCard.textContent, /Tiền cọc đã thanh toán\s*900\.000 đ/)
+        assert.doesNotMatch(summary.textContent, /Tiền thu thêm lúc trả phòng/)
+      } else {
+        for (const card of [summary, bookingCard]) {
+          assert.match(card.textContent, /Tiền đã thanh toán khi đặt\s*1\.000\.000 đ/)
+          assert.match(card.textContent, /Tiền thu thêm lúc trả phòng\s*200\.000 đ/)
+        }
+        assert.equal(summary.querySelector('.summary-policy-note'), null)
+      }
+      if (booking.refund_status === 'da_hoan_tien') {
+        assert.match(summary.textContent, /Lý do khấu trừ\s*Điều chỉnh khoản thu/)
+        assert.match(doc.querySelector('.refund-timeline-section').textContent, /1\.150\.000 đ · Đã hoàn tất/)
+      }
+    }
+    assert.equal(lookups.length, cases.length)
+  } finally {
+    await act(async () => root.unmount())
+    dom.window.close()
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+  }
+})
+
 for (const [status, deposit, code] of [
   ['da_dat', 1000000, 'BK-DD'],
   ['cho_thanh_toan', 0, 'BK-CT'],

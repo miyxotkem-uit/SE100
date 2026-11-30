@@ -87,11 +87,25 @@ async function main() {
       `)).rows[0].id;
       assert.equal((await asGuest('select status from public.bookings where id=$1', [held])).rows[0].status, 'cho_thanh_toan');
       await db.exec(migration('20261128_booking_guest_ui.sql'));
+      await db.exec(migration('20261130_guest_undo_refund_details.sql'));
+      const lookupRefund = `select status, deposit_paid, additional_paid, refund_amount,
+        refund_deduction, refund_deduction_reason, masked_refund_account_number
+        from public.get_booking_for_guest($1, $2)`;
+      assert.deepEqual((await asGuest(lookupRefund, ['TD13-OLD', '0900000062'])).rows, []);
+      assert.deepEqual((await asGuest(lookupRefund, ['TD13-OLD', '0900 000 061'])).rows, [{
+        status: 'da_hoan_tac', deposit_paid: '1200000', additional_paid: '60000',
+        refund_amount: '1260000', refund_deduction: '10000',
+        refund_deduction_reason: 'Điều chỉnh', masked_refund_account_number: '•••• 3456',
+      }]);
       await rejects(asGuest('select status from public.bookings where id=$1', [held]), '42501');
       await rejects(asGuest("update public.bookings set status='da_huy' where id=$1", [old]), '42501');
       const cancel = 'select public.cancel_guest_booking($1,$2,$3,$4) as result';
       await rejects(asGuest(cancel, ['TD13-HOLD', '0900000065', 'Thử', true]), 'PT404', 'BOOKING_NOT_FOUND');
       assert.equal((await asGuest(cancel, ['TD13-HOLD', '0900000064', 'Khách hủy lượt giữ chỗ để đặt lại', true])).rows[0].result.refund_amount, 0);
+      assert.deepEqual((await asGuest(lookupRefund, ['TD13-HOLD', '0900000064'])).rows, [{
+        status: 'da_huy', deposit_paid: '0', additional_paid: null, refund_amount: '0',
+        refund_deduction: '0', refund_deduction_reason: null, masked_refund_account_number: '',
+      }]);
       await rejects(asGuest(cancel, ['TD13-OLD', '0900000061', 'Thử', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
       for (const [index, status, deposit] of [
         [0, 'da_dat', 0], [1, 'da_dat', null], [2, 'cho_thanh_toan', 300000],
@@ -115,6 +129,11 @@ async function main() {
       await asManager(undo, [fresh, 'Thử luồng hoàn sau bật policy']);
       const account = (await asGuest(guestAccount, ['TD13-FRESH', '0900000063', 'ACB', '987654', 'KHACH THU'])).rows[0].result;
       assert.equal(account.masked_refund_account_number, '•••• 7654');
+      assert.deepEqual((await asGuest(lookupRefund, ['TD13-FRESH', '0900000063'])).rows, [{
+        status: 'da_hoan_tac', deposit_paid: '1200000', additional_paid: '60000',
+        refund_amount: '1260000', refund_deduction: '0',
+        refund_deduction_reason: null, masked_refund_account_number: '•••• 7654',
+      }]);
       const late = await fixture('TD13-LATE', '0900000066', 'da_dat', null);
       await rejects(asGuest(cancel, ['TD13-LATE', '0900000066', 'Quá giờ', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
       const lateOrder = (await asStaff('select status, refund_amount from public.bookings where id=$1', [late])).rows[0];

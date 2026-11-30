@@ -25,7 +25,7 @@ import { guestBookingClient } from '../../guest-booking-client.js'
 import { SUPABASE_URL, SUPABASE_KEY } from '../../staff-client.js'
 import { readRoomReplica } from '../../room-replica-client.js'
 import './CancellationPage.css'
-import { duocPhepHuy, gioNhanPhong, gioTraPhong, MO_TA_HOAN_COC } from '../../../domain/chinh-sach-dat-phong.ts'
+import { duocPhepHuy, gioNhanPhong, gioTraPhong } from '../../../domain/chinh-sach-dat-phong.ts'
 
 const TITLES = {
   'confirm-cancel': {
@@ -131,7 +131,6 @@ export default function CancellationPage({
           bookingCode: b.booking_code,
           bookingStatus: b.status,
           checkIn: b.check_in,
-          policyRule: MO_TA_HOAN_COC,
           refundPercent: `${tiLe}%`,
           roomCode: ids.join(', ') || '—',
           roomName: ids.map(id => roomById.get(id)?.name || id).join(' + ') || '—',
@@ -144,7 +143,9 @@ export default function CancellationPage({
           checkOutTime: gioTraPhong(b.deposit_percent, b.benefit, tien),
           totalStay: b.total_price,
           depositPaid,
+          additionalPaid: Number(b.additional_paid ?? 0),
           deduction,
+          deductionReason: b.refund_deduction_reason,
           refundAmount,
           cancelTime: b.cancelled_at,
           maskedEmail: b.masked_email || '',
@@ -247,6 +248,11 @@ export default function CancellationPage({
     return <div className="cancellation-page-shell"><CancellationHeader onHomeClick={onBackToHome} onContactClick={onContactClick} /><main className="cancellation-main-wrap">{bookingError && <p role="alert">{bookingError}</p>}{bookingCode && (!guestPhone || bookingError) ? <form onSubmit={(event) => { event.preventDefault(); setGuestPhone(phoneInput.trim().replace(/\s+/g, '')) }}><label>Số điện thoại đặt phòng <input type="tel" value={phoneInput} onChange={(event) => setPhoneInput(event.target.value)} required /></label><button type="submit">Tra cứu đơn</button></form> : !bookingError && <p role="status">Đang tải thông tin đơn đặt phòng...</p>}</main></div>
   }
 
+  const isUndo = data.bookingStatus === 'da_hoan_tac'
+  const refundAmount = isUndo && status === 'refunded'
+    ? Math.max(0, data.refundAmount - data.deduction)
+    : data.refundAmount
+
   return (
     <div className="cancellation-page-shell">
       <CancellationHeader
@@ -256,12 +262,12 @@ export default function CancellationPage({
 
       <main className="cancellation-main-wrap">
         <header className="cancellation-intro">
-          <p className="cancellation-eyebrow">THÔNG TIN HỦY & HOÀN CỌC</p>
-          <h1 className="cancellation-heading">{data.bookingStatus === 'da_hoan_tac' ? 'Đơn đã được hoàn tác.' : currentTitle.h1}</h1>
-          <p className="cancellation-subcopy">{data.bookingStatus === 'da_hoan_tac' ? 'Thông tin khoản hoàn đã lưu được hiển thị bên dưới.' : currentTitle.sub}</p>
+          <p className="cancellation-eyebrow">{isUndo ? 'THÔNG TIN HOÀN TÁC & HOÀN TIỀN' : 'THÔNG TIN HỦY & HOÀN CỌC'}</p>
+          <h1 className="cancellation-heading">{isUndo ? 'Đơn đã được hoàn tác.' : currentTitle.h1}</h1>
+          <p className="cancellation-subcopy">{isUndo ? 'Thông tin khoản hoàn đã lưu được hiển thị bên dưới.' : currentTitle.sub}</p>
         </header>
 
-        <AlertBanner status={status} />
+        <AlertBanner status={status} isUndo={isUndo} />
         {status === 'cancelled-no-refund' && <p>Đơn đã kết thúc. Không có khoản hoàn cọc cần cung cấp tài khoản.</p>}
 
         <div className="cancellation-grid-layout">
@@ -295,10 +301,12 @@ export default function CancellationPage({
 
             <CancellationSummary
               status={status}
+              isUndo={isUndo}
               depositPaid={data.depositPaid}
+              additionalPaid={data.additionalPaid}
               deduction={data.deduction}
-              refundAmount={data.bookingStatus === 'da_hoan_tac' && status === 'refunded' ? Math.max(0, data.refundAmount - data.deduction) : data.refundAmount}
-              policyRule={data.policyRule}
+              deductionReason={data.deductionReason}
+              refundAmount={refundAmount}
               refundDetails={{
                 account: [accountInfo?.bank, accountInfo?.maskedAccountNumber].filter(Boolean).join(' · '),
                 completedAt: formatCancellationTimestamp(data.refundCompletedAt),
@@ -335,6 +343,7 @@ export default function CancellationPage({
                 />
                 <RefundTimeline
                   status={status}
+                  isUndo={isUndo}
                   refundAmount={data.refundAmount}
                   receivedTimestamp={receivedAt}
                 />
@@ -344,7 +353,8 @@ export default function CancellationPage({
             {status === 'refunded' && (
               <RefundTimeline
                 status={status}
-                refundAmount={data.refundAmount}
+                isUndo={isUndo}
+                refundAmount={refundAmount}
                 receivedTimestamp={receivedAt}
               />
             )}
@@ -353,7 +363,7 @@ export default function CancellationPage({
             <section className="cancellation-support-block" aria-label="Hỗ trợ liên hệ">
               <h4 className="support-heading">Knock vẫn ở đây nếu bạn cần.</h4>
               <p className="support-desc">
-                Trả lời email xác nhận đặt phòng để liên hệ Knock. Nhắc mã <strong>{data.bookingCode}</strong> để được hỗ trợ về khoản hoàn cọc.
+                Trả lời email xác nhận đặt phòng để liên hệ Knock. Nhắc mã <strong>{data.bookingCode}</strong> để được hỗ trợ về {isUndo ? 'khoản hoàn tiền' : 'khoản hoàn cọc'}.
               </p>
             </section>
           </div>
@@ -373,6 +383,8 @@ export default function CancellationPage({
               checkOutTime={data.checkOutTime}
               totalStay={data.totalStay}
               depositPaid={data.depositPaid}
+              additionalPaid={data.additionalPaid}
+              isUndo={isUndo}
               bookingStatusLabel={bookingStatusLabel}
             />
           </div>
