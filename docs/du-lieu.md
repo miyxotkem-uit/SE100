@@ -256,7 +256,9 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 15. `migrations/20261124_xu_ly_don_qua_han.sql` (#131, sau bước 12 và 14)
 16. `migrations/20261124_lich_dong_bo_phong.sql` (#131, sau bước 15 và sau khi cấu hình Edge Function + Vault secrets)
 17. `migrations/20261125_current_booking_receipt.sql` (#173, sau bước 12)
-18. `migrations/20261128_booking_guest_rpc.sql` (#132 phần CSDL, sau bước 6, 10, 13, 14 và 17; giữ nguyên policy `bookings` cho tới PR phần UI của #132)
+18. `migrations/20261128_booking_guest_rpc.sql` (#132 phần CSDL, sau bước 6, 10, 13, 14 và 17; giữ nguyên policy `bookings` cho tới bước 20)
+19. `migrations/20261128_booking_undo.sql` (#147 phần CSDL, sau bước 2, 9 và 18; thêm `completed_at`, RPC `undo_completed_booking`)
+20. `migrations/20261128_booking_guest_ui.sql` (#132/#147 phần UI, sau bước 19; bỏ các policy `bookings` mở cho mọi người, chỉ còn `bookings_staff_read`, `bookings_staff_update`. UI trên main từ PR #190 đã gọi RPC của bước 18–20, nên môi trường chưa áp ba bước này thì luồng khách lỗi)
 
 ### Chuẩn bị dữ liệu cũ cho #129
 
