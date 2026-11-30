@@ -26,7 +26,7 @@ before(async () => {
 })
 after(async () => server?.close())
 
-async function withPage({ room = ROOM, roomRows = [room], controlClock = false, manager = false, role = 'manager', preview = false, hash = '', staffSession, now = NOW, readBookings = () => [], write = () => assert.fail('unexpected write') } = {}, check) {
+async function withPage({ room = ROOM, roomRows = [room], controlClock = false, manager = false, role = 'manager', preview = false, hash = '', staffSession, now = NOW, readBookings = () => [], lookupBooking, write = () => assert.fail('unexpected write') } = {}, check) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/' + hash, pretendToBeVisual: true })
   const { window } = dom
   const writes = []
@@ -54,6 +54,7 @@ async function withPage({ room = ROOM, roomRows = [room], controlClock = false, 
       const body = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key.replace(/^p_/, ''), value]))
       if (rpc === 'get_booking_for_guest' || rpc === 'get_guest_booking_attempt') {
         assert.match(body.guest_phone, /^0[0-9]{9,10}$/)
+        if (rpc === 'get_booking_for_guest' && lookupBooking) return lookupBooking(raw)
         const fixtureQuery = new URLSearchParams({ booking_code: 'eq.' + body.booking_code,
           select: writes.at(-1)?.rpc === 'cancel_guest_booking' ? 'booking_code,status' : '*' })
         const rows = readBookings({ searchParams: fixtureQuery })
@@ -170,7 +171,10 @@ async function withPage({ room = ROOM, roomRows = [room], controlClock = false, 
   }
   try {
     await act(async () => root.render(element))
-    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openSearch, searchRooms, openBooking, openResults, openOverride, advance, remount: async () => {
+    await check({ document: window.document, window, writes, field, button, click, submit, fill, fillBatch, openSearch, searchRooms, openBooking, openResults, openOverride, advance, remount: async (navigationType) => {
+      if (navigationType) {
+        window.performance.getEntriesByType = (type) => type === 'navigation' ? [{ type: navigationType }] : []
+      }
       await act(async () => root.unmount())
       root = createRoot(container)
       await act(async () => root.render(element))
@@ -868,5 +872,120 @@ test('#173: giờ hoàn tiền theo giờ Việt Nam và giữ nguyên ghi chú 
     await submit(document.querySelector('main form'))
     assert.match(document.body.textContent, /15:15:00,?\s+24\/10\/2026/)
     assert.match(document.body.textContent, /Đã tiếp nhận qua lễ tân/)
+  })
+})
+
+test('#171: nút xem đơn ở màn chờ duyệt tra bằng cặp thông tin lượt đặt', async () => {
+  const requests = []
+  await withPage({
+    write: ({ body }) => response([savedBooking(body)]),
+    lookupBooking: (body) => {
+      requests.push(body)
+      return response([{ booking_code: body.p_booking_code, status: 'cho_duyet_coc', has_receipt: true }])
+    },
+  }, async ({ document, window, openBooking, submit, click, button }) => {
+    await submit(await openBooking())
+    const receipt = document.querySelector('input[type="file"]')
+    Object.defineProperty(receipt, 'files', { value: [new window.File(['mock'], 'receipt.png', { type: 'image/png' })] })
+    await act(async () => receipt.dispatchEvent(new window.Event('change', { bubbles: true })))
+    await submit(document.querySelector('.booking-form-column'))
+    const arrived = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }))
+    await act(async () => {
+      button('Xem thông tin đơn').click()
+      await arrived
+    })
+    assert.equal(window.location.hash, '#tra-cuu-don')
+    assert.deepEqual(requests, [{ p_booking_code: 'DB-TD02-001', p_guest_phone: '0901234567' }])
+    assert.match(document.querySelector('main').textContent, /Đã gửi biên nhận · Chờ đối chiếu/)
+
+    const changeRoute = async (navigate) => {
+      const changed = new Promise((resolve) => window.addEventListener('hashchange', resolve, { once: true }))
+      await act(async () => { navigate(); await changed })
+    }
+    const assertBlankLookup = () => {
+      assert.equal(window.location.hash, '#tra-cuu-don')
+      assert.deepEqual([...document.querySelectorAll('.booking-lookup input')].map((input) => input.value), ['', ''])
+      assert.equal(requests.length, 1)
+    }
+    await changeRoute(() => document.querySelector('.booking-lookup a[href="#home"]').click())
+    await changeRoute(() => [...document.querySelectorAll('a')].find((link) => link.textContent === 'Tra cứu đơn').click())
+    assertBlankLookup()
+    await changeRoute(() => window.history.back())
+    await changeRoute(() => window.history.back())
+    assertBlankLookup()
+    await changeRoute(() => window.history.forward())
+    await changeRoute(() => window.history.forward())
+    assertBlankLookup()
+  })
+})
+
+test('#171: tra trực tiếp, xem combo, tải lại sau duyệt và xóa kết quả cũ khi tra sai hoặc lỗi mạng', async () => {
+  let approved = false
+  let disconnected = false
+  let lookupCount = 0
+  const roomB = { ...ROOM, id: 'room-b', name: 'Phòng B' }
+  await withPage({
+    hash: '#tra-cuu-don',
+    roomRows: [ROOM, roomB],
+    lookupBooking: ({ p_booking_code, p_guest_phone }) => {
+      lookupCount += 1
+      if (disconnected) throw new TypeError('Offline')
+      if (p_booking_code !== 'BK-171' || p_guest_phone !== '0901234567') return response([])
+      return response([{
+        booking_code: 'BK-171', status: approved ? 'da_dat' : 'cho_duyet_coc',
+        check_in: '2027-01-10', check_out: '2027-01-11', room_ids: [ROOM.id, roomB.id, 'room-c'],
+        total_price: 2_000_000, deposit_paid: approved ? 600_000 : 0, has_receipt: true,
+      }])
+    },
+  }, async ({ document, window, fill, submit, button, click, remount }) => {
+    const page = () => document.querySelector('main').textContent
+    const inputs = () => document.querySelectorAll('main input')
+    assert.equal(inputs()[0].value, '')
+    assert.equal(inputs()[1].value, '')
+    assert.equal(lookupCount, 0)
+    const lookup = async (code, phone) => {
+      await fill(inputs()[0], code)
+      await fill(inputs()[1], phone)
+      await submit(document.querySelector('main form'))
+    }
+    await lookup('BK-171', '0901 234 567')
+    assert.match(page(), /Phòng kiểm thử, Phòng B, room-c/)
+    assert.match(page(), /10\/01\/2027/)
+    assert.match(page(), /2\.000\.000/)
+    assert.match(page(), /Chờ duyệt cọc/)
+    assert.match(page(), /Đã gửi biên nhận/)
+    assert.doesNotMatch(window.location.href, /0901234567|BK-171/)
+    approved = true
+    await remount('reload')
+    assert.equal(lookupCount, 2)
+    assert.match(page(), /Đã xác nhận/)
+    assert.match(page(), /600\.000/)
+    await click(button('Tải lại thông tin'))
+    assert.equal(lookupCount, 3)
+    assert.match(page(), /Đã xác nhận/)
+    await lookup('SAI', '0901234567')
+    assert.match(page(), /Không tìm thấy đơn/)
+    assert.doesNotMatch(page(), /600\.000/)
+    await lookup('BK-171', '0901234567')
+    await lookup('BK-171', '0911111111')
+    assert.match(page(), /Không tìm thấy đơn/)
+    const attemptsAfterWrongPhone = lookupCount
+    await remount('reload')
+    assert.equal(lookupCount, attemptsAfterWrongPhone)
+    assert.deepEqual([...inputs()].map((input) => input.value), ['', ''])
+    await lookup('BK-171', '0901234567')
+    const attemptsBeforeNewNavigation = lookupCount
+    await remount('navigate')
+    assert.equal(lookupCount, attemptsBeforeNewNavigation)
+    assert.deepEqual([...inputs()].map((input) => input.value), ['', ''])
+    await lookup('BK-171', '0901234567')
+    disconnected = true
+    await click(button('Tải lại thông tin'))
+    assert.match(page(), /Không tải được thông tin đơn/)
+    assert.doesNotMatch(page(), /600\.000/)
+    assert.equal(inputs()[0].value, 'BK-171')
+    assert.equal(inputs()[1].value, '0901234567')
+    await remount('reload')
+    assert.deepEqual([...inputs()].map((input) => input.value), ['', ''])
   })
 })

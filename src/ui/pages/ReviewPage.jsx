@@ -79,6 +79,10 @@ function ReviewStatus({ loading, error, onRetry }) {
   </main>
 }
 
+function ReviewBreadcrumb() {
+  return <div className="review-breadcrumb"><a href={siteHref('home')}>Trang chủ</a><span>›</span><a href={siteHref('reviews')}>Trải nghiệm</a><span>›</span><span>Đánh giá kỳ nghỉ</span></div>
+}
+
 function Summary({ invite }) {
   return <section className="review-stay-card">
     <img src={invite.roomImage || stayPhoto} alt={`Không gian ${invite.roomName || 'phòng nghỉ tại Knock'}`} />
@@ -244,7 +248,22 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
 
   if (!contextLoading && invite?.status === 'da_hoan_tac') {
     const undoneDate = new Date(invite.undoneAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
-    return <div className="review-page"><Header /><main className="review-shell"><h1>Đơn đã được hoàn tác</h1><p>Ngày hoàn tác: {undoneDate}. Lời mời đánh giá đã hết hiệu lực.</p></main><Footer /></div>
+    return <div className="review-page">
+      <Header />
+      <main className="review-content">
+        <ReviewBreadcrumb />
+        <section className="review-stay-card review-correction">
+          <img src={stayPhoto} alt="" />
+          <div>
+            <p className="review-eyebrow">KNOCK · LỜI MỜI ĐÁNH GIÁ</p>
+            <h1>Đơn đã được hoàn tác</h1>
+            <p className="review-intro-copy">Ngày hoàn tác: {undoneDate}. Lời mời đánh giá đã hết hiệu lực.</p>
+            <a className="review-primary" href={siteHref('home')}>Quay về Knock</a>
+          </div>
+        </section>
+      </main>
+      <Footer />
+    </div>
   }
   if (contextLoading || !invite) return <div className="review-page"><Header /><ReviewStatus loading={contextLoading} error={contextError} onRetry={() => setContextRetry((value) => value + 1)} /><Footer /></div>
 
@@ -252,7 +271,7 @@ export default function ReviewPage({ bookingCode, token = '', demoPreview = fals
     <Header />
     {demo && <div className="review-demo-banner" role="status">Đang xem dữ liệu mẫu · Đánh giá chỉ được lưu trên trình duyệt này.</div>}
     <main className="review-content">
-      <div className="review-breadcrumb"><a href={siteHref('home')}>Trang chủ</a><span>›</span><a href={siteHref('reviews')}>Trải nghiệm</a><span>›</span><span>Đánh giá kỳ nghỉ</span></div>
+      <ReviewBreadcrumb />
       <section className="review-intro"><div><p className="review-eyebrow">KNOCK · GÓC NHÌN CỦA BẠN</p><h1>Kể Knock nghe,<br /><em>bạn nhé.</em></h1><p className="review-intro-copy">Mỗi lời chia sẻ giúp Knock chăm chút hơn cho những ngày nghỉ tiếp theo. Cảm ơn bạn đã ghé chơi.</p></div><div className="review-time-note"><span>✳</span><p>Chỉ mất khoảng<strong>3 phút</strong></p></div></section>
       <Summary invite={invite} />
 

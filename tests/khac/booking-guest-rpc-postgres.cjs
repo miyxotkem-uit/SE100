@@ -41,6 +41,11 @@ async function main() {
   }
 
   try {
+    await check('Migration chạy lại (idempotent) không lỗi', async () => {
+      await db.exec(migration('20261128_booking_guest_rpc.sql'))
+    })
+    await db.exec(migration('20261130_booking_guest_receipt_status.sql'))
+
     await check('C6 RPC đọc đơn: đúng mã + SĐT trả cột hiển thị đã che email/STK, ẩn PII', async () => {
       const checkIn = isoDaysFromToday(5)
       const checkOut = isoDaysFromToday(7)
@@ -71,6 +76,7 @@ async function main() {
       const row = rows[0]
       assert.equal(row.booking_code, 'KNOCK-READ-1')
       assert.equal(row.status, 'da_huy')
+      assert.equal(row.has_receipt, false)
       assert.equal(Number(row.total_price), 2400000)
       assert.equal(Number(row.refund_amount), 720000)
       assert.equal(row.refund_bank, 'VCB')
@@ -84,6 +90,23 @@ async function main() {
       ]) {
         assert.equal(Object.hasOwn(row, forbidden), false, `Không được trả cột ${forbidden}`)
       }
+    })
+
+    await check('#171 RPC chỉ trả cờ biên nhận, bỏ qua chuỗi trắng', async () => {
+      const read = (code, phone) => asRole(db, 'anon', {},
+        'select * from public.get_booking_for_guest($1, $2)', [code, phone])
+      await db.query(
+        `insert into public.bookings (booking_code, room_id, guest_name, guest_phone, check_in, check_out, status, receipt_url)
+          values ('FR04-WHITE', 'nook1', 'Khach Thu', '0900000001', $1, $2, 'da_huy', $3),
+                 ('FR04-SENT', 'nook1', 'Khach Thu', '0900000001', $1, $2, 'da_huy', $4)`,
+        [isoDaysFromToday(5), isoDaysFromToday(6), ' \t\n', 'FR04-SENT/12345678-1234-4234-8234-123456789abc.png'],
+      )
+      const white = await read('FR04-WHITE', '0900000001')
+      const sent = await read('FR04-SENT', '0900000001')
+      assert.equal(white.rows[0].has_receipt, false)
+      assert.equal(sent.rows[0].has_receipt, true)
+      assert.equal(Object.hasOwn(sent.rows[0], 'receipt_url'), false)
+      assert.equal(Object.hasOwn(sent.rows[0], 'receipt_upload_id'), false)
     })
 
     await check('C6 RPC đọc đơn: sai SĐT, SĐT sai định dạng hoặc sai mã đơn không trả gì', async () => {
@@ -582,9 +605,7 @@ async function main() {
       assert.equal(count.rows[0].n, 0)
     })
 
-    await check('Migration chạy lại (idempotent) không lỗi', async () => {
-      await db.exec(migration('20261128_booking_guest_rpc.sql'))
-    })
+
   } finally {
     await db.close()
   }

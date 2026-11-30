@@ -56,6 +56,19 @@
 .review-blocked h1 {
   letter-spacing: -.02em;
 }
+.review-correction {
+  margin: clamp(28px, 5vw, 64px) 0 0;
+}
+.review-correction h1 {
+  margin: 12px 0;
+  font: 400 clamp(30px, 4vw, 48px)/1.1 "Times New Roman", Times, serif;
+  letter-spacing: -.02em;
+  color: var(--rv-forest);
+}
+.review-correction .review-primary {
+  display: inline-flex;
+  margin-top: 18px;
+}
 .review-label,
 .review-input,
 .review-detail-row > span,
