@@ -43,7 +43,7 @@ alt Không có thời điểm tải hoặc bản sao trống
 else Có phòng tải quá 1 giờ
     DatPhongUseCase-->>KhachHang: Lỗi dữ liệu phòng đã cũ hơn 1 giờ, không gọi lưu đơn
 end
-Note over KhachHang,Supabase: Đường UI App.jsx → guestBookingClient.save(record, { create: true }) hiện vẫn gọi REST bookings và kiểm rooms_fetched_at trước POST (A7).<br/>Phía CSDL đã có RPC get_rooms_availability, create_booking_hold và get_booking_for_guest (20261128_booking_guest_rpc.sql); UI chuyển sang gọi RPC ở PR phần UI của #132.
+Note over KhachHang,Supabase: Đường UI App.jsx → guestBookingClient.save(record, { create: true }) hiện vẫn gọi REST bookings và kiểm rooms_fetched_at trước POST (A7).<br/>Phía CSDL đã có RPC get_rooms_availability, create_booking_hold và get_booking_for_guest (20261128_booking_guest_rpc.sql), UI chuyển sang gọi RPC ở PR phần UI của #132.
 DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
 DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
 DatPhongUseCase->>chuanHoaSoDienThoai: chuanHoaSoDienThoai(guestPhone)
