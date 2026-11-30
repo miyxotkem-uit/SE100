@@ -259,6 +259,7 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 18. `migrations/20261128_booking_guest_rpc.sql` (#132 phần CSDL, sau bước 6, 10, 13, 14 và 17; giữ nguyên policy `bookings` cho tới bước 20)
 19. `migrations/20261128_booking_undo.sql` (#147 phần CSDL, sau bước 2, 9 và 18; thêm `completed_at`, RPC `undo_completed_booking`)
 20. `migrations/20261128_booking_guest_ui.sql` (#132/#147 phần UI, sau bước 19; bỏ các policy `bookings` mở cho mọi người, chỉ còn `bookings_staff_read`, `bookings_staff_update`. UI trên main từ PR #190 đã gọi RPC của bước 18–20, nên môi trường chưa áp ba bước này thì luồng khách lỗi)
+21. `migrations/20261130_booking_guest_receipt_status.sql` (#171, sau bước 20 và trước khi triển khai trang tra cứu; thêm cờ `has_receipt` vào RPC đọc đơn, giữ hợp đồng trang hủy và không trả đường dẫn tệp)
 
 ### Chuẩn bị dữ liệu cũ cho #129
 

@@ -1,0 +1,34 @@
+.booking-lookup {
+  width: min(44rem, calc(100% - 2rem));
+  margin: clamp(1rem, 5vw, 4rem) auto;
+}
+
+.booking-lookup form, .booking-lookup section {
+  background: #fff;
+  border: 1px solid #d7d9d3;
+  padding: clamp(1rem, 4vw, 2rem);
+  margin-block: 1rem;
+}
+
+.booking-lookup form, .booking-lookup label {
+  display: grid;
+  gap: .65rem;
+}
+
+.booking-lookup input {
+  width: 100%;
+  padding: .65rem;
+  border: 1px solid #78867e;
+  font: inherit;
+}
+
+.booking-lookup button { justify-self: start; }
+.booking-lookup h2 { overflow-wrap: anywhere; }
+
+.booking-lookup dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: .75rem;
+}
+
+.booking-lookup dd { margin: 0; overflow-wrap: anywhere; }
