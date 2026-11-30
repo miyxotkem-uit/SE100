@@ -192,7 +192,7 @@ Migration `20261128_booking_guest_ui.sql` đi cùng PR UI #132/#147. Sau mốc A
 
 | Đối tượng | Quyền |
 |---|---|
-| `rooms` | SELECT công khai; không có policy ghi cho anon/authenticated sau `20261118_rooms_ban_sao.sql`; RPC `sync_rooms_snapshot` chỉ cấp cho `service_role` |
+| `rooms` | SELECT công khai; không có policy ghi cho anon/authenticated sau `20261118_rooms_ban_sao.sql`; RPC `sync_rooms_snapshot` chỉ cấp cho `service_role`; từ `20261130_rooms_revoke_write.sql` anon/authenticated chỉ còn quyền bảng `SELECT` (cùng `REFERENCES`, `TRIGGER`), ghi qua REST bị từ chối 42501 |
 | `bookings` | SELECT, INSERT, UPDATE, DELETE đều `USING (true)` cho mọi người |
 | `reviews`, `review_invitations` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; đọc/gửi qua RPC xác minh lời mời, tạo lời mời yêu cầu staff/manager |
 | `booking_override_grants` | RLS bật, thu hồi quyền trực tiếp anon/authenticated; chỉ RPC quản lý và trigger truy cập theo thiết kế |
@@ -260,6 +260,8 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 19. `migrations/20261128_booking_undo.sql` (#147 phần CSDL, sau bước 2, 9 và 18; thêm `completed_at`, RPC `undo_completed_booking`)
 20. `migrations/20261128_booking_guest_ui.sql` (#132/#147 phần UI, sau bước 19; bỏ các policy `bookings` mở cho mọi người, chỉ còn `bookings_staff_read`, `bookings_staff_update`. UI trên main từ PR #190 đã gọi RPC của bước 18–20, nên môi trường chưa áp ba bước này thì luồng khách lỗi)
 21. `migrations/20261130_booking_guest_receipt_status.sql` (#171, sau bước 20 và trước khi triển khai trang tra cứu; thêm cờ `has_receipt` vào RPC đọc đơn, giữ hợp đồng trang hủy và không trả đường dẫn tệp)
+22. `migrations/20261130_rooms_select_grant.sql` (#192, sau bước 14; chỉ cấp `SELECT` trên `rooms` cho `anon`, `authenticated`, không cấp quyền ghi)
+23. `migrations/20261130_rooms_revoke_write.sql` (#192, sau bước 22; thu hồi `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` trên `rooms` của `anon`, `authenticated` để REST từ chối ghi bằng 42501 thay vì trả 200 với 0 dòng; `sync_rooms_snapshot` là `security definer` nên không bị ảnh hưởng)
 
 ### Chuẩn bị dữ liệu cũ cho #129
 
