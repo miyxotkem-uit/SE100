@@ -87,7 +87,34 @@ async function main() {
       `)).rows[0].id;
       assert.equal((await asGuest('select status from public.bookings where id=$1', [held])).rows[0].status, 'cho_thanh_toan');
       await db.exec(migration('20261128_booking_guest_ui.sql'));
+      await db.exec(migration('20261130_booking_guest_receipt_status.sql'));
+      const lookupGuest = (code, phone) => asGuest('select * from public.get_booking_for_guest($1, $2)', [code, phone]);
+      const receiptCases = [
+        ['FR04-NONE', null, false],
+        ['FR04-WHITE', ' \t\n', false],
+        ['FR04-SENT', 'FR04-SENT/12345678-1234-4234-8234-123456789abc.png', true],
+      ];
+      const receiptPhone = '0900000068';
+      const beforeRefundDetails = [];
+      for (const [code, receiptUrl, hasReceipt] of receiptCases) {
+        await db.query(`
+          insert into public.bookings (booking_code, room_id, guest_name, guest_phone, check_in, check_out, status, receipt_url)
+          values ($1, 'nook1', 'Khách thử', $2, current_date + 5, current_date + 6, 'da_huy', $3)
+        `, [code, receiptPhone, receiptUrl]);
+        const { rows: [row] } = await lookupGuest(code, receiptPhone);
+        assert.equal(row.has_receipt, hasReceipt, code);
+        beforeRefundDetails.push(row);
+      }
+
       await db.exec(migration('20261130_guest_undo_refund_details.sql'));
+      for (const previous of beforeRefundDetails) {
+        const { rows } = await lookupGuest(previous.booking_code, receiptPhone);
+        assert.deepEqual(rows, [{ ...previous, additional_paid: null, refund_deduction_reason: null }]);
+        assert.equal(Object.hasOwn(rows[0], 'receipt_url'), false);
+        assert.equal(Object.hasOwn(rows[0], 'receipt_upload_id'), false);
+      }
+      assert.deepEqual((await lookupGuest('FR04-SENT', '0900000069')).rows, []);
+
       const lookupRefund = `select status, deposit_paid, additional_paid, refund_amount,
         refund_deduction, refund_deduction_reason, masked_refund_account_number
         from public.get_booking_for_guest($1, $2)`;
@@ -107,6 +134,18 @@ async function main() {
         refund_deduction: '0', refund_deduction_reason: null, masked_refund_account_number: '',
       }]);
       await rejects(asGuest(cancel, ['TD13-OLD', '0900000061', 'Thử', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
+      await db.query(`
+        insert into public.bookings (booking_code, guest_name, guest_phone, room_id, check_in, check_out,
+          status, total_price, deposit_paid, deposit_percent)
+        values ('BR01-CANCEL', 'Khách thử', '0900000067', 'nook2', current_date + 7, current_date + 8,
+          'da_dat', 3000000, 900000, 30)
+      `);
+      const normalCancel = (await asGuest(cancel, ['BR01-CANCEL', '0900000067', 'Đổi lịch', false])).rows[0].result;
+      assert.equal(normalCancel.refund_amount, 900000);
+      assert.deepEqual((await asGuest(lookupRefund, ['BR01-CANCEL', '0900000067'])).rows, [{
+        status: 'da_huy', deposit_paid: '900000', additional_paid: null, refund_amount: '900000',
+        refund_deduction: '0', refund_deduction_reason: null, masked_refund_account_number: '',
+      }]);
       for (const [index, status, deposit] of [
         [0, 'da_dat', 0], [1, 'da_dat', null], [2, 'cho_thanh_toan', 300000],
       ]) {
@@ -138,6 +177,7 @@ async function main() {
       await rejects(asGuest(cancel, ['TD13-LATE', '0900000066', 'Quá giờ', false]), 'PT409', 'BOOKING_CANCEL_NOT_ALLOWED');
       const lateOrder = (await asStaff('select status, refund_amount from public.bookings where id=$1', [late])).rows[0];
       assert.deepEqual(lateOrder, { status: 'da_dat', refund_amount: '0' });
+      console.log('#197 → #199 PostgreSQL offline: giữ hợp đồng tra cứu và cờ biên nhận, không trả đường dẫn, kiểm hoàn tác và hủy thường theo BR-01 đều đạt.');
       console.log('UI chung PostgreSQL offline: quyền sau đổi policy, hủy giữ chỗ, hủy quá hạn, từ chối cọc sai BR-01 và nhận tài khoản TD-13 đều đạt.');
     }
     console.log('TD-13 PostgreSQL offline: migration, quyền, khung, hoàn tiền, đánh giá và mốc hoàn tất đều đạt.');

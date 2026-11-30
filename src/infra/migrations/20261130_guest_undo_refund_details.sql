@@ -1,5 +1,6 @@
 -- #193: Trả hai trường quyết toán của đơn hoàn tác sau khi kiểm mã đơn và số điện thoại.
--- Áp sau 20261128_booking_undo.sql. PostgreSQL cần tạo lại hàm khi đổi kiểu kết quả.
+-- Áp sau 20261128_booking_undo.sql và 20261130_booking_guest_receipt_status.sql.
+-- PostgreSQL cần tạo lại hàm khi đổi kiểu kết quả.
 begin;
 
 drop function public.get_booking_for_guest(text, text);
@@ -33,6 +34,7 @@ returns table(
   refund_completed_at timestamptz,
   refund_transaction_code text,
   masked_email text,
+  has_receipt boolean,
   additional_paid numeric,
   refund_deduction_reason text
 )
@@ -111,6 +113,7 @@ begin
   refund_completed_at := v_b.refund_completed_at;
   refund_transaction_code := v_b.refund_transaction_code;
   masked_email := case when v_email_parts is not null then v_email_parts[1] || '•••' || v_email_parts[2] else '' end;
+  has_receipt := coalesce(v_b.receipt_url, '') ~ '\S';
   if v_b.status = 'da_hoan_tac' then
     additional_paid := v_b.additional_paid;
     refund_deduction_reason := v_b.refund_deduction_reason;
