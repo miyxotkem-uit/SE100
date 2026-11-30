@@ -90,3 +90,29 @@ test('test_UC01_duoc_doi_lua_chon_tai_buoc_thanh_toan', async () => {
   assert.equal(kq.deposit_paid, 0);
   assert.equal(kq.benefit, 'tra_muon');
 });
+
+
+for (const [phanBo, tongTien, tienCoc] of [
+  [[3, 1], 2_700_000, 810_000],
+  [[2, 2], 2_600_000, 780_000],
+]) {
+  test('test_BR03_combo_' + phanBo.join('_') + '_tinh_phu_thu_tung_phong', async (t) => {
+    const f = await taoBoKiemThu();
+    const luuDon = t.mock.method(f.datRepo, 'luuDonDatPhong');
+    const roomIds = ['nook1', 'nook2'];
+    await f.app.datPhong(yeuCauDat({
+      roomIds,
+      rooms: roomIds.map((roomId, i) => ({ roomId, soNguoiLon: phanBo[i], soTreEm: 0 })),
+      checkOut: '2026-11-11',
+      guestsCount: 4,
+      adultsCount: 4,
+      depositPercent: 30,
+    }));
+
+    assert.equal(luuDon.mock.callCount(), 1);
+    const [don] = luuDon.mock.calls[0].arguments;
+    assert.equal(don.totalPrice, tongTien, 'Tổng tiền gồm phụ thu theo từng phòng');
+    assert.equal(don.paymentAmount, tienCoc, 'Số tiền cọc phải trả');
+    assert.equal(don.depositPaid, 0, 'Đơn giữ chỗ chưa thu cọc');
+  });
+}

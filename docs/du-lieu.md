@@ -34,7 +34,7 @@ Theo ADR-0003 (T1–T4), hệ thống ngoài sở hữu danh mục, giá và kh�
 - `src/infra/boGioiHanGoi.js` giới hạn N02 tự gửi tối đa 60 lệnh/phút. Bộ đếm dùng chung cho mọi client **trong cùng một tiến trình**, không giữ qua nhiều tiến trình.
 - `src/infra/dongBoPhong.js` gọi API rồi ghi cả ảnh chụp danh sách phòng qua RPC `sync_rooms_snapshot` trong một giao dịch. API lỗi hoặc trả rỗng thì bản sao và `fetched_at` giữ nguyên; phòng mất ở nguồn thành `is_active=false` và các đơn còn hiệu lực của phòng đó được báo kèm. **Chưa có scheduler gọi `dongBoPhong.js`** (#131).
 - Migration `20261118_rooms_ban_sao.sql` thêm `fetched_at`, bỏ policy UPDATE `rooms` và trigger `guard_manager_room_status`, thêm trigger `guard_booking_room_ids` (xem mục 5).
-- Tuổi dữ liệu: `luat-tuoi-du-lieu-phong.ts` cho dùng khi không quá 1 giờ. `DatPhongUseCase` và `guestBookingClient.save` chặn tạo đơn khi bản sao cũ hơn 1 giờ; UI hiện cảnh báo tuổi dữ liệu (`RoomReplicaNotice`). Kiểm này **chưa có ở CSDL**: lệnh ghi thẳng `bookings` qua REST chưa bị chặn theo tuổi dữ liệu cho tới khi #132 chuyển tạo đơn sang RPC.
+- Tuổi dữ liệu: `luat-tuoi-du-lieu-phong.ts` cho dùng khi không quá 1 giờ. `DatPhongUseCase` và `guestBookingClient.save` chặn tạo đơn khi bản sao cũ hơn 1 giờ; UI hiện cảnh báo tuổi dữ liệu (`RoomReplicaNotice`). Ở phía CSDL, RPC `create_booking_hold` (`20261128_booking_guest_rpc.sql`) tự đọc `rooms.fetched_at` và từ chối khi quá 1 giờ, bỏ qua thời điểm trình duyệt gửi; đường ghi thẳng `bookings` qua REST cũ chưa bị chặn cho tới khi PR phần UI của #132 chuyển sang gọi RPC.
 
 Giữ nguyên `rooms.id`, FK của `bookings.room_id`/`reviews.room_id`. Các migration trên là SQL trong kho; người phụ trách CSDL tự áp dụng, tài liệu này không xác nhận môi trường thật đã áp.
 
@@ -84,7 +84,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | payment_method | TEXT | `'vnpay'` | `vnpay`, `bank`, `chuyen_khoan` |
 | receipt_url | TEXT | | Đường dẫn biên nhận trong bucket `booking-receipts`, dạng mới `<booking_code>/receipt`, vẫn đọc đường dẫn UUID cũ |
 | receipt_upload_id | UUID | | Mã lượt tải tệp hiện hành; `NULL` với biên nhận cũ |
-| deposit_percent | INT | NULL | 30 hoặc 100 do khách chọn; repository ghi 100 nếu không truyền; NULL ở dữ liệu cũ chưa xác minh |
+| deposit_percent | INT | NULL | 30 hoặc 100 do khách chọn; repository ghi 100 nếu không truyền; NULL ở dữ liệu cũ chưa xác minh; RPC `create_booking_hold` bắt buộc truyền, không có mặc định |
 | deposit_paid | NUMERIC | 0 | Tiền đã trả; 0 khi chờ thanh toán/chờ duyệt |
 | benefit | TEXT | NULL | `nhan_som` hoặc `tra_muon`, chỉ một giá trị, chỉ với đơn trả đủ 100% |
 | early_checkin_fee | NUMERIC NOT NULL | 0 | Phụ thu nhận sớm theo BR-03 |
@@ -101,7 +101,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | created_at | TIMESTAMPTZ | NOW() | Bắt đầu hạn giữ 15 phút của đơn chờ thanh toán |
 | actual_check_in, actual_check_out | TIMESTAMPTZ | | Thời điểm thực tế do lễ tân xác nhận |
 | identity_path | TEXT | NULL | Đường dẫn đối tượng ảnh giấy tờ trong bucket riêng `guest-identification`; không lưu ảnh hay URL đã ký trong cột này |
-| completed_at | TIMESTAMPTZ | | Hiện tác vụ nền ghi khi kết thúc giữ phòng cho đơn trả đủ không đến. TD-13 sẽ dùng cột này làm mốc chung của mọi đường hoàn tất, xem mục 8 |
+| completed_at | TIMESTAMPTZ | | Trigger C3 ghi khi chuyển sang da_tra_phong; dữ liệu cũ được điền từ actual_check_out, xem mục TD-13 |
 | cancelled_at, cancellation_reason | TIMESTAMPTZ, TEXT | | Thời điểm, lý do hủy / hết hạn / no-show / quản lý từ chối chuyển khoản |
 
 ### Hoàn tiền
@@ -156,10 +156,11 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 
 | Bất biến | Thực thi ở |
 |---|---|
-| Đơn chờ thanh toán còn hạn, chờ duyệt, đã đặt, đã nhận phòng đều chiếm lịch; không giao ngày cho cả combo (BR-04) | Kiểm sớm ở tầng domain/app (`dat-phong.service.ts`, `chinh-sach-dat-phong.ts`). CSDL chặn theo **phòng chính**: exclude constraint `bookings_no_room_overlap` trên `room_id` và `daterange(check_in, check_out, '[)')` cho bốn trạng thái chiếm lịch; trigger `expire_holds_before_room_overlap` nhả hold quá 15 phút chưa có biên nhận trước khi kiểm (`20261118_booking_no_overlap.sql`). Các phòng còn lại trong `room_ids` của combo **chưa** được CSDL chặn, chờ RPC ở #132 |
+| Đơn chờ thanh toán còn hạn, chờ duyệt, đã đặt, đã nhận phòng đều chiếm lịch; không giao ngày cho cả combo (BR-04) | Kiểm sớm ở tầng domain/app (`dat-phong.service.ts`, `chinh-sach-dat-phong.ts`). CSDL chặn theo **phòng chính**: exclude constraint `bookings_no_room_overlap` trên `room_id` và `daterange(check_in, check_out, '[)')` cho bốn trạng thái chiếm lịch; trigger `expire_holds_before_room_overlap` nhả hold quá 15 phút chưa có biên nhận trước khi kiểm (`20261118_booking_no_overlap.sql`). RPC `create_booking_hold` (`20261128_booking_guest_rpc.sql`) khóa các dòng `rooms` theo thứ tự mã phòng và kiểm giao ngày cho toàn bộ phòng trong `room_ids` (kể cả hai yêu cầu đồng thời); đường REST INSERT trực tiếp (giữ tạm theo A7 tới PR phần UI) chỉ mới bị chặn theo `room_id` |
 | Mã đơn không trùng | Ràng buộc `bookings_booking_code_key` UNIQUE (`20261118_booking_no_overlap.sql`; dữ liệu cũ trùng xử lý bằng `20261118_don_ma_trung.sql`) |
 | `rooms` chỉ đọc với ứng dụng; mọi mã trong `room_id`/`room_ids` phải có trong bản sao, phòng `is_active=false` không nhận đơn mới | Không còn policy ghi `rooms` cho anon/authenticated; `dongBoPhong.js` ghi bằng `service_role` qua RPC `sync_rooms_snapshot` (`service_role` bỏ qua RLS nên việc chỉ ghi qua RPC là quy ước của mã, không do CSDL ép). Trigger `guard_booking_room_ids` chạy khi INSERT hoặc UPDATE `room_id`/`room_ids` (`20261118_rooms_ban_sao.sql`): `TD07_ROOM_UNKNOWN` khi bất kỳ mã nào trong `room_id`/`room_ids` mới không có trong bản sao, kể cả mã đã có trên đơn từ trước; `TD07_ROOM_INACTIVE` khi mã phòng có `is_active=false`, nhưng khi UPDATE bỏ qua các mã đã có trên đơn cũ, chỉ xét mã mới thêm. Policy `manager_rooms_update` và trigger `guard_manager_room_status` cũ đã bị bỏ |
-| Không tạo đơn khi bản sao phòng cũ hơn 1 giờ (TD-07) | `luat-tuoi-du-lieu-phong.ts`, `DatPhongUseCase`, `guestBookingClient.save`. **Chưa kiểm ở CSDL** (#132) |
+| Không tạo đơn khi bản sao phòng cũ hơn 1 giờ (TD-07) | `luat-tuoi-du-lieu-phong.ts`, `DatPhongUseCase`, `guestBookingClient.save`; phía CSDL trong `create_booking_hold` (`20261128_booking_guest_rpc.sql`) tự đọc `rooms.fetched_at`. Đường INSERT REST trực tiếp (A7) chưa kiểm ở CSDL cho tới PR phần UI #132 |
+| Đọc đơn theo mã + SĐT và tìm phòng theo lịch bận không lộ dữ liệu khách (C6, #132) | RPC `get_booking_for_guest` (yêu cầu đúng cặp `booking_code` + `guest_phone`, chỉ trả cột hiển thị, bỏ `room_price`, `payment_method`, `created_at`, `receipt_url`, `receipt_upload_id`, che `guest_email` và `refund_account_number`, giữ `refund_account_holder`, ẩn PII) và `get_rooms_availability` (chỉ trả `rooms` và mảng `{check_in, check_out}` bận) trong `20261128_booking_guest_rpc.sql`. Chính sách `USING (true)` trên `bookings` giữ nguyên tới PR phần UI (A7) |
 | Gửi biên nhận: `cho_thanh_toan` → `cho_duyet_coc` chỉ trong 15 phút giữ chỗ, thanh toán `bank`/`chuyen_khoan`, `deposit_paid` = 0, `receipt_url` đúng mã đơn và tệp có thật trong bucket `booking-receipts`; không đổi giá, phòng, ngày, mã đơn | Trigger `guard_manager_transfer` (`20261118_transfer_receipts.sql`) |
 | Đơn `cho_duyet_coc` không sửa được biên nhận, phòng, ngày, giá; chỉ chuyển sang `da_dat`, `da_huy`, `no_show` hoặc `da_tra_phong`. `no_show` (đơn 30% sau 18:00 ngày nhận) và `da_tra_phong` (đơn 100% sau 12:00 hoặc 13:00 khi `tra_muon` ngày trả) chỉ dành cho tác vụ nền (`service_role`) | Trigger `guard_manager_transfer` |
 | Chỉ quản lý duyệt `cho_duyet_coc` → `da_dat`: biên nhận có thật, `deposit_paid` cũ là 0, tiền cọc mới bằng 30% (làm tròn) hoặc 100% tổng; trigger tự đặt `deposit_percent`. Ngoài thao tác này không ai sửa `deposit_paid`; đơn chờ duyệt không được ghi số hoàn | Trigger `guard_manager_transfer` |
@@ -175,6 +176,10 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 Dữ liệu hủy kiểu cũ: một số đơn lưu JSON (`bank`, `accountNumber`, `accountHolder`, `receivedAt`, `refundStatus`…) sau chuỗi `[CANCEL_META]:` trong `guest_note`. `huyPhongRepository.js`, `refund-account.js` và trigger hoàn tiền vẫn đọc phần này; đơn mới ghi vào các cột `refund_*`.
 
 ### TD-13 · Giao kèo dữ liệu đã chốt cho #147
+
+Migration `20261128_booking_guest_ui.sql` đi cùng PR UI #132/#147. Sau mốc A7, quyền đọc và cập nhật trực tiếp `bookings` giới hạn cho phiên nhân viên/quản lý. Giao diện khách dùng mã đơn và số điện thoại cho các RPC đọc đơn, xem lần giữ chỗ hoặc xác minh biên nhận, cập nhật thông tin trong lượt giữ, gửi biên nhận, hủy và tiếp nhận tài khoản hoàn. Khi quay lại form, khách phải hủy lượt giữ chỗ và đặt lại nếu đổi phân bổ người lớn hoặc trẻ em theo từng phòng. RPC hủy tính số tiền theo BR-01 ở CSDL, chặn từ 14:00 ngày nhận và từ chối đơn đã đặt thiếu cọc dương hoặc đơn chờ thanh toán đã có cọc. Chỉ hiển thị chuyển khoản trên bản chính theo C7. B4 được chạy sau khi policy mới đã bật trên Supabase thử.
+
+Áp `20261128_booking_undo.sql` sau các migration quyết toán, lời mời và phần CSDL #132. `booking_undo_settings` giữ khung hiện hành; `booking_undo_window_changes` lưu lịch sử đổi khung, `booking_undo_log` lưu một dấu vết cho mỗi đơn. Chỉ quản lý đọc cấu hình và dấu vết qua RLS. Các thay đổi đi qua `set_booking_undo_window`, `undo_completed_booking` và `confirm_booking_undo_refund`. Xác nhận thực hoàn lưu mã giao dịch, mốc xác nhận, khoản khấu trừ và lý do khi có khấu trừ.
 
 | Dữ liệu hoặc bất biến | Thiết kế thực thi theo ADR-0004 |
 |---|---|
@@ -223,11 +228,11 @@ Giới hạn đã biết: policy của `bookings` còn mở rộng vì luồng k
 ## 8. Lệch giữa mã và schema (cần xử lý)
 
 - #129 đồng bộ tiếp nhận và duyệt chuyển khoản thành `cho_duyet_coc`. Migration `20261118_transfer_receipts.sql` tạo bucket riêng tư `booking-receipts`, kiểm tệp và hạn giữ trong trigger, chỉ cho quản lý ghi tiền lúc duyệt. Cần áp dụng migration trên môi trường kiểm thử sau review để nghiệm thu quyền thật.
-- `completed_at` được mã dùng để kết thúc đơn trả đủ không đến. `schema.sql` đã khai báo cột trong `CREATE TABLE bookings`. Khối `ALTER TABLE` hiện có và các migration chưa bổ sung cột cho bảng dựng từ trước. Phần CSDL của #147 sẽ thêm migration riêng và điền mốc cho dữ liệu cũ theo giao kèo TD-13 ở mục 5.
+- Migration `20261128_booking_undo.sql` thêm `completed_at` cho bảng cũ và điền từ `actual_check_out` khi có dữ liệu. Đơn hoàn tất thiếu mốc xuất hiện trong view `booking_undo_reconciliation` dành cho quản lý.
 - `staff-operations.js` cần các cột `identity_path`, `early_checkin_fee`, `late_checkout_fee`, `additional_paid`. Migration `20261118_staff_booking_settlement.sql` bổ sung chúng. CSDL kiểm thử và các CSDL đã dựng cần có migration này trước khi nghiệm thu nhận/trả phòng. Policy truy cập `bookings` và Storage vẫn theo cấu hình riêng của từng môi trường.
 - **C15 / #173 (FR-12).** Cổng nhân viên và repository Node ghi `<id>/<uuid>.<đuôi>` (JPG/PNG/WEBP) vào `bookings.identity_path`. Khi đọc, cả hai ưu tiên đường dẫn đã lưu và dùng `<id>/identity-card` cho đơn cũ chưa lưu đường dẫn. Các ảnh cũ giữ nguyên tại chỗ. Khi PATCH bị từ chối xác định, xóa ảnh vừa tải nếu phiên còn quyền Storage. Khi chưa rõ PATCH đã ghi hay chưa, đọc lại `identity_path` trước khi xóa. Nếu chưa xác minh được, đối chiếu ảnh mồ côi với đường dẫn đã lưu và đường dẫn cố định của đơn cũ trước khi dọn qua Storage.
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
-- Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` sẽ vào thẳng `da_dat`.
+- Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` trực tiếp vào bảng sẽ vào thẳng `da_dat`. RPC `create_booking_hold` (`20261128_booking_guest_rpc.sql`) luôn tạo đơn ở trạng thái `cho_thanh_toan`, tự tính `total_price` và tiền cọc từ `rooms.price` cùng phụ thu BR-03 theo từng phòng (bỏ qua giá client gửi), khóa và kiểm giao ngày mọi phòng trong `room_ids`, kiểm `rooms.fetched_at` <= 1 giờ. PR phần CSDL của #132 đã bổ sung RPC và sửa `DatPhongUseCase.datPhong` tính phụ thu BR-03 theo từng phòng khớp `guest-pricing.js`; giữ nguyên policy `bookings` và giao diện hiện tại (`RoomResultsPage.jsx`, `guest-booking-client.js`, `CancellationPage.jsx`, `refund-account.js`) cho PR phần UI chuyển sang RPC và bỏ `USING (true)` (A7).
 - **C16 / #173.** Bucket riêng tư `booking-receipts` giới hạn một biên nhận hiện hành mỗi đơn, tối đa 10.485.760 byte (10 MB), MIME JPG/PNG/PDF. Trong thời gian giữ chỗ, tệp hợp lệ mới thay nội dung tại cùng đường dẫn qua Storage upsert. Khi đã gửi quản lý đối chiếu, khóa biên nhận theo #129.
 
 ## 9. Di trú
@@ -246,6 +251,12 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 10. `migrations/20261108_td02_kiem_chuoi_trang.sql`
 11. `migrations/20261109_kiem_chuoi_trang.sql` (sau manager access và review RPC)
 12. `migrations/20261118_transfer_receipts.sql` (#129, sau bước 11)
+13. `migrations/20261118_booking_no_overlap.sql` (#128, sau `20261104_booking_expire_holds.sql` và `20261108_td02_kiem_chuoi_trang.sql`; nếu trùng `booking_code` cũ thì chạy `20261118_don_ma_trung.sql` trước)
+14. `migrations/20261118_rooms_ban_sao.sql` (#135, thêm `fetched_at`, trigger `guard_booking_room_ids` và RPC `sync_rooms_snapshot`)
+15. `migrations/20261124_xu_ly_don_qua_han.sql` (#131, sau bước 12 và 14)
+16. `migrations/20261124_lich_dong_bo_phong.sql` (#131, sau bước 15 và sau khi cấu hình Edge Function + Vault secrets)
+17. `migrations/20261125_current_booking_receipt.sql` (#173, sau bước 12)
+18. `migrations/20261128_booking_guest_rpc.sql` (#132 phần CSDL, sau bước 6, 10, 13, 14 và 17; giữ nguyên policy `bookings` cho tới PR phần UI của #132)
 
 ### Chuẩn bị dữ liệu cũ cho #129
 

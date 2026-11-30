@@ -87,7 +87,12 @@ for (const phut of [0, 59, 60]) {
 test('TD07_use_case_combo_tra_tuoi_cua_phong_cu_nhat', async () => {
   const { app } = taoApp([phong('p1', phutTruoc(5)), phong('p2', phutTruoc(40))]);
   assert.equal((await app.kiemTraDuLieuPhong(['p1', 'p2'], HIEN_TAI)).tuoiMs, 40 * 60_000);
-  await app.datPhong(yeuCau({ roomId: undefined, roomIds: ['p1', 'p2'], guestsCount: 3 }));
+  await app.datPhong(yeuCau({
+    roomId: undefined,
+    roomIds: ['p1', 'p2'],
+    rooms: [{ roomId: 'p1', soNguoiLon: 2, soTreEm: 0 }, { roomId: 'p2', soNguoiLon: 1, soTreEm: 0 }],
+    guestsCount: 3,
+  }));
 });
 
 for (const [ten, phongs, roomIds] of [

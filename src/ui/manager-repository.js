@@ -118,6 +118,31 @@ export async function issueBookingOverride(phone, reason) {
   })
 }
 
+function undoRpc(name, payload) {
+  return request(`rpc/${name}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  })
+}
+
+export async function readUndoWindow() {
+  const rows = await request('booking_undo_settings?select=window_days')
+  return oneUpdatedRow(rows, 'Cấu hình hoàn tác').window_days
+}
+
+export function setUndoWindow(days) {
+  return undoRpc('set_booking_undo_window', { p_window_days: days })
+}
+
+export function undoCompletedBooking(id, reason) {
+  return undoRpc('undo_completed_booking', { p_booking_id: id, p_reason: reason })
+}
+
+export function confirmUndoRefund(id, code, deduction, reason) {
+  return undoRpc('confirm_booking_undo_refund', {
+    p_booking_id: id, p_transaction_code: code, p_deduction: deduction, p_deduction_reason: reason,
+  })
+}
+
 export async function signInManager(email, password, remember) {
   if (!URL || !KEY) throw new Error('Thiếu VITE_SUPABASE_URL hoặc VITE_SUPABASE_ANON_KEY.')
   const response = await fetch(`${URL}/auth/v1/token?grant_type=password`, {

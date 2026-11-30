@@ -38,5 +38,7 @@ test('#160: quanLyRepository cho cùng kết quả với core cho đơn no_show'
     { status: 'da_dat', total_price: 1_000_000, deposit_paid: 300_000 },
     { status: 'no_show', total_price: 2_000_000, deposit_paid: 600_000, additional_paid: 0 },
   ]
-  assert.deepEqual(await repo.docBaoCaoDoanhThu(), luat.tinhBaoCaoDoanhThu([daDat, noShow]))
+  const { tongPhaiHoan, tongThucHoan, tongThuRong, ...bookingTotals } = await repo.docBaoCaoDoanhThu()
+  assert.deepEqual(bookingTotals, luat.tinhBaoCaoDoanhThu([daDat, noShow]))
+  assert.deepEqual([tongPhaiHoan, tongThucHoan, tongThuRong], [0, 0, 900_000])
 })

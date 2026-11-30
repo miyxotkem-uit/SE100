@@ -14,58 +14,60 @@ async function client(fetchImpl, options = {}) {
 
 test('TD02 UI: INSERT gửi mã đã trim và giữ nguyên dữ liệu đầu vào', async () => {
   const api = await client(async (url, options) => {
-    assert.equal(url, 'https://td02.example.test/rest/v1/bookings')
+    assert.equal(url, 'https://td02.example.test/rest/v1/rpc/create_booking_hold')
     assert.equal(options.method, 'POST')
-    assert.equal(options.headers.Prefer, 'return=representation')
-    assert.deepEqual(JSON.parse(options.body), { ...record, admin_override_code: code })
+    assert.equal(JSON.parse(options.body).p_admin_override_code, code)
+    assert.equal(JSON.parse(options.body).p_guest_phone, record.guest_phone)
     return response([{ ...record, id: 'booking-1', admin_override_code: null }])
   })
   assert.equal((await api.save(tuoi(record), { create: true })).id, 'booking-1')
   assert.equal(record.admin_override_code, ` ${code} `)
 })
 
-test('TD02 UI: tạo đơn rồi thanh toán không gửi lại mã đã tiêu', async () => {
+test('TD02 UI: tạo đơn rồi gửi biên nhận không gửi lại mã đã tiêu', async () => {
   let inserted = false
   const api = await client(async (url, options) => {
     const body = JSON.parse(options.body)
-    if (options.method === 'POST') {
-      assert.equal(body.admin_override_code, code)
+    assert.equal(options.method, 'POST')
+    if (url.endsWith('/create_booking_hold')) {
+      assert.equal(body.p_admin_override_code, code)
       inserted = true
-    } else {
-      assert.ok(inserted)
-      assert.equal(options.method, 'PATCH')
-      assert.equal(Object.hasOwn(body, 'admin_override_code'), false, 'trigger không cho gắn lại mã trên đơn đang mở')
-      assert.equal(new URL(url).searchParams.get('booking_code'), `eq.${record.booking_code}`)
-      assert.equal(new URL(url).searchParams.get('status'), 'eq.cho_thanh_toan')
+      return response([{ ...record }])
     }
-    return response([{ ...body, id: 'booking-1', admin_override_code: null }])
+    assert.ok(inserted)
+    assert.equal(Object.hasOwn(body, 'p_admin_override_code'), false)
+    assert.equal(body.p_booking_code, record.booking_code)
+    assert.equal(body.p_guest_phone, record.guest_phone)
+    return response({ ...record, status: url.endsWith('/submit_guest_booking_receipt') ? 'cho_duyet_coc' : 'cho_thanh_toan' })
   })
   await api.save(tuoi(record), { create: true })
-  for (const status of ['cho_thanh_toan', 'cho_duyet_coc', 'da_dat']) {
+  for (const status of ['cho_thanh_toan', 'cho_duyet_coc']) {
     assert.equal((await api.save({ ...record, status })).status, status)
   }
+  await assert.rejects(api.save({ ...record, status: 'da_dat' }), /Đơn đã thay đổi trạng thái/)
 })
 
 test('TD02 UI: mã không bắt buộc trên INSERT; gửi null nếu để trống', async () => {
   const api = await client(async (_url, options) => {
-    assert.equal(JSON.parse(options.body).admin_override_code, null)
+    assert.equal(JSON.parse(options.body).p_admin_override_code, null)
     return response([{ id: 'booking-1' }])
   })
   await api.save(tuoi({ ...record, admin_override_code: '' }), { create: true })
 })
 
-test('TD02 UI: create=false PATCH không gửi mã duyệt hoặc số điện thoại', async () => {
+test('TD02 UI: RPC gửi biên nhận dùng mã và điện thoại để xác minh', async () => {
   let requests = 0
-  const api = await client(async (_url, options) => {
+  const api = await client(async (url, options) => {
     requests++
-    assert.equal(options.method, 'PATCH')
+    assert.match(url, /\/rpc\/submit_guest_booking_receipt$/)
+    assert.equal(options.method, 'POST')
     const body = JSON.parse(options.body)
-    assert.equal(Object.hasOwn(body, 'admin_override_code'), false)
-    assert.equal(Object.hasOwn(body, 'guest_phone'), false)
-    assert.equal(body.receipt_url, 'https://td02.example.test/receipt')
-    return response([{ ...body, id: 'booking-1' }])
+    assert.equal(Object.hasOwn(body, 'p_admin_override_code'), false)
+    assert.equal(body.p_guest_phone, record.guest_phone)
+    assert.equal(body.p_receipt_url, 'TD02 + 1/receipt')
+    return response({ booking_code: record.booking_code, status: 'cho_duyet_coc' })
   })
-  await api.save({ ...record, receipt_url: 'https://td02.example.test/receipt' }, { create: false })
+  await api.save({ ...record, status: 'cho_duyet_coc', receipt_url: 'TD02 + 1/receipt' })
   assert.equal(requests, 1)
   assert.equal(record.admin_override_code, ` ${code} `)
 })
@@ -78,8 +80,8 @@ test('TD02 UI: mã sai định dạng UUID bị chặn trước API; PATCH bỏ 
   const api = await client(() => assert.fail('không gọi API khi mã INSERT sai định dạng'))
   await assert.rejects(api.save(tuoi({ ...record, admin_override_code: 'sai-ma' }), { create: true }), /không đúng định dạng/)
   const updating = await client(async (_url, options) => {
-    assert.equal(Object.hasOwn(JSON.parse(options.body), 'admin_override_code'), false)
-    return response([{ id: 'booking-1' }])
+    assert.equal(Object.hasOwn(JSON.parse(options.body), 'p_admin_override_code'), false)
+    return response({ booking_code: record.booking_code })
   })
   await updating.save({ ...record, admin_override_code: 'sai-ma' })
 })
