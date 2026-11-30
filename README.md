@@ -1,6 +1,6 @@
 # Quản lý homestay vài phòng — SE100 · Nhóm N02
 
-**Người dùng:** Hệ thống được sử dụng bởi ba đối tượng chính là khách thuê phòng, chủ nhà và nhân viên dọn phòng.
+**Người dùng:** Hệ thống được sử dụng bởi ba đối tượng chính là Khách hàng, Chủ / Quản lý và Nhân viên lễ tân. Nhân viên dọn dẹp liên quan đến FR-13, đang theo dõi ở #172.
 
 **Mục đích:** Quản lý xuyên suốt vòng đời của một lượt đặt phòng từ khi giữ chỗ, đặt cọc, nhận phòng, trả phòng cho đến khi dọn phòng xong.
 
@@ -33,7 +33,7 @@ adr/              quyết định thiết kế, mỗi quyết định một tệ
 phieu-thay-doi/   phiếu thay đổi do agent sinh, dot<k>_N<xx>_TD-xx.md (không sửa)
 log-tac-tu/       log của PR dùng agent PR-<số>.md, log phiên tạo phiếu phieu-dot<k>.md
 src/              mã nguồn
-tests/luat/       test cho luật nghiệp vụ, do nhóm viết; có sẵn test mẫu Python và JavaScript
+tests/luat/       test cho luật nghiệp vụ, do nhóm viết
 .se100/           bộ agent SE100: mô phỏng thay đổi, tự kiểm gói, luyện vấn đáp, gia sư
 .github/          mẫu Hạng mục, mẫu PR và hai kiểm tra tự động kiem-pr, kiem-goi (không sửa)
 scripts/          mã của kiểm tra tự động và bộ thử của nó (không sửa)
@@ -67,13 +67,33 @@ Làm lại sau khi đã merge thì mở PR mới ghi `Đóng #` cùng hạng m�
 
 Test cho luật nghiệp vụ đặt trong `tests/luat/`, tên theo mã luật: `test_BR03_quay_da_nhan_thi_khong_huy_duoc`. Test trong `tests/luat/` do nhóm viết và là đặc tả: agent không sửa, không xoá (`AGENTS.md`, quy tắc 7 và 8).
 
-Chạy ở gốc kho:
+### Cài và chạy từ bản clone sạch
 
-```bash
+Dùng **Node.js 24** theo CI, cùng npm đi kèm Node. Lượt kiểm PR dùng Node 26.3.1 và npm 11.16.0.
+
+```powershell
 npm ci
 npm ci --prefix src/ui
-npm test
+Copy-Item .env.example .env
+Copy-Item src/ui/.env.example src/ui/.env.local
+npm --prefix src/ui run dev
 ```
+
+Điền `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY` của project thử vào `src/ui/.env.local` để dùng dữ liệu thật của môi trường thử. Giữ khóa service role ở phía Node, ngoài cấu hình Vite. Mở URL Vite in ra (mặc định `http://localhost:5173/`).
+
+- **Khách hàng** mở trang gốc để tìm và đặt phòng; tra đơn hủy theo mã đơn và số điện thoại. Bản chính dùng chuyển khoản có biên nhận. VNPAY mô phỏng đã tắt theo C7.
+- **Nhân viên lễ tân** vào `#staff-login` với tài khoản Supabase Auth có `app_metadata.role = staff`.
+- **Chủ / Quản lý** vào `#manager-login` với tài khoản Supabase Auth có `app_metadata.role = manager`.
+
+Build trang chính bằng `npm --prefix src/ui run build`. Đặt `VITE_MAIN_SITE_URL` là URL HTTP(S) đầy đủ của trang chính rồi chạy `npm --prefix src/ui run build:reviews` để build trang đánh giá riêng. Nếu triển khai riêng, điền `VITE_REVIEW_SITE_URL` để cổng lễ tân tạo link mời tới trang đó.
+
+Để đồng bộ thủ công trên project thử, điền `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` và `API_PHONG_URL` trong `.env` rồi chạy `node src/infra/dongBoPhong.js`. Xem [thứ tự migration và yêu cầu vận hành](docs/du-lieu.md) trước khi cấu hình lịch đồng bộ.
+
+### Kiểm thử offline và Supabase thử
+
+`npm test` build TypeScript, chặn mạng và thay kết nối Supabase bằng fixture. Lệnh in số ca đạt và hỏng. Các lượt kiểm Vite dùng cấu hình thử riêng, nên có thể chạy lại sau khi điền `src/ui/.env.local` để build trang đánh giá.
+
+`npm run test:tich-hop` kiểm danh mục phòng và lịch bận qua RPC trên project Supabase thử của nhóm. Cấp riêng `SE100_TEST_SUPABASE_KEY` trong biến môi trường phiên chạy. Lệnh không đọc `.env`. Trong PowerShell, đặt `$env:SE100_TEST_SUPABASE_URL` thành URL project thử do nhóm cung cấp. Hai biến này phải cùng thuộc project thử. Lệnh từ chối URL khác project thử trước khi gọi mạng.
 
 Cách viết test từ ví dụ Given–When–Then, cách giao việc cho agent theo kiểu test trước, chạy test khi không có laptop: tờ tra cứu TC8.
 

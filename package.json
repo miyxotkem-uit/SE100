@@ -2,10 +2,11 @@
   "name": "se100-n02",
   "version": "1.0.0",
   "private": true,
-  "description": "SE100 - Nhóm N02",
+  "description": "SE100 - NhÃ³m N02",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --experimental-strip-types --test"
+    "test": "npm run build && node --test-reporter=tap --experimental-strip-types --require ./tests/support/td02-offline.cjs --test",
+    "test:tich-hop": "node --test --test-reporter=tap se100-supabase-integration.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.1.3",

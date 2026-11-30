@@ -3,7 +3,7 @@
 const path = require('node:path')
 
 for (const key of Object.keys(process.env)) {
-  if (/^(?:VITE_)?SUPABASE_/.test(key)) delete process.env[key]
+  if (/^(?:VITE_|SUPABASE_)/.test(key)) delete process.env[key]
 }
 require('dotenv').config = () => ({ parsed: {} })
 

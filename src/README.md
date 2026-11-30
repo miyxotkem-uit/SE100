@@ -1,5 +1,8 @@
-# src/
+# Mã nguồn
 
-Mã nguồn. Cấu trúc bên trong do nhóm tự quyết, nhưng từ tuần 3 nên tách ít nhất ba tầng: giao diện / xử lý / lưu trữ. Đến Gói 5 thì ghi cấu trúc thật vào `AGENTS.md`.
+- `ui/` chứa React, Vite và các adapter gọi RPC/Storage.
+- `app/` điều phối use case đặt và hủy phòng.
+- `domain/` giữ luật nghiệp vụ dùng chung.
+- `infra/` giữ repository, tác vụ đồng bộ và tệp SQL.
 
-Xoá tệp này khi có mã.
+Xem [README gốc](../README.md) để cài đặt và [thứ tự migration](../docs/du-lieu.md) trước khi dựng CSDL.

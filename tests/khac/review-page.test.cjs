@@ -19,7 +19,7 @@ before(async () => {
   } })
   const { createServer } = await import(pathToFileURL(uiRequire.resolve('vite')).href)
   const { default: react } = await import(pathToFileURL(uiRequire.resolve('@vitejs/plugin-react')).href)
-  server = await createServer({ root: uiRoot, configFile: false, plugins: [react()], server: { middlewareMode: true, hmr: false }, logLevel: 'error' })
+  server = await createServer({ root: uiRoot, configFile: false, envDir: false, plugins: [react()], server: { middlewareMode: true, hmr: false }, logLevel: 'error' })
   ;({ default: ReviewPage } = await server.ssrLoadModule('/pages/ReviewPage.jsx'))
 })
 
