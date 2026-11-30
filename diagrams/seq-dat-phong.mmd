@@ -96,10 +96,12 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
 else Đủ 15 phút chưa thanh toán hoặc tiếp nhận biên nhận
     Note over Supabase: pg_cron job xu-ly-don-qua-han (* * * * *), migration 20261124_xu_ly_don_qua_han.sql
     Supabase->>Supabase: public.xu_ly_don_qua_han()
-    alt cho_thanh_toan quá 15 phút từ created_at, receipt_url trống
+    alt cho_thanh_toan, now() >= created_at + 15 phút, receipt_url trống hoặc chỉ có khoảng trắng
         Note over Supabase: UPDATE bookings: da_huy, "Hết hạn giữ phòng 15 phút",<br/>refund_amount = 0, refund_status = khong_hoan. Nhả lịch
-    else Đã có receipt_url
-        Note over Supabase: Hàm SQL giữ nguyên cho_thanh_toan
+    else cho_thanh_toan, receipt_url có nội dung (đã tải biên nhận, chưa chuyển cho_duyet_coc)
+        Note over Supabase: Hàm SQL giữ nguyên cho_thanh_toan, không có cảnh báo.<br/>Đơn vẫn chiếm lịch (bookings_no_room_overlap cùng điều kiện), chờ người xử lý
+    else created_at null
+        Note over Supabase: Không đổi trạng thái, raise warning "Thời điểm giữ phòng không hợp lệ" cho quản lý xác minh
     end
     Note over DatPhongUseCase,Supabase: Khác bản JS: xuLyDonQuaHan.js → DatPhongUseCase.xuLyDonQuaHan() hủy cả đơn đã có biên nhận.<br/>Lịch chỉ gọi hàm SQL, không gọi xuLyDonQuaHan.js.
 end

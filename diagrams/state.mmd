@@ -16,8 +16,10 @@ stateDiagram-v2
     ChoThanhToan --> DaXacNhan: VNPAY xác nhận thành công trong hạn giữ (FR-03)
     note left of ChoThanhToan
         Thiết kế: chưa có mã VNPAY.
-        Hold quá 15 phút chưa có biên nhận: pg_cron job xu-ly-don-qua-han
-        gọi public.xu_ly_don_qua_han() mỗi phút (#131).
+        Đủ 15 phút từ created_at, receipt_url trống hoặc chỉ có khoảng trắng:
+        pg_cron job xu-ly-don-qua-han gọi public.xu_ly_don_qua_han() mỗi phút (#131).
+        Đã có receipt_url nhưng chưa chuyển cho_duyet_coc: hàm SQL giữ nguyên
+        cho_thanh_toan, đơn vẫn chiếm lịch; xuLyDonQuaHan.js thì hủy.
     end note
     ChoThanhToan --> ChoDuyetCoc: Tiếp nhận biên nhận chuyển khoản trong hạn giữ (FR-03)
     note right of ChoDuyetCoc
