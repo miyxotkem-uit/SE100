@@ -131,7 +131,8 @@ export default function ManagerLoginPage({ onAuthenticated, onPreviewManager }) 
           <div className="staff-login-role-info">
             <strong>Chức năng phân hệ Quản lý</strong>
             <div><span>FR-07 &amp; FR-11</span><span>Quản lý danh mục phòng &amp; khóa phòng</span></div>
-            <div><span>FR-08 &amp; FR-09</span><span>Duyệt tiền cọc &amp; cấp mã Smart Lock</span></div>
+            <div><span>FR-08</span><span>Duyệt tiền cọc</span></div>
+            <div><span>FR-09</span><span>Smart Lock chưa tích hợp</span></div>
             <div><span>FR-10</span><span>Báo cáo doanh thu &amp; tỷ lệ lấp đầy</span></div>
           </div>
 

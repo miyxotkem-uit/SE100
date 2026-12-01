@@ -998,3 +998,30 @@ test('#171: tra trực tiếp, xem combo và biên nhận, tải lại sau duy�
     assert.doesNotMatch(page(), /Đã gửi biên nhận/)
   })
 })
+
+for (const returnedStatus of ['da_dat', 'da_tra_phong']) {
+  test('#172: biên nhận được xác nhận ' + returnedStatus + ' không báo đã gửi Email/SMS', async () => {
+    let receiptWrites = 0
+    await withPage({
+      write: ({ rpc, body }) => {
+        if (rpc === 'submit_guest_booking_receipt') {
+          receiptWrites += 1
+          return response([{ ...savedBooking(body), status: returnedStatus }])
+        }
+        return response([savedBooking(body)])
+      },
+    }, async ({ document, window, openBooking, submit }) => {
+      await submit(await openBooking())
+      const receipt = document.querySelector('input[type="file"]')
+      Object.defineProperty(receipt, 'files', {
+        value: [new window.File(['mock'], 'receipt.png', { type: 'image/png' })],
+      })
+      await act(async () => receipt.dispatchEvent(new window.Event('change', { bubbles: true })))
+      await submit(document.querySelector('.booking-form-column'))
+      assert.equal(receiptWrites, 1)
+      assert.ok(document.querySelector('.outcome-success'))
+      assert.match(document.querySelector('.outcome-success').textContent, /Hệ thống chưa hỗ trợ gửi xác nhận qua Email\/SMS/)
+      assert.doesNotMatch(document.querySelector('.outcome-success').textContent, /Đã gửi Email\/SMS/)
+    })
+  })
+}

@@ -9,9 +9,11 @@ _Mốc M1. Script CI kiểm: ≥ 3 tác nhân, ≥ 6 FR, ≥ 3 NFR, ≥ 1 BR, v�
 | A01 | Khách hàng | Tìm, đặt, hủy phòng và đánh giá. |
 | A02 | Chủ / Quản lý | Duyệt chuyển khoản, xem báo cáo và quản lý danh mục tại hệ thống ngoài. |
 | A03 | Nhân viên lễ tân | Xác nhận check-in, checkout và lưu giấy tờ theo quyền. |
-| A04 | Nhân viên dọn dẹp | Xác nhận dọn phòng theo FR-13; nơi tiếp nhận đang chờ #172. |
+| A04 | Nhân viên dọn dẹp | Xem danh sách cần dọn và xác nhận dọn xong trên hệ thống quản lý phòng bên ngoài theo FR-13. |
 
 
+
+Chốt phạm vi ngày 01/12/2026: N02-B đề xuất và N02-A xác nhận tại [#172](https://github.com/uit-se100-2026-hk1/se100-N02/issues/172#issuecomment-7303521179). FR-09, FR-14 chưa đạt theo C10; FR-13 chưa đạt vì thiếu dữ liệu trạng thái dọn phòng trong bản sao và bằng chứng xuyên hệ thống. Bản sao rooms và luồng đồng bộ TD-07 hiện thiếu dữ liệu biểu diễn trạng thái dọn phòng Available; is_active biểu thị phòng đang mở bán. Cần chốt trường từ API ngoài hoặc cách ánh xạ, bổ sung dữ liệu đó qua TD-07, rồi nghiệm thu bằng mã phòng, thời điểm xác nhận dọn xong, lần đồng bộ và trạng thái Available của cùng phòng.
 
 ## Yêu cầu chức năng
 
@@ -29,7 +31,7 @@ _Mốc M1. Script CI kiểm: ≥ 3 tác nhân, ≥ 6 FR, ≥ 3 NFR, ≥ 1 BR, v�
 | FR-10 | Chủ / Quản lý     | Xem báo cáo doanh thu, tỷ lệ lấp đầy phòng (Occupancy rate) theo ngày/tuần/tháng.                  | Nắm bắt tình hình kinh doanh tổng quan và đưa ra các chiến lược phù hợp.                | Người: chọn kỳ báo cáo · Phần mềm: tổng hợp doanh thu và tỷ lệ lấp đầy                         |
 | FR-11 | Chủ / Quản lý | Khóa hoặc mở phòng bảo trì tại hệ thống ngoài. | Phòng ngừng hoạt động không nhận đơn mới. | N02 đồng bộ trạng thái; #132 kiểm trạng thái và tuổi bản sao khi tạo giữ chỗ. |
 | FR-12 | Nhân viên lễ tân  | Cập nhật trạng thái check-in/check-out của khách và lưu trữ thông tin CCCD/Hộ chiếu.               | Quản lý khách lưu trú thực tế hợp lệ và tuân thủ các quy định khai báo pháp luật.       | Người: cập nhật check-in/check-out, nhập CCCD/Hộ chiếu · Phần mềm: lưu thông tin và trạng thái |
-| FR-13 | Nhân viên dọn dẹp | Xem danh sách phòng cần dọn dẹp và cập nhật trạng thái phòng thành Available sau khi dọn xong. | Đảm bảo phòng luôn sạch sẽ, cập nhật trạng thái kịp thời để sẵn sàng đón khách mới. | Người: xem danh sách, xác nhận dọn xong · Nơi cập nhật Available (N02 hay hệ thống ngoài) chưa được nhóm chốt sau TD-07 |
+| FR-13 | Nhân viên dọn dẹp | Xem danh sách phòng cần dọn dẹp và cập nhật trạng thái phòng thành Available sau khi dọn xong. | Đảm bảo phòng luôn sạch sẽ, cập nhật trạng thái kịp thời để sẵn sàng đón khách mới. | Người: nhân viên dọn dẹp xác nhận tại hệ thống quản lý phòng bên ngoài; hệ thống ngoài cập nhật Available, N02 đọc bản sao qua TD-07 · Chưa đạt: bản sao thiếu dữ liệu trạng thái dọn phòng Available và thiếu bằng chứng tích hợp; cần chốt trường API hoặc cách ánh xạ rồi đồng bộ qua TD-07 trước khi nghiệm thu |
 | FR-14 | Hệ thống          | Tự động gửi Email/SMS xác nhận đặt phòng, mã check-in và tin nhắn nhắc lịch check-out.             | Cung cấp thông tin kịp thời và nâng cao chất lượng trải nghiệm của khách hàng.          | Người: không thao tác · N02: chưa đạt; chưa tích hợp dịch vụ Email/SMS                  |
 | FR-15 | Hệ thống          | Tự động nhả khóa phòng (Release hold) khi đủ 15 phút chưa thanh toán thành công và chưa tiếp nhận biên nhận; không áp dụng cho cho_duyet_coc.          | Giải phóng phòng trống kịp thời để tối ưu hóa cơ hội bán phòng cho các khách hàng khác. | Người: không thao tác · Phần mềm: tự động nhả khóa phòng khi quá hạn 15 phút                   |
 
