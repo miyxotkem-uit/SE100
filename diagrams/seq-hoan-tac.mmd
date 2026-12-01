@@ -1,15 +1,15 @@
 sequenceDiagram
     actor QL as Quản lý
-    participant DB as Supabase
-    QL->>DB: set_booking_undo_window(p_window_days)
-    DB->>DB: Xác minh phiên, khóa cấu hình và lưu dấu vết
-    DB-->>QL: Khung thời hạn vừa lưu
+    participant Supabase
+    QL->>Supabase: set_booking_undo_window(p_window_days)
+    Supabase->>Supabase: Xác minh phiên, khóa cấu hình và lưu dấu vết
+    Supabase-->>QL: Khung thời hạn vừa lưu
 
-    QL->>DB: undo_completed_booking(p_booking_id, p_reason)
-    DB->>DB: Xác minh phiên, khóa đơn và kiểm thời hạn hiện hành
+    QL->>Supabase: undo_completed_booking(p_booking_id, p_reason)
+    Supabase->>Supabase: Xác minh phiên, khóa đơn và kiểm thời hạn hiện hành
     alt Đơn còn hạn và đủ điều kiện
-        DB->>DB: Ghi dấu vết, trạng thái và khoản phải hoàn trong một giao dịch
-        DB-->>QL: Trạng thái hoàn tác và số phải hoàn
+        Supabase->>Supabase: Ghi dấu vết, trạng thái và khoản phải hoàn trong một giao dịch
+        Supabase-->>QL: Trạng thái hoàn tác và số phải hoàn
     else Không đủ điều kiện
-        DB-->>QL: SQLSTATE và mã nghiệp vụ
+        Supabase-->>QL: SQLSTATE và mã nghiệp vụ
     end
