@@ -27,7 +27,7 @@ end
 
 Note over KhachHang, Supabase: GIAI ĐOẠN 2: XÁC NHẬN HỦY VÀ CUNG CẤP TÀI KHOẢN HOÀN TIỀN
 
-Note over KhachHang,Supabase: Khi khách xác nhận hủy trên web, CancellationPage.handleCancellationConfirm(reason) PATCH bookings trực tiếp qua Supabase REST. Các lời gọi use case bên dưới mô tả đường riêng của tầng app, được chạy trong test.
+Note over KhachHang,Supabase: Các lời gọi use case bên dưới mô tả đường riêng của tầng app, được chạy trong test, không phải đường web.
 KhachHang->>HuyPhongUseCase: xacNhanHuyPhong(req)
 HuyPhongUseCase->>HuyPhongRepository: xacNhanHuyPhong(bookingCode, options)
 HuyPhongRepository->>Supabase: UPDATE bookings SET status = 'da_huy', cancellation_reason = reason
@@ -35,22 +35,43 @@ Supabase-->>HuyPhongRepository: Cập nhật thành công
 HuyPhongRepository-->>HuyPhongUseCase: Trạng thái đơn đã hủy (da_huy)
 HuyPhongUseCase-->>KhachHang: Thông báo hủy thành công, chuyển sang form nhập số tài khoản
 
-Note over CancellationPage,Supabase: Trên web, handleAccountSubmit(formData) gọi submitRefundAccount trong refund-account.js để đọc và cập nhật qua Supabase REST.
-KhachHang->>CancellationPage: Gửi ngân hàng, số tài khoản, chủ tài khoản
-CancellationPage->>Supabase: SELECT booking theo booking_code để đọc trạng thái mới nhất
-Supabase-->>CancellationPage: id, status, refund_amount, refund_status, tài khoản đã lưu
-alt Tài khoản đã nhận, đơn chưa hủy hoặc tiền hoàn không dương
-    CancellationPage-->>KhachHang: Hiển thị lỗi, không cho gửi lại
-else Đủ điều kiện
-    CancellationPage->>Supabase: PATCH theo id, status=da_huy, refund_amount>0, tài khoản/thời điểm IS NULL
-    Note over Supabase: Trigger BEFORE UPDATE từ chối lần ghi thứ hai, kể cả cùng giá trị
-    alt Lỗi CSDL hoặc không trả đúng một bản ghi
-        Supabase-->>CancellationPage: Lỗi hoặc 0 bản ghi
-        CancellationPage-->>KhachHang: Hiển thị lỗi tại form, không báo thành công
-    else CSDL xác nhận đúng một bản ghi
-        Supabase-->>CancellationPage: Tài khoản và refund_status=da_tiep_nhan_tai_khoan
-        CancellationPage-->>KhachHang: Hiển thị đã tiếp nhận và tiến trình hoàn tiền
+Note over CancellationPage,Supabase: Đường web qua RPC Supabase (guestBookingClient.rpc)
 
+KhachHang->>CancellationPage: Mở trang hủy phòng với mã đơn và SĐT
+CancellationPage->>Supabase: get_booking_for_guest(p_booking_code, p_guest_phone)
+Note over CancellationPage,Supabase: BookingLookupPage (#171) cũng gọi get_booking_for_guest(p_booking_code, p_guest_phone) để tra cứu đơn.
+alt 0 dòng (sai mã hoặc SĐT)
+    Supabase-->>CancellationPage: 0 dòng
+    CancellationPage-->>KhachHang: Báo lỗi Không tìm thấy đơn với mã và số điện thoại đã nhập
+else 1 dòng
+    Supabase-->>CancellationPage: booking_code, status, room_id, room_ids, check_in, check_out, total_price, deposit_paid, refund_amount, refund_deduction, refund_status, refund_bank, masked_refund_account_number, refund_account_holder, refund_received_at
+    CancellationPage-->>KhachHang: Hiển thị thông tin đơn và điều kiện hủy
+end
+
+KhachHang->>CancellationPage: Xác nhận hủy kèm lý do
+Note over CancellationPage: handleCancellationConfirm kiểm duocPhepHuy trước, không đạt thì báo lỗi, không gọi RPC
+CancellationPage->>Supabase: cancel_guest_booking(p_booking_code, p_guest_phone, p_reason)
+Note over Supabase: cancel_guest_booking và submit_guest_refund_account trả PT404 BOOKING_NOT_FOUND nếu mã đơn và SĐT không khớp.
+alt PT409 BOOKING_CANCEL_NOT_ALLOWED (từ 14:00 ngày nhận, đã nhận phòng hoặc trạng thái không cho hủy)
+    Supabase-->>CancellationPage: PT409 BOOKING_CANCEL_NOT_ALLOWED
+    CancellationPage-->>KhachHang: Hiển thị lỗi không còn đủ điều kiện hủy trước 14:00 ngày nhận phòng
+else Hủy thành công
+    Supabase-->>CancellationPage: status=da_huy, refund_amount, refund_deduction, cancelled_at
+    alt refund_amount <= 0
+        CancellationPage-->>KhachHang: Hiển thị màn hình đã hủy không hoàn tiền
+    else refund_amount > 0
+        CancellationPage-->>KhachHang: Chuyển sang form nhập tài khoản nhận hoàn
     end
+end
+
+KhachHang->>CancellationPage: handleAccountSubmit(formData)
+Note over CancellationPage: Đi qua submitRefundAccount trong refund-account.js để kiểm tra dữ liệu trước khi gọi RPC.
+CancellationPage->>Supabase: submit_guest_refund_account(p_booking_code, p_guest_phone, p_bank, p_account_number, p_account_holder)
+alt P0001 từ trigger guard_refund_account_once (đã tiếp nhận / không đủ điều kiện / không hợp lệ)
+    Supabase-->>CancellationPage: P0001
+    CancellationPage-->>KhachHang: Hiển thị lỗi tại form, không báo thành công
+else Thành công
+    Supabase-->>CancellationPage: refund_received_at, masked_refund_account_number
+    CancellationPage-->>KhachHang: Hiển thị đã tiếp nhận tài khoản hoàn tiền
 end
 Note over HuyPhongUseCase,Supabase: no_show là sự kiện riêng của hệ thống, không phải khách hủy đơn

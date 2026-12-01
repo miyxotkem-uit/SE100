@@ -218,6 +218,7 @@ classDiagram
   }
 
   class Supabase {
+    +get_booking_for_guest(p_booking_code, p_guest_phone)
     +undo_completed_booking(p_booking_id, p_reason)
     +set_booking_undo_window(p_window_days)
     +cancel_guest_booking(p_booking_code, p_guest_phone, p_reason, p_hold_only)
