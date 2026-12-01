@@ -50,7 +50,7 @@ const TITLES = {
   },
   'cancelled-no-refund': {
     h1: 'Đơn đã kết thúc.',
-    sub: 'Không có khoản hoàn cọc cần xử lý cho đơn này.',
+    sub: 'Không có khoản hoàn cần xử lý cho đơn này.',
   },
 }
 
@@ -249,6 +249,7 @@ export default function CancellationPage({
   }
 
   const isUndo = data.bookingStatus === 'da_hoan_tac'
+  const noRefund = status === 'cancelled-no-refund'
   const refundAmount = isUndo && status === 'refunded'
     ? Math.max(0, data.refundAmount - data.deduction)
     : data.refundAmount
@@ -264,11 +265,10 @@ export default function CancellationPage({
         <header className="cancellation-intro">
           <p className="cancellation-eyebrow">{isUndo ? 'THÔNG TIN HOÀN TÁC & HOÀN TIỀN' : 'THÔNG TIN HỦY & HOÀN CỌC'}</p>
           <h1 className="cancellation-heading">{isUndo ? 'Đơn đã được hoàn tác.' : currentTitle.h1}</h1>
-          <p className="cancellation-subcopy">{isUndo ? 'Thông tin khoản hoàn đã lưu được hiển thị bên dưới.' : currentTitle.sub}</p>
+          <p className="cancellation-subcopy">{isUndo && !noRefund ? 'Thông tin khoản hoàn đã lưu được hiển thị bên dưới.' : currentTitle.sub}</p>
         </header>
 
-        <AlertBanner status={status} isUndo={isUndo} />
-        {status === 'cancelled-no-refund' && <p>Đơn đã kết thúc. Không có khoản hoàn cọc cần cung cấp tài khoản.</p>}
+        {!noRefund && <AlertBanner status={status} isUndo={isUndo} />}
 
         <div className="cancellation-grid-layout">
           {/* Cột trái: Thông tin ghi nhận, tóm tắt hoàn cọc, form hoặc timeline */}

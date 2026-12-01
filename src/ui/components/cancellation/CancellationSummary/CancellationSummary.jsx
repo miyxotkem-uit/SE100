@@ -37,6 +37,7 @@ export default function CancellationSummary({
           <span className="summary-badge badge-pending">• Đang kiểm tra tài khoản</span>
         )
       case 'cancelled-no-refund':
+        if (isUndo) return null
         return <span className="summary-badge">• Không hoàn cọc</span>
       case 'update-account':
       default:

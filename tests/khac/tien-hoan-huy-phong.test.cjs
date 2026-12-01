@@ -41,7 +41,7 @@ test('đơn chưa trả tiền không phát sinh tiền hoàn dù total_price d�
   assert.equal(kq.depositPaid, 0)
 })
 
-async function huyQuaTrang(booking) {
+async function huyQuaTrang(booking, kiemSauHuy) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const patches = []
   const globals = {
@@ -80,6 +80,7 @@ async function huyQuaTrang(booking) {
     await act(async () => doc.querySelector('.cancel-dialog-submit-btn').click())
     // Trang hẹn 120 ms để focus ô tài khoản; chờ qua mốc đó trước khi gỡ jsdom.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)) })
+    kiemSauHuy?.(doc)
     return patches
   } finally {
     await act(async () => root.unmount())
@@ -95,9 +96,6 @@ async function huyQuaTrang(booking) {
 const ngayXa = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10)
 
 test('#193: tra cứu đơn bằng SĐT và đối chiếu khoản hoàn trên trang hủy', async () => {
-  const dom = new JSDOM('<div id="root"></div>')
-  const doc = dom.window.document
-  const phone = '0901234567'
   const pendingUndo = {
     booking_code: 'BK-UNDO', status: 'da_hoan_tac', deposit_paid: '1000000', deposit_percent: 100,
     total_price: '1000000', additional_paid: '200000', refund_amount: '1200000', refund_deduction: '0',
@@ -115,6 +113,35 @@ test('#193: tra cứu đơn bằng SĐT và đối chiếu khoản hoàn trên t
       refund_deduction: '50000', refund_deduction_reason: 'Điều chỉnh khoản thu',
     }, /Số tiền đã hoàn\s*1\.150\.000 đ/, /Khấu trừ\s*50\.000 đ/],
   ]
+  await kiemTrangHuy(cases, (doc, [booking, refund, deduction]) => {
+    const summary = doc.querySelector('.cancellation-summary-card')
+    const bookingCard = doc.querySelector('.cancellation-booking-card')
+    assert.match(summary.textContent, refund)
+    assert.match(summary.textContent, deduction)
+    if (booking.status === 'da_huy') {
+      assert.match(summary.textContent, /Tiền cọc đã thanh toán\s*900\.000 đ/)
+      assert.match(summary.querySelector('.summary-policy-note').textContent, /14:00/)
+      assert.match(bookingCard.textContent, /Tiền cọc đã thanh toán\s*900\.000 đ/)
+      assert.doesNotMatch(summary.textContent, /Tiền thu thêm lúc trả phòng/)
+    } else {
+      for (const card of [summary, bookingCard]) {
+        assert.match(card.textContent, /Tiền đã thanh toán khi đặt\s*1\.000\.000 đ/)
+        assert.match(card.textContent, /Tiền thu thêm lúc trả phòng\s*200\.000 đ/)
+      }
+      assert.equal(summary.querySelector('.summary-policy-note'), null)
+    }
+    if (booking.refund_status === 'da_hoan_tien') {
+      assert.match(summary.querySelector('.summary-badge').textContent, /Đã hoàn tiền/)
+      assert.match(summary.textContent, /Lý do khấu trừ\s*Điều chỉnh khoản thu/)
+      assert.match(doc.querySelector('.refund-timeline-section').textContent, /1\.150\.000 đ · Đã hoàn tất/)
+    }
+  })
+})
+
+async function kiemTrangHuy(cases, kiemGiaoDien) {
+  const dom = new JSDOM('<div id="root"></div>')
+  const doc = dom.window.document
+  const phone = '0901234567'
   const lookups = []
   const globals = {
     window: dom.window, document: doc, IS_REACT_ACT_ENVIRONMENT: true,
@@ -131,7 +158,8 @@ test('#193: tra cứu đơn bằng SĐT và đối chiếu khoản hoàn trên t
   const { createRoot } = uiRequire('react-dom/client')
   const root = createRoot(doc.getElementById('root'))
   try {
-    for (const [booking, refund, deduction] of cases) {
+    for (const testCase of cases) {
+      const [booking] = testCase
       await act(async () => root.render(createElement(CancellationPage, { key: booking.booking_code, bookingCode: booking.booking_code })))
       const input = doc.querySelector('input[type="tel"]')
       const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
@@ -142,26 +170,7 @@ test('#193: tra cứu đơn bằng SĐT và đối chiếu khoản hoàn trên t
       await act(async () => input.form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })))
       assert.deepEqual(lookups.at(-1), { p_booking_code: booking.booking_code, p_guest_phone: phone })
 
-      const summary = doc.querySelector('.cancellation-summary-card')
-      const bookingCard = doc.querySelector('.cancellation-booking-card')
-      assert.match(summary.textContent, refund)
-      assert.match(summary.textContent, deduction)
-      if (booking.status === 'da_huy') {
-        assert.match(summary.textContent, /Tiền cọc đã thanh toán\s*900\.000 đ/)
-        assert.match(summary.querySelector('.summary-policy-note').textContent, /14:00/)
-        assert.match(bookingCard.textContent, /Tiền cọc đã thanh toán\s*900\.000 đ/)
-        assert.doesNotMatch(summary.textContent, /Tiền thu thêm lúc trả phòng/)
-      } else {
-        for (const card of [summary, bookingCard]) {
-          assert.match(card.textContent, /Tiền đã thanh toán khi đặt\s*1\.000\.000 đ/)
-          assert.match(card.textContent, /Tiền thu thêm lúc trả phòng\s*200\.000 đ/)
-        }
-        assert.equal(summary.querySelector('.summary-policy-note'), null)
-      }
-      if (booking.refund_status === 'da_hoan_tien') {
-        assert.match(summary.textContent, /Lý do khấu trừ\s*Điều chỉnh khoản thu/)
-        assert.match(doc.querySelector('.refund-timeline-section').textContent, /1\.150\.000 đ · Đã hoàn tất/)
-      }
+      kiemGiaoDien(doc, testCase)
     }
     assert.equal(lookups.length, cases.length)
   } finally {
@@ -172,7 +181,7 @@ test('#193: tra cứu đơn bằng SĐT và đối chiếu khoản hoàn trên t
       else delete globalThis[key]
     }
   }
-})
+}
 
 for (const [status, deposit, code] of [
   ['da_dat', 1000000, 'BK-DD'],
@@ -187,3 +196,48 @@ for (const [status, deposit, code] of [
     assert.deepEqual(calls[0].body, { p_booking_code: code, p_guest_phone: '0901234567', p_reason: 'Đổi kế hoạch' })
   })
 }
+
+function kiemThongBaoKhongHoan(doc, heading) {
+  assert.equal(doc.querySelector('.cancellation-heading').textContent, heading)
+  const message = /Không có khoản hoàn cần xử lý cho đơn này\./g
+  assert.equal([...doc.body.textContent.matchAll(message)].length, 1)
+  assert.doesNotMatch(doc.body.textContent, /Khoản hoàn chưa được chuyển tới tài khoản hiện tại|Vui lòng cung cấp lại tài khoản/)
+  assert.equal(doc.querySelector('.alert-banner'), null)
+  assert.equal(doc.querySelector('#refund-bank'), null)
+}
+
+test('#200: tra lại đơn hủy hoặc hoàn tác không có khoản hoàn', async () => {
+  await kiemTrangHuy([
+    [{ booking_code: 'BK-200-HUY', status: 'da_huy', deposit_paid: 0, refund_amount: 0 }, 'Đơn đã kết thúc.'],
+    [{ booking_code: 'BK-200-UNDO', status: 'da_hoan_tac', deposit_paid: 0, refund_amount: 0 }, 'Đơn đã được hoàn tác.'],
+  ], (doc, [booking, heading]) => {
+    kiemThongBaoKhongHoan(doc, heading)
+    const summary = doc.querySelector('.cancellation-summary-card')
+    const badge = summary.querySelector('.summary-badge')
+    if (booking.status === 'da_hoan_tac') {
+      assert.equal(Boolean(badge), false, 'Đơn hoàn tác 0 đồng không hiện nhãn Không hoàn cọc')
+    } else {
+      assert.match(badge.textContent, /Không hoàn cọc/)
+    }
+  })
+})
+
+test('#200: RPC xác nhận hủy và trả khoản hoàn 0 đồng', async () => {
+  const calls = await huyQuaTrang({
+    booking_code: 'BK-200-CONFIRM', status: 'cho_thanh_toan', deposit_paid: 0, total_price: 3000000,
+    check_in: ngayXa, check_out: ngayXa, room_id: 'nook1',
+  }, (doc) => kiemThongBaoKhongHoan(doc, 'Đơn đã kết thúc.'))
+  assert.equal(calls.length, 1)
+})
+
+test('#200: giữ banner và form đúng ở các trạng thái có khoản hoàn', async () => {
+  const booking = { status: 'da_huy', deposit_paid: 900000, refund_amount: 900000 }
+  await kiemTrangHuy([
+    [{ ...booking, booking_code: 'BK-200-WAIT' }, 'Khoản hoàn chưa được chuyển tới tài khoản hiện tại.', true],
+    [{ ...booking, booking_code: 'BK-200-ACCOUNT', refund_status: 'da_tiep_nhan_tai_khoan' }, 'Đã tiếp nhận thông tin tài khoản nhận hoàn mới.', false],
+    [{ ...booking, booking_code: 'BK-200-PAID', refund_status: 'da_hoan_tien' }, 'Khoản hoàn cọc đã được chuyển thành công.', false],
+  ], (doc, [, title, showForm]) => {
+    assert.equal(doc.querySelector('.alert-title')?.textContent, title)
+    assert.equal(Boolean(doc.querySelector('#refund-bank')), showForm)
+  })
+})
