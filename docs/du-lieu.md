@@ -234,6 +234,7 @@ Bảng quyền mô tả trạng thái sau khi áp đủ migration tới bước 
 - PR #114 đã gom cấu hình Supabase: `App.jsx` dùng `guestBookingClient` và biến Vite, không còn URL/key ghi cứng. Vẫn cần kiểm cấu hình FE/Node trỏ cùng dự án ở từng môi trường.
 - Mặc định CSDL `status = 'da_dat'` khác giá trị repository ghi khi tạo (`cho_thanh_toan`); bản ghi INSERT thiếu `status` trực tiếp vào bảng sẽ vào thẳng `da_dat`. RPC `create_booking_hold` (`20261128_booking_guest_rpc.sql`) luôn tạo đơn ở trạng thái `cho_thanh_toan`, tự tính `total_price` và tiền cọc từ `rooms.price` cùng phụ thu BR-03 theo từng phòng (bỏ qua giá client gửi), khóa và kiểm giao ngày mọi phòng trong `room_ids`, kiểm `rooms.fetched_at` <= 1 giờ. PR phần CSDL của #132 đã bổ sung RPC và sửa `DatPhongUseCase.datPhong` tính phụ thu BR-03 theo từng phòng khớp `guest-pricing.js`; PR UI #190 đã chuyển các thao tác khách sang RPC, còn bước 20 bỏ policy mở trên `bookings`.
 - **C16 / #173.** Bucket riêng tư `booking-receipts` giới hạn một biên nhận hiện hành mỗi đơn, tối đa 10.485.760 byte (10 MB), MIME JPG/PNG/PDF. Trong thời gian giữ chỗ, tệp hợp lệ mới thay nội dung tại cùng đường dẫn qua Storage upsert. Khi đã gửi quản lý đối chiếu, khóa biên nhận theo #129.
+- **#206.** Trên production tồn tại ba hàm không có trong kho (`public.validate_booking_claim()`, `public.release_booking_claims()`, `public.log_initial_booking()`), chưa rõ nguồn gốc (#170 A3 ghi chú 2, #180 mục 4.5); cả ba là hàm trigger nhưng không gắn trigger nào và các bảng được tham chiếu trong thân hàm không tồn tại. Migration `20261201_thu_hoi_ham_la.sql` thu hồi `EXECUTE` của `PUBLIC`/`anon`/`authenticated` và cố định `search_path = ''`, không xóa hay đổi thân hàm; `service_role` vẫn giữ `EXECUTE`.
 
 ## 9. Di trú
 
@@ -263,6 +264,7 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 22. `migrations/20261130_rooms_select_grant.sql` (#192, sau bước 14; chỉ cấp `SELECT` trên `rooms` cho `anon`, `authenticated`, không cấp quyền ghi)
 23. `migrations/20261130_rooms_revoke_write.sql` (#192, sau bước 22; thu hồi `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` trên `rooms` của `anon`, `authenticated` để REST từ chối ghi bằng 42501 thay vì trả 200 với 0 dòng; `sync_rooms_snapshot` là `security definer` nên không bị ảnh hưởng)
 24. `migrations/20261130_guest_undo_refund_details.sql` (#193, PR #199, sau bước 19 và bước 21 của PR #197). Áp hai migration RPC theo đúng thứ tự bước 21 rồi bước 24 để giữ `has_receipt` kiểu boolean và bổ sung `additional_paid`, `refund_deduction_reason` cho đơn hoàn tác. RPC tiếp tục ẩn đường dẫn biên nhận và không đổi cách tính tiền hoàn.
+25. `migrations/20261201_thu_hoi_ham_la.sql` (#206, độc lập với các bước khác; chỉ tác động khi ba hàm `validate_booking_claim`, `release_booking_claims`, `log_initial_booking` tồn tại, không có thì không làm gì; thu hồi `EXECUTE` của `PUBLIC`/`anon`/`authenticated`, cố định `search_path = ''`, không drop, không đổi thân hàm).
 
 ### Kiểm đồng bộ phòng sau bước 16 và trước bước 18
 
