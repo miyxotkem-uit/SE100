@@ -44,7 +44,7 @@ Hỏi lại nếu: <chỗ chưa rõ thì dừng và hỏi>
 
 ## Kiến trúc
 
-Phụ trách: N02-A. Đối chiếu [ADR-0001](adr/0001-monolith-phan-tang-tren-supabase.md), [C4 context](diagrams/c4-context.mmd), [C4 container](diagrams/c4-container.mmd) và [thiết kế dữ liệu](docs/du-lieu.md). ADR-0001 vẫn là bản đề xuất của cùng quyết định kiến trúc, không tạo ADR mới cho việc gộp tài liệu.
+Phụ trách: N02-A. Đối chiếu [ADR-0001](adr/0001-monolith-phan-tang-tren-supabase.md), [C4 context](diagrams/c4-context.mmd), [C4 container](diagrams/c4-container.mmd) và [thiết kế dữ liệu](docs/du-lieu.md). ADR-0001 đã được chấp nhận ngày 03/12/2026, kèm quyết định C12 (giữ `@nestjs/common` và chưa tách Entity trong `src/domain/`). Không tạo ADR mới cho việc gộp tài liệu.
 
 ### Phân tầng và đường chạy thực tế
 
