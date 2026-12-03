@@ -217,6 +217,10 @@ classDiagram
     +handleAccountSubmit(formData)
   }
 
+  class BookingLookupPage {
+    +lookup(credentials)
+  }
+
   class Supabase {
     +get_booking_for_guest(p_booking_code, p_guest_phone)
     +undo_completed_booking(p_booking_id, p_reason)
@@ -257,6 +261,7 @@ classDiagram
   HuyPhongRepository ..|> IHuyPhongRepository
   HuyPhongRepository --> Supabase : truy vấn CSDL
   CancellationPage --> Supabase : cập nhật tài khoản hoàn
+  BookingLookupPage --> Supabase : tra đơn bằng mã + SĐT
 
   DanhGiaRepository --> Supabase : truy vấn CSDL
   ReviewPage --> createReviewOperations : xem và gửi đánh giá
