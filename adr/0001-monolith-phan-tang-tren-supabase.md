@@ -2,9 +2,11 @@
 
 **Ngày:** 2026-11-03
 
-**Trạng thái:** đề xuất
+**Trạng thái:** chấp nhận (03/12/2026, N02-A; kèm quyết định C12 tại [#170](https://github.com/uit-se100-2026-hk1/se100-N02/issues/170#issuecomment-7091645085), xem mục "Bổ sung 03/12/2026")
 
 **Cập nhật đối chiếu:** N02-A, 12/11/2026. Giữ quyết định A và số ADR của bản đề xuất; bổ sung hiện trạng đánh giá/TD-02 và liên kết C4 khi gộp hai nhánh tài liệu. Đây không phải một quyết định thay thế cần ADR-0003.
+
+**Cập nhật 03/12/2026:** N02-A chuyển trạng thái sang chấp nhận cho Gói 6. Hai bổ sung bên dưới ghi nơi triển khai website chính (A1, #167) và việc giữ cấu trúc `src/domain/` hiện tại (C12, #170). Quyết định A giữ nguyên.
 
 ## Bối cảnh
 
@@ -29,7 +31,7 @@ Ràng buộc: NFR-04 nhắm 100 CCU trên kiến trúc nguyên khối, một CSD
 
 ## Quyết định
 
-Giữ đề xuất chọn **A**: ghi nhận kiến trúc đang chạy, chưa thêm server API riêng, giữ được test luật không cần CSDL và bảo vệ thêm ở RLS/trigger/RPC. Chấp nhận cái mất là còn đường UI trực tiếp song song app/repository, cần giữ luật đồng bộ và policy `bookings` còn rộng. BR-04/NFR-05: migration `20261118_booking_no_overlap.sql` (PR #137) chặn trùng lịch ở CSDL theo phòng chính `room_id`; các phòng còn lại trong `room_ids` của combo chưa được CSDL chặn, chờ RPC ở #132. Trigger hạn mức SĐT của TD-02 không thay bảo vệ đó. Các điểm này ghi ở `docs/du-lieu.md` mục 5, 6, 8. Trạng thái ADR vẫn là đề xuất để nhóm review, không ghi thay một quyết định chấp nhận chưa được xác nhận.
+Giữ đề xuất chọn **A**: ghi nhận kiến trúc đang chạy, chưa thêm server API riêng, giữ được test luật không cần CSDL và bảo vệ thêm ở RLS/trigger/RPC. Chấp nhận cái mất là còn đường UI trực tiếp song song app/repository, cần giữ luật đồng bộ và policy `bookings` còn rộng. BR-04/NFR-05: migration `20261118_booking_no_overlap.sql` (PR #137) chặn trùng lịch ở CSDL theo phòng chính `room_id`; các phòng còn lại trong `room_ids` của combo chưa được CSDL chặn, chờ RPC ở #132. Trigger hạn mức SĐT của TD-02 không thay bảo vệ đó. Các điểm này ghi ở `docs/du-lieu.md` mục 5, 6, 8. Ngày 03/12/2026 N02-A chuyển ADR sang chấp nhận, cùng các đánh đổi của mục C12 bên dưới.
 
 ## Hệ quả
 
@@ -66,3 +68,20 @@ Bản deploy đầu là build của `main` `e29c5b2`.
 - `src/ui/public/_redirects` (`/* /index.html 200`) trả `index.html` cho đường dẫn lạ trên Netlify, giữ hành vi SPA mặc định của Cloudflare Pages. Cloudflare Pages cũng đọc `_redirects`; luật này chỉ lặp lại [hành vi SPA mặc định của Pages](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering) nhưng chưa được kiểm trên Pages, nên khi rollback phải mở thử `/` và `/abc` trên `pages.dev`.
 - Dự án Cloudflare Pages cũ (`https://homestay-se100.pages.dev/`) giữ nguyên để rollback, không dùng làm bản chạy nộp. Rollback: đổi dòng `Bản chạy:` của README và `VITE_MAIN_SITE_URL` trong `ci.yml` về URL đó; mục URL của `kiem_moc` M5 sẽ lại trả 403.
 - Nếu sau này có tên miền riêng, hoặc Netlify kết nối được kho để tự deploy, ghi lại vào mục này.
+
+## Bổ sung 03/12/2026 — giữ cấu trúc `src/domain/` hiện tại: chưa tách Entity, còn `@nestjs/common` (C12, #170)
+
+**Bối cảnh.** Review chéo của N03 ([#150](https://github.com/uit-se100-2026-hk1/se100-N02/issues/150), phát hiện 4b) đề xuất tách Entity (ví dụ `DonDatPhong`, `Phong`) và bỏ phụ thuộc `@nestjs/common` khỏi `src/domain/`. Trên `main` `c3b4a84`, ba tệp domain còn import `@nestjs/common`: `luat-dat-phong.module.ts` (`Module`), `luat-dat-phong.service.ts` và `luat-quan-ly.service.ts` (`Injectable`). `src/app/dat-phong.service.ts`, `src/infra/xuLyDonQuaHan.js`, bốn test trong `tests/luat/` (BR02, BR03, BR04, UC01) và tám test trong `tests/khac/` dùng hai service này. Kho chưa có server NestJS; không có container NestJS nào chạy, decorator không đổi hành vi nghiệp vụ. Phần luật cần dùng trong trình duyệt đã tách sang module không phụ thuộc framework, như `luat-quan-ly.core.ts`. Gói 6 đóng băng mã từ 06/12/2026, và agent không được sửa `tests/luat/`.
+
+| Phương án | Được | Mất |
+|---|---|---|
+| **Giữ cấu trúc hiện tại trong Gói 6** | Không đổi use case, repository hay test ở gói cuối; `tests/luat/` giữ nguyên; không thêm rủi ro hồi quy trước khi đóng băng | Domain còn phụ thuộc một framework không dùng khi chạy; chưa có Entity như đề xuất của N03; phát hiện 4b không được ghi là đã sửa |
+| Bỏ `@nestjs/common`, giữ service dạng lớp thường | Domain không còn phụ thuộc framework; ít tệp phải đổi | Phải đổi ba tệp domain, `src/app/`, `xuLyDonQuaHan.js` và các test dùng `Module`/DI; nếu chữ ký thay đổi thì đụng `tests/luat/`, phần do người viết |
+| Tách Entity và bỏ `@nestjs/common` | Đúng đề xuất N03; mô hình lớp rõ hơn | Đổi rộng domain, use case, repository, sơ đồ lớp và test; không kịp nghiệm thu lại trước 06/12/2026 |
+
+**Quyết định.** Chọn giữ cấu trúc hiện tại trong Gói 6, theo C12 do N02-A chốt ngày 23/11/2026. Lý do: gói cuối ưu tiên nghiệm thu các phiếu và luồng đã có, tránh đổi rộng mã và test ngay trước khi đóng băng. Chấp nhận các mất sau: domain còn phụ thuộc `@nestjs/common` và chưa có Entity.
+
+**Hệ quả.**
+- Báo cáo và phản hồi review chéo ghi 4b là "giữ theo C12", không ghi là đã sửa.
+- Từ nay không được: thêm import framework mới vào `src/domain/` ngoài ba tệp trên; đưa ba tệp này vào bundle trình duyệt. Luật dùng chung cho UI vẫn đặt ở module không phụ thuộc framework (`*.core.ts`, `chinh-sach-dat-phong.ts`).
+- Nếu sau này đổi ý: bỏ `@nestjs/common` trước (ba tệp domain và các nơi khởi tạo service), rồi mới tách Entity. Cả hai bước cần người viết test duyệt thay đổi ở `tests/luat/`, và phải cập nhật `diagrams/class.mmd` cùng `docs/mo-hinh-lop.md`.

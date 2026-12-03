@@ -44,7 +44,7 @@ Hỏi lại nếu: <chỗ chưa rõ thì dừng và hỏi>
 
 ## Kiến trúc
 
-Phụ trách: N02-A. Đối chiếu [ADR-0001](adr/0001-monolith-phan-tang-tren-supabase.md), [C4 context](diagrams/c4-context.mmd), [C4 container](diagrams/c4-container.mmd) và [thiết kế dữ liệu](docs/du-lieu.md). ADR-0001 vẫn là bản đề xuất của cùng quyết định kiến trúc, không tạo ADR mới cho việc gộp tài liệu.
+Phụ trách: N02-A. Đối chiếu [ADR-0001](adr/0001-monolith-phan-tang-tren-supabase.md), [C4 context](diagrams/c4-context.mmd), [C4 container](diagrams/c4-container.mmd) và [thiết kế dữ liệu](docs/du-lieu.md). ADR-0001 đã được chấp nhận ngày 03/12/2026, kèm quyết định C12 (giữ `@nestjs/common` và chưa tách Entity trong `src/domain/`). Không tạo ADR mới cho việc gộp tài liệu.
 
 ### Phân tầng và đường chạy thực tế
 
@@ -72,6 +72,7 @@ Các mục dưới là ràng buộc theo đặc tả và hướng phát triển 
 - Không tin `localStorage`/`sessionStorage`, tham số URL hay cờ preview như bằng chứng quyền. Giữ bước xác minh phiên qua Auth trong `staff-client.js` và `manager-repository.js`, cùng bảo vệ RLS/trigger/RPC.
 - Không thêm lời gọi Supabase rải rác trong page/component mới; dùng adapter UI tương ứng. `CancellationPage.jsx` là ngoại lệ **đang có** với lệnh đọc/PATCH `bookings` trực tiếp, không phải mẫu để thêm đường ghi mới; khi đổi luật hủy/hoàn phải kiểm đường này. Luồng đánh giá phải qua `review-rpc.js` hoặc `DanhGiaRepository` gọi RPC, không mở quyền đọc/ghi trực tiếp `reviews` hoặc `review_invitations` để vượt kiểm token.
 - Không đưa module dùng `node:crypto`, `process.env` hoặc Supabase SDK phía Node vào bundle trình duyệt. Giữ luật dùng chung ở module tương thích môi trường của nơi gọi.
+- Không thêm import framework (`@nestjs/*` hay framework khác) vào `src/domain/` ngoài ba tệp đang có theo C12 của ADR-0001: `luat-dat-phong.module.ts`, `luat-dat-phong.service.ts`, `luat-quan-ly.service.ts`. Không đưa ba tệp này vào bundle trình duyệt; luật UI cần dùng đặt ở module không phụ thuộc framework (`*.core.ts`, `chinh-sach-dat-phong.ts`).
 - Không sửa migration đã được áp dụng để đổi lịch sử; thêm migration mới. Không đổi schema mà bỏ qua đường REST trực tiếp trong UI hoặc đường app/repository; cả hai phải được đối chiếu khi thay luật ghi dữ liệu.
 - Không thêm trạng thái hoặc luật ngoài đặc tả; không ghi scheduler, VNPAY, email/SMS, thiết bị Smart Lock hay TD-02 là đã chạy trên main khi chưa có mã/cấu hình và bằng chứng tương ứng.
 - Không thêm thư viện hay thay cấu trúc triển khai mà chưa ghi lý do và đánh đổi trong ADR phù hợp.
