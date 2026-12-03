@@ -94,4 +94,20 @@ Nhóm rút ra hai cách kiểm: đối chiếu sơ đồ với đường chạy 
 
 ## Phụ lục. Phản tỉnh cá nhân
 
-<!-- điền: mỗi thành viên vài dòng, ghi mã của mình, do chính người đó viết, không dùng agent -->
+Mỗi thành viên tự viết đoạn của mình, không dùng agent (AGENTS.md quy tắc 6). Viết xong thì xoá dòng giữ chỗ trong đoạn của mình.
+
+### N02-A
+
+<!-- điền: N02-A tự viết vài dòng: (1) vai trò và việc chính trong cả đồ án (Gói 1–6), trỏ issue/PR; (2) một việc làm tốt và vì sao; (3) một sai sót hoặc việc phải làm lại, nguyên nhân; (4) đã kiểm kết quả agent thế nào, lần nào phát hiện agent sai; (5) lần sau sẽ làm khác điều gì -->
+
+### N02-B
+
+<!-- điền: N02-B tự viết vài dòng: (1) vai trò và việc chính trong cả đồ án (Gói 1–6), trỏ issue/PR; (2) một việc làm tốt và vì sao; (3) một sai sót hoặc việc phải làm lại, nguyên nhân; (4) đã kiểm kết quả agent thế nào, lần nào phát hiện agent sai; (5) lần sau sẽ làm khác điều gì -->
+
+### N02-C
+
+- **(1) Vai trò và việc chính:** Nhóm trưởng phụ trách điều phối, chất lượng, CI/triển khai và quy trình CSDL (`A3`). Chủ trì rà soát tồn đọng, mở lại các issue đóng sớm đầu Gói 6, cùng nhóm chốt 16 câu `C1–C16` (chốt C8, C9, C11, cùng N02-B chốt C6), giữ kỷ luật review chéo và làm đầu mối áp migration lên CSDL thật (#180). Các phần việc kỹ thuật chính gồm bật CI riêng & chuyển Netlify (PR #178), tác vụ nền và RPC CSDL (PR #182, #186), xử lý quyền/hàm trên CSDL (PR #196, #207) và chủ trì nghiệm thu việc 17 trên Supabase thử.
+- **(2) Việc làm tốt:** Ngay đầu Gói 6 (23/11) đã gom toàn bộ tồn đọng để mở lại các issue đóng sớm, cùng nhóm chốt dứt điểm `C1–C16` rõ người quyết và việc bị chặn, đồng thời chuẩn hóa quy trình `A3` (#180) tập trung một đầu mối áp migration lên CSDL thật nên không bị giẫm chân hay lệch thứ tự. Nhờ giữ thói quen kiểm chứng thực tế trên Supabase thử bằng JWT và PGlite, ở PR #196 phát hiện `PATCH`/`DELETE` trả HTTP 200 (0 dòng) để thu hồi luôn quyền ghi `rooms` về `401`/`403`, còn PR #207 khảo sát kỹ chữ ký và API Logs 7 ngày nên đạt ngay vòng 1.
+- **(3) Sai sót / việc phải làm lại:** Ở Gói 4–5, việc kiểm soát điều kiện đóng issue và merge chưa chặt: từng để PR #137 merge khi còn yêu cầu sửa, PR #161 (#160) merge nhầm nhánh đã vào `main` (#159) nên phải làm lại ở PR #177, và đóng #117 khi #131/#132 chưa xong nên phải mở lại ở Gói 6. Sang Gói 6, có lúc chốt phạm vi giữa chừng chưa dứt điểm dẫn đến tách nhầm PR #179 (phải gộp lại vào #178), PR #185 sửa 2 vòng theo review vì sơ đồ chưa khớp câu SQL, và khi chạy UI local ngày 01/12 bị biến shell đè `.env.local` làm gửi nhầm một số lệnh đọc/đăng nhập sang CSDL thật.
+- **(4) Kiểm kết quả agent & lần phát hiện sai:** Kiểm bằng đọc toàn bộ diff, chạy test offline (`td02-offline.cjs`), PGlite, `kiem_moc.py`, render `mmdc` và thử trực tiếp trên Supabase thử. Đã bắt được agent vẽ thiếu thuộc tính/quan hệ trong `class.mmd` (PR #119), bỏ sót đơn `cho_thanh_toan` quá 15 phút đã có `receipt_url` trong `get_rooms_availability` và tự đặt `p_deposit_percent DEFAULT 30` trái tài liệu (PR #186), cũng như lỗi `participant DB` trong `seq-hoan-tac.mmd` (PR #203).
+- **(5) Lần sau sẽ làm khác:** Siết kỷ luật điều phối ngay từ các gói đầu: chỉ cho đóng issue và merge khi đã có đủ bằng chứng nghiệm thu và xác nhận của người review trên đúng nhánh đích; đôn đốc chia đều các mốc nghiệm thu, đo trùng lặp và bàn giao từ giữa gói thay vì dồn về cuối; khi giao việc cho agent thì yêu cầu đối chiếu nguyên văn điều kiện SQL/tài liệu ngay vòng 1 và dọn biến môi trường shell trước khi chạy thử UI local.
