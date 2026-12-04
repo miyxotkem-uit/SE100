@@ -2,7 +2,7 @@
 
 **Nhóm N02 · Quản lý homestay vài phòng · N02-A, N02-B, N02-C**
 
-Bản thảo cập nhật ngày 03/12/2026. Commit và URL bản nộp sẽ được xác nhận khi nghiệm thu Gói 6. [#170](https://github.com/uit-se100-2026-hk1/se100-N02/issues/170)
+Bản thảo cập nhật ngày 04/12/2026. Commit và URL bản nộp sẽ được xác nhận khi nghiệm thu Gói 6. [#170](https://github.com/uit-se100-2026-hk1/se100-N02/issues/170)
 
 ## 1. Hệ thống cuối và mức đạt yêu cầu
 
@@ -44,12 +44,14 @@ N02-B đề xuất, N02-A xác nhận phạm vi FR-13 ngày 01/12/2026. [Quyết
 
 ## 2. Vòng 1 và vòng 3 so với nhau
 
-| Phép đo         | Tổng dòng | Khối trùng |    Tỷ lệ |
-| --------------- | --------: | ---------: | -------: |
-| Vòng 1, tuần 3  |     6.741 |         27 |    3,96% |
-| Vòng 3, tuần 13 |  Chờ #169 |   Chờ #169 | Chờ #169 |
+| Phép đo         | Commit    | Tổng dòng | Dòng trùng | Khối trùng | Tỷ lệ |
+| --------------- | --------- | --------: | ---------: | ---------: | ----: |
+| Vòng 1, tuần 3  | `6f1e736` |     6.741 |        267 |         27 | 3,96% |
+| Vòng 3, tuần 13 | `c3b4a84` |    22.155 |      1.832 |        161 | 8,27% |
 
-Vòng 1 ghi nhận một khối lặp giữa BookingPage và PaymentPage. N02-C đo vòng 3 sau mốc đóng băng mã 06/12. Khi có kết quả, đối chiếu chênh lệch tổng dòng, tỷ lệ và phạm vi quét. [Số liệu vòng 1](../docs/trung-lap.md) · [#169](https://github.com/uit-se100-2026-hk1/se100-N02/issues/169)
+Hai lần đo dùng cùng lệnh `npx -y jscpd src --min-tokens 30 --reporters console` (`jscpd` 5.4.3), cùng phạm vi `src/`. Lệnh này tái lập đúng số vòng 1 trên `6f1e736`. N02-C đo vòng 3 ngày 03/12 trên `c3b4a84`; từ commit đó đến `main` hiện tại không có commit nào sửa `src/`, nên số đo giữ nguyên tại mốc đóng băng. Nếu `src/` đổi trước khi gắn `goi-6` thì đo lại theo E3.
+
+Tỷ lệ tăng từ 3,96% lên 8,27% trong khi mã quét được tăng khoảng 3,3 lần. Vòng 1 chỉ có một khối lặp giữa BookingPage và PaymentPage. Ở vòng 3, hai nguồn chiếm phần lớn: SQL migration trùng 548 dòng vì quy tắc không sửa migration đã áp dụng buộc mỗi lần đổi hàm phải định nghĩa lại cả hàm (khối lớn nhất là `get_booking_for_guest`); cổng nhân viên và cổng quản lý chiếm 393 trong 444 dòng JSX trùng vì cổng quản lý được dựng từ khung cổng nhân viên (PR #76, #78, #84). [Đo và giải thích tuần 13](../docs/trung-lap.md) · [#169](https://github.com/uit-se100-2026-hk1/se100-N02/issues/169)
 
 ### Ba phiếu thay đổi
 
