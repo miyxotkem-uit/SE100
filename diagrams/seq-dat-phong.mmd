@@ -10,6 +10,7 @@ participant kiemTraTaoDonTheoHanMuc
 participant danhGiaTuoiDuLieuPhong
 participant PhongRepository
 participant DatPhongRepository
+participant BookingLookupPage
 participant Supabase
 
 KhachHang->>DatPhongUseCase: timKiemPhongTrong(req)
@@ -84,6 +85,16 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
         DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, cho_duyet_coc, receipt_url và receipt_upload_id, cho_thanh_toan)
         Note over DatPhongUseCase,Supabase: deposit_paid = 0, nhân viên/quản lý đọc biên nhận bằng liên kết ký 300 giây.
         DatPhongUseCase-->>KhachHang: Đã đặt, chờ duyệt, không áp dụng hạn 15 phút
+        Note over KhachHang,BookingLookupPage: FR-04 (#171): nút "Xem thông tin đơn" mở #tra-cuu-don, điền sẵn mã đơn và SĐT vừa đặt.<br/>Khách cũng tự mở trang và nhập. Tải lại trang thì đọc lại cặp này từ sessionStorage.
+        KhachHang->>BookingLookupPage: lookup(credentials)
+        BookingLookupPage->>Supabase: get_booking_for_guest(p_booking_code, p_guest_phone)
+        alt Đúng cặp mã đơn + SĐT
+            Supabase-->>BookingLookupPage: 1 dòng: status, check_in, check_out, room_id, room_ids, total_price, deposit_paid, has_receipt
+            BookingLookupPage-->>KhachHang: Chi tiết đơn, "Chờ duyệt cọc", "Đã gửi biên nhận"
+        else Sai mã hoặc SĐT
+            Supabase-->>BookingLookupPage: 0 dòng
+            BookingLookupPage-->>KhachHang: "Không tìm thấy đơn", không lộ trường nào của đơn khác
+        end
         ChuNha->>DatPhongUseCase: duyetCoc(bookingCode, hopLe)
         alt Biên nhận hợp lệ
             DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, da_dat, tienDaDoiChieu, cho_duyet_coc)
