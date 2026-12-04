@@ -47,11 +47,11 @@ N02-B đề xuất, N02-A xác nhận phạm vi FR-13 ngày 01/12/2026. [Quyết
 | Phép đo         | Commit    | Tổng dòng | Dòng trùng | Khối trùng | Tỷ lệ |
 | --------------- | --------- | --------: | ---------: | ---------: | ----: |
 | Vòng 1, tuần 3  | `6f1e736` |     6.741 |        267 |         27 | 3,96% |
-| Vòng 3, tuần 13 | `c3b4a84` |    22.155 |      1.832 |        161 | 8,27% |
+| Vòng 3, tuần 13 | `031d1dc` |    22.155 |      1.832 |        161 | 8,27% |
 
-Hai lần đo dùng cùng lệnh `npx -y jscpd src --min-tokens 30 --reporters console` (`jscpd` 5.4.3), cùng phạm vi `src/`. Lệnh này tái lập đúng số vòng 1 trên `6f1e736`. N02-C đo vòng 3 ngày 03/12 trên `c3b4a84`; từ commit đó đến `main` hiện tại không có commit nào sửa `src/`, nên số đo giữ nguyên tại mốc đóng băng. Nếu `src/` đổi trước khi gắn `goi-6` thì đo lại theo E3.
+Hai lần đo dùng cùng lệnh `npx -y jscpd src --min-tokens 30 --reporters console`, cùng phạm vi `src/`, không có tệp cấu hình hay thư mục loại trừ. Lệnh này tái lập đúng số vòng 1 trên `6f1e736` bằng `jscpd` 5.4.1 và 5.4.3. N02-C đo vòng 3 ngày 04/12 trên `main` `031d1dc` bằng 5.4.3, trước mốc đóng băng 06/12 vì `src/` không đổi từ `c3b4a84` (đo thử 03/12, cùng số) và không còn PR mã nào mở. Ngày 12/12 N02-C chạy `git diff --stat 031d1dc goi-6 -- src/`; nếu có thay đổi thì đo lại trên `goi-6` và sửa bảng này (E3). [PR #213](https://github.com/uit-se100-2026-hk1/se100-N02/pull/213)
 
-Tỷ lệ tăng từ 3,96% lên 8,27% trong khi mã quét được tăng khoảng 3,3 lần. Vòng 1 chỉ có một khối lặp giữa BookingPage và PaymentPage. Ở vòng 3, hai nguồn chiếm phần lớn: SQL migration trùng 548 dòng vì quy tắc không sửa migration đã áp dụng buộc mỗi lần đổi hàm phải định nghĩa lại cả hàm (khối lớn nhất là `get_booking_for_guest`); cổng nhân viên và cổng quản lý chiếm 393 trong 444 dòng JSX trùng vì cổng quản lý được dựng từ khung cổng nhân viên (PR #76, #78, #84). [Đo và giải thích tuần 13](../docs/trung-lap.md) · [#169](https://github.com/uit-se100-2026-hk1/se100-N02/issues/169)
+Tỷ lệ tăng từ 3,96% lên 8,27% trong khi mã quét được tăng khoảng 3,3 lần. Vòng 1 chỉ có một khối lặp giữa BookingPage và PaymentPage. Ở vòng 3, ba nguồn gộp lại 1.391 trong 1.832 dòng trùng (khoảng 76%): SQL migration trùng 548 dòng vì quy tắc không sửa migration đã áp dụng buộc mỗi lần đổi hàm phải định nghĩa lại cả hàm (khối lớn nhất là `get_booking_for_guest`); cổng nhân viên và cổng quản lý chiếm 393 trong 444 dòng JSX trùng vì cổng quản lý được dựng từ khung cổng nhân viên (PR #76, #78, #84); CSS trùng 450 dòng, phần lớn ở nhóm màn hủy phòng (253 dòng, mỗi component lặp lại cùng kiểu thẻ, ô nhập, nút) và trang khách (172 dòng). [Đo và giải thích tuần 13](../docs/trung-lap.md) · [#169](https://github.com/uit-se100-2026-hk1/se100-N02/issues/169)
 
 ### Ba phiếu thay đổi
 
