@@ -221,12 +221,30 @@ classDiagram
     +RoomResultsPage(search, onSearch, onBook, focusBookingAction, onFocusRestored)
   }
 
+  class App {
+    +confirmBooking(details)
+    +finishPayment(expiryOnly)
+  }
+
+  class guestBookingClient {
+    +findPendingHold(code, phone)
+    +findSubmittedReceipt(code, receiptPath, uploadId, phone)
+    +uploadReceipt(code, file, path, uploadId)
+    +save(record, options)
+    +cancelHold(code, phone)
+    +rpc(name, params, signal)
+  }
+
   class BookingLookupPage {
     +lookup(credentials)
   }
 
   class Supabase {
     +get_rooms_availability(p_check_in, p_check_out)
+    +get_guest_booking_attempt(p_booking_code, p_guest_phone, p_receipt_url, p_receipt_upload_id)
+    +create_booking_hold(p_rooms, p_check_in, p_check_out, p_guest_name, p_guest_phone, p_guest_email, p_deposit_percent, p_guest_note, p_payment_method, p_benefit, p_admin_override_code, p_booking_code)
+    +update_guest_booking_hold(p_booking_code, p_guest_phone, p_guest_name, p_guest_email, p_guest_note, p_room_ids, p_check_in, p_check_out, p_guests_count)
+    +submit_guest_booking_receipt(p_booking_code, p_guest_phone, p_receipt_url, p_receipt_upload_id, p_deposit_percent, p_benefit)
     +get_booking_for_guest(p_booking_code, p_guest_phone)
     +undo_completed_booking(p_booking_id, p_reason)
     +set_booking_undo_window(p_window_days)
@@ -267,6 +285,8 @@ classDiagram
   HuyPhongRepository --> Supabase : truy vấn CSDL
   CancellationPage --> Supabase : cập nhật tài khoản hoàn
   RoomResultsPage --> Supabase : tìm phòng theo ngày qua guestBookingClient.rpc
+  App --> guestBookingClient : giữ chỗ, sửa đơn, gửi biên nhận
+  guestBookingClient --> Supabase : RPC khách và Storage
   BookingLookupPage --> Supabase : tra đơn bằng mã + SĐT
 
   DanhGiaRepository --> Supabase : truy vấn CSDL

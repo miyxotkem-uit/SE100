@@ -20,7 +20,7 @@ Rel(homestay, phong_ngoai, "Đọc phòng để đồng bộ bản sao", "API / 
 
 %% Phạm vi: kiến trúc đang mô tả trong ADR-0001; ngày đối chiếu ghi tại ADR.
 %% TD-02 đã ghép qua PR 116: quản lý cấp mã duyệt, CSDL kiểm hạn mức khi ghi đơn.
-%% Chuyển khoản được quản lý đối chiếu thủ công; VNPAY là mô phỏng.
+%% Chuyển khoản được quản lý đối chiếu thủ công; VNPAY mô phỏng đã tắt trên bản chính theo C7, UI chỉ cho chuyển khoản.
 %% TD-07 đã có mã đồng bộ (dongBoPhong.js chạy tay, Edge Function dong-bo-phong trên lịch) và bản giả API; pg_cron trong Supabase chạy đồng bộ 15 phút một lần (#131).
 %% Chưa có kết nối API ngân hàng, VNPAY, email/SMS hoặc thiết bị Smart Lock.
 UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")

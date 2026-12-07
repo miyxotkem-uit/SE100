@@ -11,6 +11,8 @@ participant danhGiaTuoiDuLieuPhong
 participant PhongRepository
 participant DatPhongRepository
 participant RoomResultsPage
+participant App
+participant guestBookingClient
 participant BookingLookupPage
 participant Supabase
 
@@ -52,6 +54,40 @@ opt UI cần tình trạng dữ liệu
     KhachHang->>DatPhongUseCase: kiemTraDuLieuPhong(roomIds, hienTai)
     DatPhongUseCase-->>KhachHang: { thoiDiemTai, tuoiMs, conDungDuoc }
 end
+Note over KhachHang,Supabase: Đường UI App.jsx → guestBookingClient.save(record, { create: true }) kiểm rooms_fetched_at và định dạng mã duyệt, rồi gọi RPC create_booking_hold, không ghi REST bookings.<br/>RPC khóa mọi phòng trong room_ids và kiểm rooms.fetched_at <= 1 giờ tại CSDL (20261128_booking_guest_rpc.sql). Trước PR #35;190, UI ghi thẳng bảng bookings qua REST. Từ PR #35;190, UI khách chỉ ghi qua RPC.
+opt Đường web: App.jsx gọi guestBookingClient (guest-booking-client.js), thay cho datPhong(req) bên dưới
+    KhachHang->>App: confirmBooking(details)
+    opt Gửi lại với mã đơn cũ sau lỗi mạng (taoDonMotLan, recoverHold)
+        App->>guestBookingClient: findPendingHold(code, phone)
+        guestBookingClient->>Supabase: get_guest_booking_attempt(p_booking_code, p_guest_phone)
+        Supabase-->>guestBookingClient: Đơn cũ (status, created_at, room_ids, ngày) hoặc null
+        opt Đơn cũ không còn cho_thanh_toan hoặc đã quá 15 phút (App tự kiểm)
+            App-->>KhachHang: "Lượt giữ chỗ trước đã kết thúc", bỏ mã cũ, dừng lượt này, không gọi RPC ghi
+        end
+    end
+    alt Chưa có đơn với mã này
+        App->>guestBookingClient: save(record, options)
+        guestBookingClient->>Supabase: create_booking_hold(p_rooms, p_check_in, p_check_out, p_guest_name, p_guest_phone, p_guest_email, p_deposit_percent, p_guest_note, p_payment_method, p_benefit, p_admin_override_code, p_booking_code)
+        Supabase-->>guestBookingClient: Đơn cho_thanh_toan kèm created_at, giá do CSDL tính
+    else Đơn cũ còn cho_thanh_toan trong 15 phút (khách quay lại sửa, hoặc đơn tìm lại được)
+        alt Phân bổ khách theo phòng đã đổi (App tự kiểm sameAllocation)
+            App-->>KhachHang: "Phân bổ khách theo phòng đã đổi", không gọi update_guest_booking_hold
+        else Giữ nguyên phân bổ khách
+            App->>guestBookingClient: save(record, options)
+            guestBookingClient->>Supabase: update_guest_booking_hold(p_booking_code, p_guest_phone, p_guest_name, p_guest_email, p_guest_note, p_room_ids, p_check_in, p_check_out, p_guests_count)
+            alt Cùng phòng, ngày, số khách và còn hạn
+                Supabase-->>guestBookingClient: Chỉ cập nhật tên, email, ghi chú
+            else Hết 15 phút hoặc không còn cho_thanh_toan
+                Supabase-->>guestBookingClient: BOOKING_HOLD_EXPIRED
+            else Đổi phòng, ngày hoặc số khách
+                Supabase-->>guestBookingClient: BOOKING_HOLD_SCOPE_CHANGED
+            else Tên trống hoặc email sai
+                Supabase-->>guestBookingClient: BOOKING_INVALID_GUEST
+            end
+        end
+    end
+    App-->>KhachHang: Sang bước thanh toán, hoặc báo lỗi và giữ nguyên đơn
+end
 KhachHang->>DatPhongUseCase: datPhong(req)
 DatPhongUseCase->>LuatDatPhongService: kiemTraNgay(ngayNhan, ngayTra, homNay)
 DatPhongUseCase->>PhongRepository: docPhongTheoId(roomId) cho từng phòng
@@ -62,7 +98,6 @@ alt Không có thời điểm tải hoặc bản sao trống
 else Có phòng tải quá 1 giờ
     DatPhongUseCase-->>KhachHang: Lỗi dữ liệu phòng đã cũ hơn 1 giờ, không gọi lưu đơn
 end
-Note over KhachHang,Supabase: Đường UI App.jsx → guestBookingClient.save(record, { create: true }) kiểm rooms_fetched_at và định dạng mã duyệt, rồi gọi RPC create_booking_hold, không ghi REST bookings.<br/>RPC khóa mọi phòng trong room_ids và kiểm rooms.fetched_at <= 1 giờ tại CSDL (20261128_booking_guest_rpc.sql). A7 là giai đoạn tương thích REST trước khi PR #190 chuyển UI sang RPC.
 DatPhongUseCase->>LuatDatPhongService: kiemTraSucChua(soKhach, sucChua)
 DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
 DatPhongUseCase->>chuanHoaSoDienThoai: chuanHoaSoDienThoai(guestPhone)
@@ -102,8 +137,37 @@ alt Thanh toán hoặc tiếp nhận biên nhận trong hạn
         Note over KhachHang,Supabase: UI tải JPG/PNG/PDF tối đa 10 MB vào bucket booking-receipts riêng tư.<br/>Lựa chọn chuyển khoản kèm receiptUploadId của lượt tải hiện hành.<br/>Trigger kiểm tệp, mã lượt tải và hạn giữ.
         DatPhongUseCase->>DatPhongRepository: capNhatTrangThai(bookingCode, cho_duyet_coc, receipt_url và receipt_upload_id, cho_thanh_toan)
         Note over DatPhongUseCase,Supabase: deposit_paid = 0, nhân viên/quản lý đọc biên nhận bằng liên kết ký 300 giây.
+        opt Đường web: App.finishPayment qua guiBienNhanMotLan (booking-submit.js), thay cho capNhatTrangThai ở trên
+            KhachHang->>App: finishPayment(expiryOnly)
+            opt Lượt trước đã gửi lệnh ghi biên nhận (patchStarted)
+                App->>guestBookingClient: findSubmittedReceipt(code, receiptPath, uploadId, phone)
+                guestBookingClient->>Supabase: get_guest_booking_attempt(p_booking_code, p_guest_phone, p_receipt_url, p_receipt_upload_id)
+                Supabase-->>guestBookingClient: Trạng thái đơn nếu CSDL đã nhận đúng lượt tải này, hoặc null
+            end
+            alt CSDL đã nhận đúng lượt tải trước
+                Note over App: guiBienNhanMotLan trả ngay trạng thái này, không tải tệp và không submit lại
+            else Hết 15 phút theo giờ máy khách (hetHan)
+                App-->>KhachHang: Trang hết hạn (expired), không gọi RPC nào
+            else Còn hạn, gửi biên nhận
+                Note over App,guestBookingClient: Lượt trước đã tải xong (uploaded) mà chưa ghi thì bỏ qua bước tải.<br/>patchStarted mà get_guest_booking_attempt trả null thì tải lại.
+                App->>guestBookingClient: uploadReceipt(code, file, path, uploadId)
+                guestBookingClient->>Supabase: Tải tệp vào bucket booking-receipts kèm receipt_upload_id
+                App->>guestBookingClient: save(record, options)
+                guestBookingClient->>Supabase: submit_guest_booking_receipt(p_booking_code, p_guest_phone, p_receipt_url, p_receipt_upload_id, p_deposit_percent, p_benefit)
+                alt Còn cho_thanh_toan trong 15 phút, cọc 30 hoặc 100
+                    Supabase-->>guestBookingClient: cho_duyet_coc, deposit_paid = 0, payment_method = bank
+                else Đúng lượt tải đã gửi trước đó
+                    Supabase-->>guestBookingClient: Trạng thái hiện tại, không ghi lại
+                else Hết 15 phút hoặc không còn cho_thanh_toan
+                    Supabase-->>guestBookingClient: BOOKING_HOLD_EXPIRED
+                else Tỷ lệ cọc hoặc quyền lợi sai
+                    Supabase-->>guestBookingClient: BOOKING_INVALID_DEPOSIT_PERCENT
+                end
+            end
+            Note over KhachHang,App: Có trạng thái đơn thì App chuyển trang: cho_duyet_coc sang pending, da_dat hoặc da_tra_phong sang success, trạng thái khác sang failed.<br/>Lỗi RPC thì báo lỗi ngay trên trang thanh toán.
+        end
         DatPhongUseCase-->>KhachHang: Đã đặt, chờ duyệt, không áp dụng hạn 15 phút
-        Note over KhachHang,BookingLookupPage: FR-04 (#171): nút "Xem thông tin đơn" mở #tra-cuu-don, điền sẵn mã đơn và SĐT vừa đặt.<br/>Khách cũng tự mở trang và nhập. Tải lại trang thì đọc lại cặp này từ sessionStorage.
+        Note over KhachHang,BookingLookupPage: FR-04 (#35;171): nút "Xem thông tin đơn" mở #35;tra-cuu-don, điền sẵn mã đơn và SĐT vừa đặt.<br/>Khách cũng tự mở trang và nhập. Tải lại trang thì đọc lại cặp này từ sessionStorage.
         KhachHang->>BookingLookupPage: lookup(credentials)
         BookingLookupPage->>Supabase: get_booking_for_guest(p_booking_code, p_guest_phone)
         alt Đúng cặp mã đơn + SĐT
