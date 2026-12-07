@@ -81,7 +81,7 @@ Dùng **Node.js 24**, bản `ci.yml` và `kiem-goi.yml` cài, cùng npm đi kèm
    ```
 
 2. Điền hai biến của **project Supabase thử** vào `src/ui/.env.local`. Xin nhóm trưởng (N02-C) quyền vào project thử hoặc hai giá trị này, không dùng project thật.
-   - `VITE_SUPABASE_URL`: URL gốc của project, dạng `https://<id>.supabase.co`, lấy ở Dashboard → Project Settings → Data API (Project URL). Không thêm `/rest/v1/` hay dấu `/` ở cuối: mã tự nối `/rest/v1/...`, dán URL có đuôi đó sẽ thành `/rest/v1/rest/v1/...` và trang không tải được phòng. Đăng nhập nhân viên/quản lý (`/auth/v1/...`) và tải biên nhận, ảnh giấy tờ (`/storage/v1/...`) cũng lỗi theo.
+   - `VITE_SUPABASE_URL`: URL gốc của project, dạng `https://<id>.supabase.co`, lấy ở trang **Data API** của Dashboard (tab Overview), ô **API URL** ("RESTful endpoint"). Ô này có sẵn đuôi `/rest/v1/`: **bỏ `/rest/v1/` và dấu `/` ở cuối** trước khi dán: mã tự nối `/rest/v1/...`, dán URL có đuôi đó sẽ thành `/rest/v1/rest/v1/...` và trang không tải được phòng. Đăng nhập nhân viên/quản lý (`/auth/v1/...`) và tải biên nhận, ảnh giấy tờ (`/storage/v1/...`) cũng lỗi theo.
    - `VITE_SUPABASE_ANON_KEY`: khóa công khai `anon` hoặc `publishable`, lấy ở Project Settings → API Keys. Không dùng khóa `service_role`/`secret`; khóa này chỉ để ở phía Node, ngoài cấu hình Vite.
 
 3. Chạy giao diện:
