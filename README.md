@@ -69,17 +69,28 @@ Test cho luật nghiệp vụ đặt trong `tests/luat/`, tên theo mã luật: 
 
 ### Cài và chạy từ bản clone sạch
 
-Dùng **Node.js 24** theo CI, cùng npm đi kèm Node. Lượt kiểm PR dùng Node 26.3.1 và npm 11.16.0.
+Dùng **Node.js 24**, bản `ci.yml` và `kiem-goi.yml` cài, cùng npm đi kèm Node.
 
-```powershell
-npm ci
-npm ci --prefix src/ui
-Copy-Item .env.example .env
-Copy-Item src/ui/.env.example src/ui/.env.local
-npm --prefix src/ui run dev
-```
+1. Cài và chép cấu hình mẫu:
 
-Điền `VITE_SUPABASE_URL` và `VITE_SUPABASE_ANON_KEY` của project thử vào `src/ui/.env.local` để dùng dữ liệu thật của môi trường thử. Giữ khóa service role ở phía Node, ngoài cấu hình Vite. Mở URL Vite in ra (mặc định `http://localhost:5173/`).
+   ```powershell
+   npm ci
+   npm ci --prefix src/ui
+   Copy-Item .env.example .env
+   Copy-Item src/ui/.env.example src/ui/.env.local
+   ```
+
+2. Điền hai biến của **project Supabase thử** vào `src/ui/.env.local`. Xin nhóm trưởng (N02-C) quyền vào project thử hoặc hai giá trị này, không dùng project thật.
+   - `VITE_SUPABASE_URL`: URL gốc của project, dạng `https://<id>.supabase.co`, lấy ở Dashboard → Project Settings → Data API (Project URL). Không thêm `/rest/v1/` hay dấu `/` ở cuối: mã tự nối `/rest/v1/...`, dán URL có đuôi đó sẽ thành `/rest/v1/rest/v1/...` và trang không tải được phòng. Đăng nhập nhân viên/quản lý (`/auth/v1/...`) và tải biên nhận, ảnh giấy tờ (`/storage/v1/...`) cũng lỗi theo.
+   - `VITE_SUPABASE_ANON_KEY`: khóa công khai `anon` hoặc `publishable`, lấy ở Project Settings → API Keys. Không dùng khóa `service_role`/`secret`; khóa này chỉ để ở phía Node, ngoài cấu hình Vite.
+
+3. Chạy giao diện:
+
+   ```powershell
+   npm --prefix src/ui run dev
+   ```
+
+   Mở URL Vite in ra, `http://127.0.0.1:5173/`. Cổng 5173 cố định: nếu đang bận, Vite báo lỗi chứ không đổi cổng. Sửa `.env.local` sau khi đã chạy thì dừng và chạy lại lệnh này.
 
 - **Khách hàng** mở trang gốc để tìm và đặt phòng; tra đơn hủy theo mã đơn và số điện thoại. Bản chính dùng chuyển khoản có biên nhận. VNPAY mô phỏng đã tắt theo C7.
 - **Nhân viên lễ tân** vào `#staff-login` với tài khoản Supabase Auth có `app_metadata.role = staff`.
