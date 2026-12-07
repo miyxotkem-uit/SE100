@@ -217,11 +217,16 @@ classDiagram
     +handleAccountSubmit(formData)
   }
 
+  class RoomResultsPage {
+    +RoomResultsPage(search, onSearch, onBook, focusBookingAction, onFocusRestored)
+  }
+
   class BookingLookupPage {
     +lookup(credentials)
   }
 
   class Supabase {
+    +get_rooms_availability(p_check_in, p_check_out)
     +get_booking_for_guest(p_booking_code, p_guest_phone)
     +undo_completed_booking(p_booking_id, p_reason)
     +set_booking_undo_window(p_window_days)
@@ -261,6 +266,7 @@ classDiagram
   HuyPhongRepository ..|> IHuyPhongRepository
   HuyPhongRepository --> Supabase : truy vấn CSDL
   CancellationPage --> Supabase : cập nhật tài khoản hoàn
+  RoomResultsPage --> Supabase : tìm phòng theo ngày qua guestBookingClient.rpc
   BookingLookupPage --> Supabase : tra đơn bằng mã + SĐT
 
   DanhGiaRepository --> Supabase : truy vấn CSDL

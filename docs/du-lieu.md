@@ -218,7 +218,7 @@ Bảng quyền mô tả trạng thái sau khi áp đủ migration tới bước 
 | `src/infra/danhGiaRepository.js`, `src/ui/review-rpc.js` | Gọi RPC tạo lời mời, đọc ngữ cảnh, gửi/đọc đánh giá; không INSERT trực tiếp bảng reviews |
 | `src/ui/booking-submit.js` | Điều phối gửi đơn một lần, dùng lại mã đơn khi thử lại và chỉ chuyển bước sau phản hồi ghi thành công |
 | `src/infra/xuLyDonQuaHan.js` | Điểm vào Node chạy tay, cần `dist/` đã build. Lịch #131 gọi hàm PostgreSQL `xu_ly_don_qua_han()` mỗi phút |
-| `src/ui/App.jsx`, `src/ui/guest-booking-client.js` | `App.jsx` điều phối đặt phòng qua `guestBookingClient`; adapter gọi các RPC `get_guest_booking_attempt`, `create_booking_hold`, `update_guest_booking_hold` và `submit_guest_booking_receipt`; trang tìm phòng gọi `get_rooms_availability` |
+| `src/ui/App.jsx`, `src/ui/guest-booking-client.js` | `App.jsx` điều phối đặt phòng qua `guestBookingClient`; adapter gọi các RPC `get_guest_booking_attempt`, `create_booking_hold`, `update_guest_booking_hold` và `submit_guest_booking_receipt`; trang kết quả `RoomResultsPage` gọi `get_rooms_availability` qua `readResultRooms` (`src/ui/room-replica-client.js`) và `guestBookingClient.rpc` |
 | `src/ui/pages/BookingLookupPage.jsx` | `BookingLookupPage` (`#tra-cuu-don`, FR-04) chỉ gọi `get_booking_for_guest` để khách xem đơn bằng mã đơn + SĐT |
 | `src/ui/pages/CancellationPage/CancellationPage.jsx`, `src/ui/refund-account.js` | `CancellationPage` gọi `get_booking_for_guest` và `cancel_guest_booking`; `refund-account.js` gọi `submit_guest_refund_account` |
 | `src/ui/staff-operations.js`, `src/ui/staff-client.js` | Operations điều phối nghiệp vụ nhân viên; client gọi Auth/REST và Storage |

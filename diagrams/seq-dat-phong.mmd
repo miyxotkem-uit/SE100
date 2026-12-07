@@ -10,25 +10,43 @@ participant kiemTraTaoDonTheoHanMuc
 participant danhGiaTuoiDuLieuPhong
 participant PhongRepository
 participant DatPhongRepository
+participant RoomResultsPage
 participant BookingLookupPage
 participant Supabase
 
-KhachHang->>DatPhongUseCase: timKiemPhongTrong(req)
-DatPhongUseCase->>PhongRepository: docDanhSachPhong()
-PhongRepository->>Supabase: SELECT rooms
-Supabase-->>PhongRepository: Danh sách phòng kèm fetched_at
-PhongRepository-->>DatPhongUseCase: Danh sách phòng, mỗi phòng mang fetched_at, bản sao trống thì báo lỗi
-Note over PhongRepository,Supabase: TD-07: rooms là bản sao chỉ đọc, ghi kèm fetched_at qua RPC sync_rooms_snapshot.<br/>Trên lịch: pg_cron job dong-bo-phong (*/15 * * * *) gọi net.http_post tới Edge Function dong-bo-phong. dongBoPhong.js chỉ chạy tay.
-alt Bản sao trống
-    DatPhongUseCase-->>KhachHang: Lỗi "Không tải được dữ liệu phòng", không trả danh sách rỗng
+alt Đường web: trang kết quả RoomResultsPage gọi RPC từ issue 132, PR 190, đọc lại mỗi khi đổi ngày nhận/trả
+    KhachHang->>RoomResultsPage: Tìm phòng, đổi ngày nhận/trả
+    Note over RoomResultsPage,Supabase: Qua readResultRooms (room-replica-client.js) và guestBookingClient.rpc (guest-booking-client.js): POST /rest/v1/rpc/get_rooms_availability
+    RoomResultsPage->>Supabase: get_rooms_availability(p_check_in, p_check_out)
+    alt Khoảng ngày không hợp lệ
+        Supabase-->>RoomResultsPage: BOOKING_INVALID_DATES
+        RoomResultsPage-->>KhachHang: Báo lỗi, không hiện phòng nào
+    else Hợp lệ nhưng bản sao rooms trống
+        Supabase-->>RoomResultsPage: 0 dòng
+        Note over RoomResultsPage: Trang tự báo lỗi bản sao phòng trống, readResultRooms trả rooms rỗng kèm thông báo
+        RoomResultsPage-->>KhachHang: "Không tải được dữ liệu phòng", không hiện phòng nào
+    else Hợp lệ, có phòng
+        Supabase-->>RoomResultsPage: Mọi phòng trong rooms kèm fetched_at và busy_ranges (đơn cho_thanh_toan còn hạn 15 phút hoặc có biên nhận, cho_duyet_coc, da_dat, da_nhan_phong giao khoảng ngày, kể cả room_ids)
+        RoomResultsPage-->>KhachHang: Phòng is_active không vướng busy_ranges
+    end
+else Đường use case ở tầng app (DatPhongUseCase), không phải đường trang web gọi
+    KhachHang->>DatPhongUseCase: timKiemPhongTrong(req)
+    DatPhongUseCase->>PhongRepository: docDanhSachPhong()
+    PhongRepository->>Supabase: SELECT rooms
+    Supabase-->>PhongRepository: Danh sách phòng kèm fetched_at
+    PhongRepository-->>DatPhongUseCase: Danh sách phòng, mỗi phòng mang fetched_at, bản sao trống thì báo lỗi
+    Note over PhongRepository,Supabase: TD-07: rooms là bản sao chỉ đọc, ghi kèm fetched_at qua RPC sync_rooms_snapshot.<br/>Trên lịch: pg_cron job dong-bo-phong (*/15 * * * *) gọi net.http_post tới Edge Function dong-bo-phong. dongBoPhong.js chỉ chạy tay.
+    alt Bản sao trống
+        DatPhongUseCase-->>KhachHang: Lỗi "Không tải được dữ liệu phòng", không trả danh sách rỗng
+    end
+    loop Từng phòng
+        DatPhongUseCase->>DatPhongRepository: docDatPhongTheoPhong(roomId)
+        DatPhongRepository-->>DatPhongUseCase: Đơn hiện có
+        DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
+        LuatDatPhongService-->>DatPhongUseCase: Có hoặc không trùng
+    end
+    DatPhongUseCase-->>KhachHang: Phòng trống theo sức chứa và lịch
 end
-loop Từng phòng
-    DatPhongUseCase->>DatPhongRepository: docDatPhongTheoPhong(roomId)
-    DatPhongRepository-->>DatPhongUseCase: Đơn hiện có
-    DatPhongUseCase->>LuatDatPhongService: coTrungLich(roomId, ngayNhan, ngayTra, cacDon, hienTai)
-    LuatDatPhongService-->>DatPhongUseCase: Có hoặc không trùng
-end
-DatPhongUseCase-->>KhachHang: Phòng trống theo sức chứa và lịch
 Note over KhachHang,DatPhongUseCase: Chọn phòng, điền thông tin chưa giữ lịch
 opt UI cần tình trạng dữ liệu
     KhachHang->>DatPhongUseCase: kiemTraDuLieuPhong(roomIds, hienTai)
