@@ -18,7 +18,7 @@ export function cancelRefundMessage(code) {
 
 export function readyForCancelRefund(booking) {
   return booking.status === 'da_huy' && Number(booking.refund_amount) > 0
-    && booking.refund_status === 'da_tiep_nhan_tai_khoan'
+    && ['da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan'].includes(booking.refund_status)
 }
 
 export function CancelRefundActions({ booking, onSaved }) {

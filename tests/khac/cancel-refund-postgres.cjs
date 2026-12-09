@@ -95,6 +95,13 @@ async function main() {
     await rejects(asManager(confirm, [hold, 'FT222']), 'PT409', 'NO_REFUND_AMOUNT');
     assert.deepEqual(await snapshot(hold), before);
 
+    // Đơn cũ mang giá trị da_nhan_tai_khoan (đã tiếp nhận tài khoản theo guard_refund_account_once) vẫn xác nhận được.
+    const legacy = await insert('R221-LEGACY', '0900000226', 'da_dat', 900000, 40);
+    await asGuest(cancel, ['R221-LEGACY', '0900000226', 'Đổi lịch', false]);
+    await db.query("update public.bookings set refund_status = 'da_nhan_tai_khoan', refund_bank = 'ACB', refund_account_number = '123456789', refund_account_holder = 'KHACH THU' where id = $1", [legacy]);
+    assert.equal((await asManager(confirm, [legacy, 'FT226'])).rows[0].result.refund_status, 'da_hoan_tien');
+    assert.equal((await snapshot(legacy)).refund_transaction_code, 'FT226');
+
     // Đơn chưa hủy.
     const live = await insert('R221-LIVE', '0900000223', 'da_dat', 900000, 30);
     await rejects(asManager(confirm, [live, 'FT223']), 'PT409', 'INVALID_REFUND_STATUS');

@@ -33,7 +33,8 @@ begin
   if coalesce(v_booking.refund_amount, 0) <= 0 then
     raise exception using errcode = 'PT409', message = 'NO_REFUND_AMOUNT';
   end if;
-  if v_booking.refund_status is distinct from 'da_tiep_nhan_tai_khoan' then
+  -- 'da_nhan_tai_khoan' là giá trị cũ, guard_refund_account_once cũng coi là đã tiếp nhận tài khoản.
+  if coalesce(v_booking.refund_status, '') not in ('da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan') then
     raise exception using errcode = 'PT409', message = 'REFUND_ACCOUNT_NOT_RECEIVED';
   end if;
 

@@ -40,7 +40,9 @@ const refundStatusName = (status) => ({
   chua_yeu_cau: 'Chưa yêu cầu',
   cho_cap_nhat_tai_khoan: 'Chờ khách gửi tài khoản',
   da_tiep_nhan_tai_khoan: 'Đã tiếp nhận tài khoản, chờ chuyển hoàn',
+  da_nhan_tai_khoan: 'Đã tiếp nhận tài khoản, chờ chuyển hoàn',
   da_hoan_tien: 'Đã hoàn tiền',
+  refunded: 'Đã hoàn tiền',
 }[status] || status || 'Chưa rõ')
 
 const activeOn = (booking, day, now) => booking.check_in <= day && booking.check_out > day
