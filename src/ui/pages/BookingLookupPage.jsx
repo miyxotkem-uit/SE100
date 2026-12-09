@@ -16,6 +16,17 @@ const statuses = {
 }
 const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
 
+// #221: khoản hoàn chỉ báo hoàn tất khi quản lý đã ghi mã giao dịch.
+function refundText(booking) {
+  if (booking.refund_status === 'da_hoan_tien' || booking.refund_status === 'refunded') {
+    const at = booking.refund_completed_at
+      ? new Date(booking.refund_completed_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : ''
+    return `Đã hoàn tất${at ? ` lúc ${at}` : ''}${booking.refund_transaction_code ? ` · Mã giao dịch ${booking.refund_transaction_code}` : ''}`
+  }
+  if (['da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan'].includes(booking.refund_status)) return 'Đã tiếp nhận tài khoản, chờ chuyển hoàn'
+  return 'Chờ khách gửi tài khoản nhận hoàn'
+}
+
 function displayDate(value) {
   return typeof value === 'string' ? value.split('-').reverse().join('/') : '—'
 }
@@ -96,6 +107,10 @@ export default function BookingLookupPage({ initialCredentials }) {
             <dt>Tiền cọc đã xác minh</dt><dd>{money.format(booking.deposit_paid ?? 0)}</dd>
             <dt>Biên nhận</dt><dd>{booking.has_receipt ? 'Đã gửi biên nhận' : 'Chưa gửi biên nhận'}
               {booking.status === 'cho_duyet_coc' && ' · Chờ đối chiếu'}</dd>
+            {Number(booking.refund_amount) > 0 && <>
+              <dt>Tiền hoàn</dt><dd>{money.format(Number(booking.refund_amount))}</dd>
+              <dt>Hoàn tiền</dt><dd>{refundText(booking)}</dd>
+            </>}
           </dl>
           <button className="secondary-button" type="button" onClick={() => lookup(request)}>Tải lại thông tin</button>
         </section>

@@ -112,7 +112,7 @@ Mỗi bản ghi là một đơn, đối tượng trung tâm của sơ đồ tr�
 | refund_status | TEXT | `'chua_yeu_cau'` | Theo dõi hoàn tiền tách khỏi `status` (mục 4) |
 | refund_bank, refund_account_number, refund_account_holder | TEXT | | Tài khoản khách nhận hoàn; chỉ ghi được **một lần** |
 | refund_received_at | TIMESTAMPTZ | | Lúc tiếp nhận tài khoản (trigger tự đặt) |
-| refund_completed_at, refund_transaction_code | TIMESTAMPTZ, TEXT | | Lúc chuyển hoàn xong và mã giao dịch |
+| refund_completed_at, refund_transaction_code | TIMESTAMPTZ, TEXT | | Lúc chuyển hoàn xong và mã giao dịch. Chỉ ghi qua RPC `confirm_booking_cancel_refund` (đơn `da_huy`, #221) hoặc `confirm_booking_undo_refund` (đơn `da_hoan_tac`); trigger `guard_refund_completion` chặn ghi thẳng |
 
 ### Đánh giá, lời mời và duyệt vượt hạn mức
 
@@ -266,6 +266,7 @@ Thứ tự áp dụng trên dự án Supabase (chủ dự án tự chạy trong 
 23. `migrations/20261130_rooms_revoke_write.sql` (#192, sau bước 22; thu hồi `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE` trên `rooms` của `anon`, `authenticated` để REST từ chối ghi bằng 42501 thay vì trả 200 với 0 dòng; `sync_rooms_snapshot` là `security definer` nên không bị ảnh hưởng)
 24. `migrations/20261130_guest_undo_refund_details.sql` (#193, PR #199, sau bước 19 và bước 21 của PR #197). Áp hai migration RPC theo đúng thứ tự bước 21 rồi bước 24 để giữ `has_receipt` kiểu boolean và bổ sung `additional_paid`, `refund_deduction_reason` cho đơn hoàn tác. RPC tiếp tục ẩn đường dẫn biên nhận và không đổi cách tính tiền hoàn.
 25. `migrations/20261201_thu_hoi_ham_la.sql` (#206, độc lập với các bước khác; chỉ tác động khi ba hàm `validate_booking_claim`, `release_booking_claims`, `log_initial_booking` tồn tại, không có thì không làm gì; thu hồi `EXECUTE` của `PUBLIC`/`anon`/`authenticated`, cố định `search_path = ''`, không drop, không đổi thân hàm).
+26. `migrations/20261209_confirm_cancel_refund.sql` (#221, sau bước 19). Thêm RPC `confirm_booking_cancel_refund(p_booking_id, p_transaction_code)` chỉ cho manager, ghi `da_hoan_tien`, `refund_completed_at`, `refund_transaction_code` cho đơn `da_huy` đã tiếp nhận tài khoản và có `refund_amount > 0`. Trigger `guard_refund_completion` từ chối (42501) mọi lần ghi thẳng ba cột này hoặc chuyển `refund_status` vào/ra `da_hoan_tien` ngoài hai RPC xác nhận hoàn, kể cả qua policy `bookings_staff_update`.
 
 ### Kiểm đồng bộ phòng sau bước 16 và trước bước 18
 

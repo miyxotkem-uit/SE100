@@ -179,9 +179,9 @@ export class HuyPhongUseCase {
     bookingCode: string,
     options?: { transactionCode?: string; note?: string },
   ): Promise<any> {
+    // #221: mã giao dịch do quản lý nhập, không tự sinh mã giả.
     return await this.huyPhongRepo.hoanTatHoanTien(bookingCode, {
-      transactionCode:
-        options?.transactionCode || `RF-${Date.now().toString().slice(-6)}`,
+      transactionCode: options?.transactionCode?.trim() ?? "",
       completedAt: new Date().toISOString(),
       note: options?.note || "Hoàn tất giao dịch chuyển tiền hoàn cọc",
     });
