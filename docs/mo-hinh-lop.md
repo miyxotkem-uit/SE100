@@ -39,3 +39,9 @@ TD-02: `DatPhongUseCase` nhận `adminOverrideCode`, chuẩn hóa số điện t
 - `apiPhongClient` là bộ chuyển API phòng ngoài, chuẩn hóa và từ chối bản ghi thiếu id, tên, giá. `apiPhongGia` là bản giả theo tham số phiếu, dùng khi `API_PHONG_URL` trỏ tới nó.
 - `boGioiHanGoi` giới hạn 60 lệnh/phút; bộ đếm chỉ dùng chung trong một tiến trình, không đặt trong trình duyệt.
 - Bốn đơn vị này là module hàm của Node, không phải lớp; sơ đồ lớp dùng đúng tên module để truy được về mã.
+
+## TD-13 — hoàn tác đơn đã hoàn tất
+
+- `kiemTraHoanTac` (`src/domain/luat-hoan-tac.ts`) là hàm thuần kiểm vai trò quản lý, lý do, trạng thái `da_tra_phong`, khung 1–30 ngày và mốc hoàn tất. Test luật gọi hàm này; RPC `undo_completed_booking` kiểm lại cùng điều kiện và là điểm cưỡng chế.
+- `undoRefundAmounts` (`src/domain/booking-refund-amounts.js`) trả khoản phải hoàn và thực hoàn của đơn `da_hoan_tac`; thực hoàn chỉ khác 0 khi đã `da_hoan_tien` và có mã giao dịch. `ManagerPortal`, `manager-operations.js` và `QuanLyRepository` dùng chung hàm này cho màn hình, doanh thu và CSV.
+- `UndoSettings` và `UndoBookingActions` (`src/ui/components/UndoBookingActions.jsx`) là hai thành phần của `ManagerPortal`: đổi thời hạn hoàn tác, hoàn tác đơn, xác nhận thực hoàn. Cả hai gọi RPC qua `manager-repository.js` (`setUndoWindow`, `undoCompletedBooking`, `confirmUndoRefund`).

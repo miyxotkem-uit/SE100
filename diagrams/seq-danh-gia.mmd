@@ -19,9 +19,16 @@ sequenceDiagram
     ReviewPage->>createReviewOperations: getContext({ bookingCode, token })
     createReviewOperations->>createReviewRpcApi: getContext({ bookingCode, token })
     createReviewRpcApi->>Supabase: RPC review_context
-    Supabase-->>createReviewOperations: Đơn và đánh giá nếu có
-    createReviewOperations->>LuatDanhGiaService: kiemTraDuocPhepDanhGia(trangThai, false)
-    createReviewOperations-->>ReviewPage: Đơn đã trả phòng và đánh giá nếu có
+    alt Đơn da_hoan_tac (TD-13)
+        Supabase-->>createReviewOperations: Đơn kèm undoneAt, review rỗng
+        createReviewOperations-->>ReviewPage: Đơn đã hoàn tác, không gọi kiemTraDuocPhepDanhGia
+        ReviewPage-->>KH: Hiện ngày hoàn tác, lời mời hết hiệu lực, không có form gửi
+    else Đơn da_tra_phong
+        Supabase-->>createReviewOperations: Đơn và đánh giá nếu có
+        createReviewOperations->>LuatDanhGiaService: kiemTraDuocPhepDanhGia(trangThai, false)
+        createReviewOperations-->>ReviewPage: Đơn đã trả phòng và đánh giá nếu có
+    end
+    Note over ReviewPage,Supabase: Các bước dưới chỉ chạy với đơn da_tra_phong. review_create_invitation và review_submit từ chối đơn khác da_tra_phong.
     KH->>ReviewPage: Chọn sao, nhập bình luận, gửi
     ReviewPage->>createReviewOperations: submit({ bookingCode, token, rating, comment })
     createReviewOperations->>createReviewOperations: getContext({ bookingCode, token })
@@ -42,4 +49,5 @@ sequenceDiagram
     RoomReviews->>createReviewOperations: list({ roomId, rating, sort, page, pageSize })
     createReviewOperations->>createReviewRpcApi: list({ roomId, rating, sort, page, pageSize })
     createReviewRpcApi->>Supabase: RPC review_list
+    Note over Supabase: review_list chỉ lấy đánh giá của đơn da_tra_phong, bài của đơn da_hoan_tac không vào danh sách và số liệu công khai, bản ghi gốc giữ nguyên
     Supabase-->>RoomReviews: Nhận xét và thống kê toàn phòng
