@@ -7,6 +7,9 @@ participant LuatHuyPhongService
 participant HuyPhongRepository
 participant Supabase
 participant CancellationPage
+actor QL as Quản lý
+participant ManagerPortal
+participant CancelRefundActions
 
 KhachHang->>HuyPhongUseCase: layThongTinHuy(bookingCode, thoiDiem)
 HuyPhongUseCase->>HuyPhongRepository: docThongTinHuyPhong(bookingCode)
@@ -79,4 +82,29 @@ else Thành công
     Supabase-->>CancellationPage: refund_received_at, masked_refund_account_number
     CancellationPage-->>KhachHang: Hiển thị đã tiếp nhận tài khoản hoàn tiền
 end
+Note over QL, Supabase: GIAI ĐOẠN 3: QUẢN LÝ XÁC NHẬN ĐÃ CHUYỂN TIỀN HOÀN (#221)
+
+QL->>ManagerPortal: Mở tab Hoàn tiền đơn hủy, chọn đơn da_huy đã tiếp nhận tài khoản
+ManagerPortal->>CancelRefundActions: Hiện form kèm tài khoản nhận hoàn và refund_amount của đơn
+QL->>CancelRefundActions: save(event) sau khi nhập mã giao dịch
+CancelRefundActions->>Supabase: confirm_booking_cancel_refund(p_booking_id, p_transaction_code)
+Supabase->>Supabase: Xác minh phiên quản lý, khóa đơn, kiểm da_huy, refund_amount > 0 và da_tiep_nhan_tai_khoan
+alt staff hoặc anon
+    Supabase-->>CancelRefundActions: 42501 FORBIDDEN, đơn không đổi
+else Thiếu mã giao dịch
+    Supabase-->>CancelRefundActions: 22023 INVALID_REFUND
+else Chưa tiếp nhận tài khoản, đã da_hoan_tien, refund_amount = 0 hoặc không phải da_huy
+    Supabase-->>CancelRefundActions: PT409 REFUND_ACCOUNT_NOT_RECEIVED / REFUND_ALREADY_COMPLETED / NO_REFUND_AMOUNT / INVALID_REFUND_STATUS
+    CancelRefundActions-->>QL: Thông báo cụ thể, mã giao dịch cũ giữ nguyên
+else Hợp lệ
+    Supabase->>Supabase: Ghi da_hoan_tien, refund_completed_at, refund_transaction_code
+    Supabase-->>CancelRefundActions: refund_status = da_hoan_tien
+    CancelRefundActions-->>QL: Đọc lại đơn, hiện mã giao dịch và thời điểm hoàn
+end
+Note over Supabase: Trigger guard_refund_completion chặn mọi lần ghi thẳng refund_status = da_hoan_tien, refund_completed_at, refund_transaction_code ngoài RPC xác nhận hoàn
+KhachHang->>CancellationPage: Tra cứu lại đơn bằng mã đơn và SĐT
+CancellationPage->>Supabase: get_booking_for_guest(p_booking_code, p_guest_phone)
+Supabase-->>CancellationPage: refund_status = da_hoan_tien, refund_completed_at, refund_transaction_code
+CancellationPage-->>KhachHang: Hiển thị khoản hoàn đã hoàn tất
+
 Note over HuyPhongUseCase,Supabase: no_show là sự kiện riêng của hệ thống, không phải khách hủy đơn

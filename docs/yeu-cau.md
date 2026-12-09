@@ -23,7 +23,7 @@ Chốt phạm vi ngày 01/12/2026: N02-B đề xuất và N02-A xác nhận tạ
 | FR-02 | Khách hàng        | Tự động khóa lịch phòng (Hold) 15 phút sau khi điền đủ thông tin, bấm đặt và tạo đơn thành công.                         | Tránh tình trạng giữ trùng phòng (Overbooking) với khách hàng khác.                     | Người: điền đủ thông tin và bấm đặt · Phần mềm: tạo đơn thành công rồi khóa 15 phút                                     |
 | FR-03 | Khách hàng | Thanh toán chuyển khoản và gửi biên nhận. | Quản lý đối chiếu tiền thực nhận. | Bản chính tắt VNPAY mô phỏng theo C7. |
 | FR-04 | Khách hàng | Xem chi tiết từng đơn bằng mã đơn và số điện thoại. | Theo dõi trạng thái đơn và tiền cọc đã xác minh. | Người: nhập đúng cặp thông tin, tải lại để xem trạng thái mới · N02: hiển thị phòng, ngày, tổng tiền, tiền cọc đã xác minh và trạng thái gửi biên nhận. |
-| FR-05 | Khách hàng        | Gửi yêu cầu hủy đơn và hoàn cọc tự động dựa trên quy tắc Business Rule BR-01.                      | Xử lý linh hoạt khi có thay đổi kế hoạch và nhận lại tiền cọc minh bạch.                | Người: gửi yêu cầu hủy · Phần mềm: xử lý hoàn cọc theo BR-01                                   |
+| FR-05 | Khách hàng        | Gửi yêu cầu hủy đơn và hoàn cọc tự động dựa trên quy tắc Business Rule BR-01.                      | Xử lý linh hoạt khi có thay đổi kế hoạch và nhận lại tiền cọc minh bạch.                | Người: gửi yêu cầu hủy, quản lý xác nhận đã chuyển hoàn · Phần mềm: xử lý hoàn cọc theo BR-01, ghi mã giao dịch hoàn (mục FR-05 bên dưới) |
 | FR-06 | Khách hàng        | Gửi đánh giá sao (1-5) và bình luận sau khi hoàn thành đơn đặt phòng (Completed).                  | Chia sẻ trải nghiệm thực tế và giúp các khách hàng khác tham khảo.                      | Người: chọn số sao, viết bình luận · Phần mềm: ghi nhận đánh giá sau khi hoàn thành đơn        |
 | FR-07 | Chủ / Quản lý | Quản lý danh mục, ảnh và giá tại hệ thống ngoài. | Dữ liệu phòng có một nguồn sở hữu. | TD-07 đồng bộ bản sao chỉ đọc theo lịch #131; hệ thống ngoài hiện dùng bản giả. |
 | FR-08 | Chủ / Quản lý     | Duyệt đơn cho_duyet_coc sau khi tiếp nhận biên nhận chuyển khoản; biên nhận sai thì hủy ngay và nhả lịch.        | Đảm bảo tiền cọc đã vào tài khoản thành công trước khi chốt phòng chính thức.           | Người: kiểm tra tiền cọc và duyệt đơn · Phần mềm: cập nhật trạng thái đơn                      |
@@ -36,6 +36,16 @@ Chốt phạm vi ngày 01/12/2026: N02-B đề xuất và N02-A xác nhận tạ
 | FR-15 | Hệ thống          | Tự động nhả khóa phòng (Release hold) khi đủ 15 phút chưa thanh toán thành công và chưa tiếp nhận biên nhận; không áp dụng cho cho_duyet_coc.          | Giải phóng phòng trống kịp thời để tối ưu hóa cơ hội bán phòng cho các khách hàng khác. | Người: không thao tác · Phần mềm: tự động nhả khóa phòng khi quá hạn 15 phút                   |
 
 
+
+### FR-05 · Quản lý xác nhận đã chuyển tiền hoàn cho đơn khách hủy
+
+Bổ sung cho [#221](https://github.com/uit-se100-2026-hk1/se100-N02/issues/221). Sau khi khách hủy theo BR-01 và gửi tài khoản nhận hoàn, quản lý chuyển tiền ngoài hệ thống rồi ghi nhận trên cổng quản lý để khép khoản hoàn.
+
+- Chỉ quản lý (`manager`) được xác nhận, qua RPC kiểm quyền theo phiên xác thực. Tài khoản lễ tân (`staff`) hoặc khách (`anon`) gọi RPC hay ghi thẳng bảng `bookings` đều bị CSDL từ chối, đơn giữ nguyên.
+- Điều kiện: đơn `da_huy`, `refund_amount > 0`, `refund_status = da_tiep_nhan_tai_khoan`. Quản lý phải nhập mã giao dịch có nội dung.
+- Thành công: CSDL ghi `refund_status = da_hoan_tien`, `refund_completed_at` và `refund_transaction_code` trong cùng một lần ghi. Trạng thái đơn giữ `da_huy`. Trang tra cứu của khách hiện khoản hoàn đã hoàn tất.
+- Bị từ chối với thông báo riêng, không ghi gì: đơn chưa tiếp nhận tài khoản hoàn, đơn đã `da_hoan_tien` (không ghi đè mã giao dịch cũ), `refund_amount = 0`, hoặc đơn không ở `da_huy`.
+- Đơn `da_hoan_tac` vẫn xác nhận theo luồng TD-13 bên dưới, có khoản khấu trừ. Luồng đơn hủy thường không có khấu trừ ở bước này vì tiền hoàn đã tính theo BR-01 lúc hủy.
 
 ### TD-13 · Hoàn tác đơn đã hoàn tất
 

@@ -231,14 +231,20 @@ class HuyPhongRepository {
   /**
    * LƯU: Bước 4 - Đánh dấu đã hoàn tiền thành công (khớp màn hình RefundCompleteInfo).
    */
-  async hoanTatHoanTien(bookingCode, { transactionCode, completedAt } = {}) {
+  async hoanTatHoanTien(bookingCode, { transactionCode } = {}) {
     if (!supabase) throw new Error('Chưa kết nối CSDL Supabase')
-    const { data, error } = await supabase.from('bookings').update({
-      refund_status: 'da_hoan_tien', refund_completed_at: completedAt || new Date().toISOString(),
-      refund_transaction_code: transactionCode || `RF-${Date.now()}`
-    }).eq('booking_code', bookingCode).eq('status', 'da_huy').select().maybeSingle()
+    // #221: chỉ ghi qua RPC confirm_booking_cancel_refund; CSDL kiểm quyền manager và điều kiện đơn.
+    const { data: booking, error: findError } = await supabase
+      .from('bookings').select('id').eq('booking_code', bookingCode).maybeSingle()
+    if (findError) throw new Error(`Không đọc được đơn ${bookingCode}: ${findError.message}`)
+    if (!booking) throw new Error('Không tìm thấy đơn đã hủy để hoàn tiền')
+    const { error } = await supabase.rpc('confirm_booking_cancel_refund', {
+      p_booking_id: booking.id, p_transaction_code: transactionCode ?? '',
+    })
     if (error) throw new Error(`Không ghi nhận được hoàn tiền: ${error.message}`)
-    if (!data) throw new Error('Không tìm thấy đơn đã hủy để hoàn tiền')
+    const { data, error: readError } = await supabase
+      .from('bookings').select('*').eq('id', booking.id).maybeSingle()
+    if (readError) throw new Error(`Không đọc lại được đơn ${bookingCode}: ${readError.message}`)
     return data
   }
 

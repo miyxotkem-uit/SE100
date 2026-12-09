@@ -4,6 +4,7 @@ import './ManagerPortal.css'
 import { managerOperations, revenueAmounts, revenueBookings, currentReportMonth, validateReportPeriod, bookingsInReportPeriod } from '../manager-operations.js'
 import { signedManagerReceiptUrl, readManagerBooking } from '../manager-repository.js'
 import { UndoSettings, UndoBookingActions } from '../components/UndoBookingActions.jsx'
+import { CancelRefundActions } from '../components/CancelRefundActions.jsx'
 import { undoRefundAmounts } from '../../domain/booking-refund-amounts.js'
 import ReceiptLink from '../components/ReceiptLink.jsx'
 import { donConChiemLich } from '../../domain/chinh-sach-dat-phong.ts'
@@ -15,6 +16,7 @@ const MANAGER_NAV = [
   ['rooms', 'Danh sách phòng', '▣'],
   ['revenue', 'Báo cáo doanh thu', '▥'],
   ['undo', 'Hoàn tác đơn', '↶'],
+  ['refunds', 'Hoàn tiền đơn hủy', '⇄'],
 ]
 
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
@@ -32,6 +34,15 @@ const statusName = (status) => ({
   da_hoan_tac: 'Đã hoàn tác',
   da_huy: 'Đã hủy',
   huy: 'Đã hủy',
+}[status] || status || 'Chưa rõ')
+
+const refundStatusName = (status) => ({
+  chua_yeu_cau: 'Chưa yêu cầu',
+  cho_cap_nhat_tai_khoan: 'Chờ khách gửi tài khoản',
+  da_tiep_nhan_tai_khoan: 'Đã tiếp nhận tài khoản, chờ chuyển hoàn',
+  da_nhan_tai_khoan: 'Đã tiếp nhận tài khoản, chờ chuyển hoàn',
+  da_hoan_tien: 'Đã hoàn tiền',
+  refunded: 'Đã hoàn tiền',
 }[status] || status || 'Chưa rõ')
 
 const activeOn = (booking, day, now) => booking.check_in <= day && booking.check_out > day
@@ -507,6 +518,11 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
                 <BookingTable rows={filtered.filter((booking) => ['da_tra_phong', 'da_hoan_tac'].includes(booking.status))}
                   roomName={roomName} onSelect={setSelected} />
               </section>}
+              {tab === 'refunds' && <section className="staff-panel">
+                <PanelTitle title="Hoàn tiền đơn khách hủy" />
+                <BookingTable rows={filtered.filter((booking) => booking.status === 'da_huy' && Number(booking.refund_amount) > 0)}
+                  roomName={roomName} onSelect={setSelected} />
+              </section>}
               {/* TAB 4: BÁO CÁO DOANH THU (FR-10) */}
               {tab === 'revenue' && (
                 <Revenue
@@ -747,7 +763,13 @@ function BookingDetail({ booking, rooms, close, update, onUndoSaved, working = f
         <p>Phải hoàn {money(undoRefundAmounts(booking).payable)} · Thực hoàn {money(undoRefundAmounts(booking).paid)}</p>
         {booking.refund_transaction_code && <p>Mã giao dịch {booking.refund_transaction_code}</p>}
       </section>}
+      {booking.status === 'da_huy' && Number(booking.refund_amount) > 0 && <section className="staff-detail-section">
+        <p>Tiền hoàn {money(booking.refund_amount)} · {refundStatusName(booking.refund_status)}</p>
+        {booking.refund_transaction_code && <p>Mã giao dịch {booking.refund_transaction_code}</p>}
+        {booking.refund_completed_at && <p>Hoàn lúc {new Date(booking.refund_completed_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>}
+      </section>}
       {onUndoSaved && <UndoBookingActions key={booking.id} booking={booking} onSaved={onUndoSaved} />}
+      {onUndoSaved && <CancelRefundActions key={`refund-${booking.id}`} booking={booking} onSaved={onUndoSaved} />}
       <div className="staff-detail-actions">
         {booking.status === 'cho_duyet_coc' && (
           <>

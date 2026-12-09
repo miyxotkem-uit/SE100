@@ -227,6 +227,10 @@ classDiagram
   class UndoSettings
   class UndoBookingActions
   note for UndoBookingActions "TD-13: UndoSettings và UndoBookingActions cùng xuất từ src/ui/components/UndoBookingActions.jsx.<br/>Gọi RPC qua setUndoWindow, undoCompletedBooking, confirmUndoRefund trong manager-repository.js."
+  class CancelRefundActions {
+    +save(event)
+  }
+  note for CancelRefundActions "#221: src/ui/components/CancelRefundActions.jsx, gọi confirmCancelRefund trong manager-repository.js."
 
   class CancellationPage {
     +handleAccountSubmit(formData)
@@ -266,6 +270,7 @@ classDiagram
     +cancel_guest_booking(p_booking_code, p_guest_phone, p_reason, p_hold_only)
     +submit_guest_refund_account(p_booking_code, p_guest_phone, p_bank, p_account_number, p_account_holder)
     +confirm_booking_undo_refund(p_booking_id, p_transaction_code, p_deduction, p_deduction_reason)
+    +confirm_booking_cancel_refund(p_booking_id, p_transaction_code)
     +select(bang, dieuKien)
     +insert(bang, banGhi)
     +update(bang, duLieu, dieuKien)
@@ -323,6 +328,8 @@ classDiagram
   QuanLyRepository ..> undoRefundAmounts : doanh thu và CSV
   UndoSettings --> Supabase : set_booking_undo_window
   UndoBookingActions --> Supabase : undo_completed_booking, confirm_booking_undo_refund
+  ManagerPortal --> CancelRefundActions : xác nhận đã hoàn đơn hủy
+  CancelRefundActions --> Supabase : confirm_booking_cancel_refund
   createReviewOperations --> LuatDanhGiaService : kiểm tra sớm
   createReviewOperations --> createReviewRpcApi : truy cập dữ liệu
   createReviewRpcApi --> Supabase : RPC xác minh và ghi

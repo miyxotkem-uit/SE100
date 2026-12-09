@@ -46,8 +46,23 @@ class Query {
     }).then(resolve, reject);
   }
 }
+// Mô phỏng confirm_booking_cancel_refund (migration 20261209, #221); quyền manager kiểm ở tests/khac/cancel-refund-postgres.cjs.
+function confirmCancelRefund({ p_booking_id: id, p_transaction_code: code }) {
+  const fail = message => ({ data: null, error: { message } });
+  const transaction = String(code ?? '').trim();
+  if (!transaction) return fail('INVALID_REFUND');
+  const b = tables.bookings.find(r => r.id === id);
+  if (!b) return fail('BOOKING_NOT_FOUND');
+  if (b.status !== 'da_huy') return fail('INVALID_REFUND_STATUS');
+  if (['da_hoan_tien', 'refunded'].includes(b.refund_status) || String(b.refund_transaction_code ?? '').trim()) return fail('REFUND_ALREADY_COMPLETED');
+  if (!(Number(b.refund_amount) > 0)) return fail('NO_REFUND_AMOUNT');
+  if (!['da_tiep_nhan_tai_khoan', 'da_nhan_tai_khoan'].includes(b.refund_status)) return fail('REFUND_ACCOUNT_NOT_RECEIVED');
+  Object.assign(b, { refund_status: 'da_hoan_tien', refund_completed_at: new Date().toISOString(), refund_transaction_code: transaction });
+  return { data: { booking_id: id, refund_status: 'da_hoan_tien' }, error: null };
+}
 // Mô phỏng sync_rooms_snapshot (migration 20261118): tính trên bản chép, chỉ thay bảng khi mọi bước xong.
 async function rpc(name, args) {
+  if (name === 'confirm_booking_cancel_refund') return confirmCancelRefund(args);
   if (name !== 'sync_rooms_snapshot') throw new Error('RPC chưa được mô phỏng: ' + name);
   const { p_rooms: rows, p_fetched_at: fetchedAt } = args;
   if (!Array.isArray(rows) || !rows.length) return { data: null, error: { message: 'TD07_SYNC_EMPTY' } };

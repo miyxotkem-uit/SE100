@@ -143,6 +143,10 @@ export function confirmUndoRefund(id, code, deduction, reason) {
   })
 }
 
+export function confirmCancelRefund(id, code) {
+  return undoRpc('confirm_booking_cancel_refund', { p_booking_id: id, p_transaction_code: code })
+}
+
 export async function signInManager(email, password, remember) {
   if (!URL || !KEY) throw new Error('Thiếu VITE_SUPABASE_URL hoặc VITE_SUPABASE_ANON_KEY.')
   const response = await fetch(`${URL}/auth/v1/token?grant_type=password`, {
