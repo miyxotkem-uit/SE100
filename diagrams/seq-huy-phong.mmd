@@ -45,7 +45,11 @@ alt 0 dòng (sai mã hoặc SĐT)
     CancellationPage-->>KhachHang: Báo lỗi Không tìm thấy đơn với mã và số điện thoại đã nhập
 else 1 dòng
     Supabase-->>CancellationPage: booking_code, status, room_id, room_ids, check_in, check_out, total_price, deposit_paid, refund_amount, refund_deduction, refund_status, refund_bank, masked_refund_account_number, refund_account_holder, refund_received_at
-    CancellationPage-->>KhachHang: Hiển thị thông tin đơn và điều kiện hủy
+    alt Đơn da_huy hoặc da_hoan_tac (TD-13), refund_amount > 0, chưa tiếp nhận tài khoản
+        CancellationPage-->>KhachHang: Mở thẳng form nhập tài khoản nhận hoàn, đơn hoàn tác hiện nhãn Đã hoàn tác
+    else Đơn còn được hủy
+        CancellationPage-->>KhachHang: Hiển thị thông tin đơn và điều kiện hủy
+    end
 end
 
 KhachHang->>CancellationPage: Xác nhận hủy kèm lý do
@@ -67,6 +71,7 @@ end
 KhachHang->>CancellationPage: handleAccountSubmit(formData)
 Note over CancellationPage: Đi qua submitRefundAccount trong refund-account.js để kiểm tra dữ liệu trước khi gọi RPC.
 CancellationPage->>Supabase: submit_guest_refund_account(p_booking_code, p_guest_phone, p_bank, p_account_number, p_account_holder)
+Note over Supabase: guard_refund_account_once nhận tài khoản cho đơn da_huy hoặc da_hoan_tac. Quản lý xác nhận thực hoàn đơn hoàn tác ở seq-hoan-tac.mmd.
 alt P0001 từ trigger guard_refund_account_once (đã tiếp nhận / không đủ điều kiện / không hợp lệ)
     Supabase-->>CancellationPage: P0001
     CancellationPage-->>KhachHang: Hiển thị lỗi tại form, không báo thành công
