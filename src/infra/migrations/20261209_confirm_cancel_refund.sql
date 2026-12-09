@@ -53,15 +53,19 @@ grant execute on function public.confirm_booking_cancel_refund(uuid, text) to au
 
 -- Sau 20261128_booking_guest_ui.sql, policy bookings_staff_update vẫn cho staff/manager
 -- PATCH thẳng bookings (môi trường chưa áp bước đó còn policy mở cho mọi người).
--- Chặn riêng ba cột chốt hoàn tiền: chỉ thân hai RPC xác nhận hoàn được ghi.
+-- Chặn riêng ba cột chốt hoàn tiền và việc chuyển refund_status vào/ra trạng thái đã hoàn
+-- ('da_hoan_tien' hoặc giá trị cũ 'refunded' mà RPC và UI cũng coi là đã hoàn).
+-- Trigger nhận diện người ghi qua current_user = chủ của hai RPC xác nhận hoàn. Trên Supabase
+-- chủ là postgres, cũng là chủ các hàm SECURITY DEFINER khác, nên thực tế mọi hàm SECURITY
+-- DEFINER do postgres sở hữu đều qua được; khi thêm RPC mới ghi các cột này phải xem lại trigger.
 create or replace function public.guard_refund_completion()
 returns trigger language plpgsql security invoker set search_path = '' as $$
 begin
   if new.refund_completed_at is not distinct from old.refund_completed_at
     and new.refund_transaction_code is not distinct from old.refund_transaction_code
     and (new.refund_status is not distinct from old.refund_status
-      or (new.refund_status is distinct from 'da_hoan_tien'
-        and old.refund_status is distinct from 'da_hoan_tien')) then
+      or (coalesce(new.refund_status, '') not in ('da_hoan_tien', 'refunded')
+        and coalesce(old.refund_status, '') not in ('da_hoan_tien', 'refunded'))) then
     return new;
   end if;
   if current_user not in (

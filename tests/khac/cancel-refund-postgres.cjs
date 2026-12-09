@@ -53,6 +53,7 @@ async function main() {
     await rejects(asStaff(confirm, [id, 'FT221']), '42501', 'FORBIDDEN');
     await rejects(asGuest(confirm, [id, 'FT221']), '42501');
     await rejects(asStaff("update public.bookings set refund_status = 'da_hoan_tien' where id = $1", [id]), '42501', 'FORBIDDEN');
+    await rejects(asStaff("update public.bookings set refund_status = 'refunded' where id = $1", [id]), '42501', 'FORBIDDEN');
     await rejects(asStaff("update public.bookings set refund_transaction_code = 'GIA' where id = $1", [id]), '42501', 'FORBIDDEN');
     await rejects(asManager("update public.bookings set refund_status = 'da_hoan_tien', refund_transaction_code = 'GIA', refund_completed_at = now() where id = $1", [id]), '42501', 'FORBIDDEN');
     await asGuest("update public.bookings set refund_status = 'da_hoan_tien' where id = $1", [id]).catch(() => {});
