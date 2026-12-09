@@ -1,16 +1,41 @@
 sequenceDiagram
 %% Phụ trách: N02-B
     actor QL as Quản lý
+    participant ManagerPortal
+    participant UndoSettings
+    participant UndoBookingActions
+    participant undoRefundAmounts
     participant Supabase
-    QL->>Supabase: set_booking_undo_window(p_window_days)
+    Note over UndoSettings,UndoBookingActions: Gọi RPC qua manager-repository.js: setUndoWindow, undoCompletedBooking, confirmUndoRefund
+    QL->>UndoSettings: Nhập số ngày, lưu
+    UndoSettings->>Supabase: set_booking_undo_window(p_window_days)
     Supabase->>Supabase: Xác minh phiên, khóa cấu hình và lưu dấu vết
-    Supabase-->>QL: Khung thời hạn vừa lưu
+    Supabase-->>UndoSettings: Khung thời hạn vừa lưu
 
-    QL->>Supabase: undo_completed_booking(p_booking_id, p_reason)
+    QL->>UndoBookingActions: Nhập lý do, bấm Hoàn tác đơn cho đơn da_tra_phong
+    UndoBookingActions->>Supabase: undo_completed_booking(p_booking_id, p_reason)
     Supabase->>Supabase: Xác minh phiên, khóa đơn và kiểm thời hạn hiện hành
     alt Đơn còn hạn và đủ điều kiện
         Supabase->>Supabase: Ghi dấu vết, trạng thái và khoản phải hoàn trong một giao dịch
-        Supabase-->>QL: Trạng thái hoàn tác và số phải hoàn
+        Supabase-->>UndoBookingActions: Trạng thái hoàn tác và số phải hoàn
+        UndoBookingActions->>ManagerPortal: Tải lại danh sách đơn
     else Không đủ điều kiện
-        Supabase-->>QL: SQLSTATE và mã nghiệp vụ
+        Supabase-->>UndoBookingActions: SQLSTATE và mã nghiệp vụ
+        UndoBookingActions-->>QL: Hiện lỗi, dữ liệu giữ nguyên
     end
+
+    Note over QL,Supabase: Khách gửi tài khoản nhận hoàn ở CancellationPage (seq-huy-phong.mmd), refund_status sang da_tiep_nhan_tai_khoan
+    QL->>UndoBookingActions: Nhập mã giao dịch, khoản khấu trừ, lý do nếu có khấu trừ, bấm Xác nhận thực hoàn
+    UndoBookingActions->>Supabase: confirm_booking_undo_refund(p_booking_id, p_transaction_code, p_deduction, p_deduction_reason)
+    Supabase->>Supabase: Xác minh phiên quản lý, khóa đơn, kiểm da_hoan_tac, da_tiep_nhan_tai_khoan và khấu trừ không vượt refund_amount
+    alt Hợp lệ
+        Supabase->>Supabase: Ghi da_hoan_tien, refund_completed_at, mã giao dịch và khấu trừ
+        Supabase-->>UndoBookingActions: refund_status = da_hoan_tien
+        UndoBookingActions->>ManagerPortal: Tải lại danh sách đơn
+    else Không hợp lệ
+        Supabase-->>UndoBookingActions: FORBIDDEN, INVALID_REFUND hoặc INVALID_REFUND_STATUS
+        UndoBookingActions-->>QL: Hiện lỗi, dữ liệu giữ nguyên
+    end
+    ManagerPortal->>undoRefundAmounts: undoRefundAmounts(booking)
+    undoRefundAmounts-->>ManagerPortal: Phải hoàn và thực hoàn
+    ManagerPortal-->>QL: Hiện phải hoàn, thực hoàn của đơn

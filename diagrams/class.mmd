@@ -78,6 +78,18 @@ classDiagram
   }
   note for danhGiaTuoiDuLieuPhong "Hàm thuần trong src/domain/luat-tuoi-du-lieu-phong.ts"
 
+  class kiemTraHoanTac {
+    <<module>>
+    +kiemTraHoanTac(yeuCau)
+  }
+  note for kiemTraHoanTac "TD-13: hàm thuần trong src/domain/luat-hoan-tac.ts, cùng điều kiện với RPC undo_completed_booking.<br/>Test luật gọi hàm này, CSDL là điểm cưỡng chế."
+
+  class undoRefundAmounts {
+    <<module>>
+    +undoRefundAmounts(booking)
+  }
+  note for undoRefundAmounts "TD-13: hàm trong src/domain/booking-refund-amounts.js, trả khoản phải hoàn và thực hoàn của đơn da_hoan_tac"
+
   class DatPhongUseCase {
     -anhXaDonHienCo(records)
     +timKiemPhongTrong(req)
@@ -212,6 +224,9 @@ classDiagram
   note for NhanVienRepository "Repository phía Node, được gọi trong test. StaffPortal dùng staff-client.js."
   note for QuanLyRepository "Repository phía Node, được gọi trong test. ManagerPortal dùng adapter trình duyệt manager-repository.js."
   class ManagerPortal
+  class UndoSettings
+  class UndoBookingActions
+  note for UndoBookingActions "TD-13: UndoSettings và UndoBookingActions cùng xuất từ src/ui/components/UndoBookingActions.jsx.<br/>Gọi RPC qua setUndoWindow, undoCompletedBooking, confirmUndoRefund trong manager-repository.js."
 
   class CancellationPage {
     +handleAccountSubmit(formData)
@@ -302,6 +317,12 @@ classDiagram
   LuatNhanVienService ..> chinh-sach-dat-phong : mốc UTC+07 và quyền lợi
   StaffPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
   ManagerPortal ..> chinh-sach-dat-phong : xét đơn chiếm lịch
+  ManagerPortal --> UndoSettings : đổi thời hạn hoàn tác
+  ManagerPortal --> UndoBookingActions : hoàn tác, xác nhận thực hoàn
+  ManagerPortal ..> undoRefundAmounts : phải hoàn, thực hoàn
+  QuanLyRepository ..> undoRefundAmounts : doanh thu và CSV
+  UndoSettings --> Supabase : set_booking_undo_window
+  UndoBookingActions --> Supabase : undo_completed_booking, confirm_booking_undo_refund
   createReviewOperations --> LuatDanhGiaService : kiểm tra sớm
   createReviewOperations --> createReviewRpcApi : truy cập dữ liệu
   createReviewRpcApi --> Supabase : RPC xác minh và ghi
