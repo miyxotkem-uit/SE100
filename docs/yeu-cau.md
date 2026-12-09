@@ -28,7 +28,7 @@ Chốt phạm vi ngày 01/12/2026: N02-B đề xuất và N02-A xác nhận tạ
 | FR-07 | Chủ / Quản lý | Quản lý danh mục, ảnh và giá tại hệ thống ngoài. | Dữ liệu phòng có một nguồn sở hữu. | TD-07 đồng bộ bản sao chỉ đọc theo lịch #131; hệ thống ngoài hiện dùng bản giả. |
 | FR-08 | Chủ / Quản lý     | Duyệt đơn cho_duyet_coc sau khi tiếp nhận biên nhận chuyển khoản; biên nhận sai thì hủy ngay và nhả lịch.        | Đảm bảo tiền cọc đã vào tài khoản thành công trước khi chốt phòng chính thức.           | Người: kiểm tra tiền cọc và duyệt đơn · Phần mềm: cập nhật trạng thái đơn                      |
 | FR-09 | Chủ / Quản lý     | Cấu hình mã Smart Lock tự động hoặc gán mã cho khách trước giờ check-in 2 tiếng.                   | Khách có thể tự check-in (Self check-in) dễ dàng, bảo mật và an toàn.                   | Người: cấu hình hoặc gán mã · N02: chưa đạt; chưa tích hợp thiết bị Smart Lock                          |
-| FR-10 | Chủ / Quản lý     | Xem báo cáo doanh thu, tỷ lệ lấp đầy phòng (Occupancy rate) theo ngày/tuần/tháng.                  | Nắm bắt tình hình kinh doanh tổng quan và đưa ra các chiến lược phù hợp.                | Người: chọn kỳ báo cáo · Phần mềm: tổng hợp doanh thu và tỷ lệ lấp đầy                         |
+| FR-10 | Chủ / Quản lý     | Xem báo cáo doanh thu, tỷ lệ lấp đầy phòng (Occupancy rate) theo kỳ ngày/tuần/tháng đã chọn; quy tắc tại [UC-10](dac-ta-UC-10.md).                  | Nắm bắt tình hình kinh doanh tổng quan và đưa ra các chiến lược phù hợp.                | Người: chọn kỳ báo cáo · Phần mềm: tổng hợp doanh thu và tỷ lệ lấp đầy                         |
 | FR-11 | Chủ / Quản lý | Khóa hoặc mở phòng bảo trì tại hệ thống ngoài. | Phòng ngừng hoạt động không nhận đơn mới. | N02 đồng bộ trạng thái; #132 kiểm trạng thái và tuổi bản sao khi tạo giữ chỗ. |
 | FR-12 | Nhân viên lễ tân  | Cập nhật trạng thái check-in/check-out của khách và lưu trữ thông tin CCCD/Hộ chiếu.               | Quản lý khách lưu trú thực tế hợp lệ và tuân thủ các quy định khai báo pháp luật.       | Người: cập nhật check-in/check-out, nhập CCCD/Hộ chiếu · Phần mềm: lưu thông tin và trạng thái |
 | FR-13 | Nhân viên dọn dẹp | Xem danh sách phòng cần dọn dẹp và cập nhật trạng thái phòng thành Available sau khi dọn xong. | Đảm bảo phòng luôn sạch sẽ, cập nhật trạng thái kịp thời để sẵn sàng đón khách mới. | Người: nhân viên dọn dẹp xác nhận tại hệ thống quản lý phòng bên ngoài; hệ thống ngoài cập nhật Available, N02 đọc bản sao qua TD-07 · Chưa đạt: bản sao thiếu dữ liệu trạng thái dọn phòng Available và thiếu bằng chứng tích hợp; cần chốt trường API hoặc cách ánh xạ rồi đồng bộ qua TD-07 trước khi nghiệm thu |
@@ -84,3 +84,11 @@ Chốt phạm vi ngày 01/12/2026: N02-B đề xuất và N02-A xác nhận tạ
 - **Hủy đơn tự động:** Có cần gửi Email cảnh báo cho khách trước 5 phút khi hệ thống chuẩn bị hủy đơn (do hết hạn 15 phút giữ phòng) không?
 
 - **Thanh toán:** Homestay có hỗ trợ máy quẹt thẻ (POS) tại quầy không, hay chỉ nhận tiền mặt và chuyển khoản?
+
+## FR-10 — quy tắc kỳ báo cáo chốt ngày 09/12/2026 (#222)
+
+N02-B chốt theo người điều khiển: doanh thu lấy toàn bộ đơn có ngày nhận phòng trong kỳ, không phân bổ tiền theo đêm và không phải dòng tiền theo ngày thanh toán. Ngày đầu A và cuối B đều được tính; nội bộ dùng [A, B+1). Giữ cách tính no_show, thu gốc, phải hoàn, thực hoàn và thu ròng hiện hành. Thẻ, bảng, số đơn chờ/hủy, danh sách cần đối chiếu và CSV dùng cùng kỳ.
+
+Lấp đầy tính riêng từ toàn bộ đêm lưu trú giao kỳ của đơn da_dat, da_nhan_phong, da_tra_phong; không tính giữ chỗ/chờ duyệt/hủy/no_show/hoàn tác. Mỗi phòng-đêm chỉ tính một lần, gồm phòng trong combo; chỉ lấy phòng đang mở bán lúc tính. Mẫu số = số phòng đang mở bán × số ngày trong kỳ; mẫu số 0 hiển thị 0% kèm giải thích. Không suy lại lịch sử mở bán của phòng.
+
+Mặc định tháng hiện tại theo UTC+07:00. Thiếu ngày, ngày không hợp lệ hoặc A>B báo lỗi và giữ kết quả cùng nhãn kỳ đã áp dụng trước đó; A=B hợp lệ. Xem [đặc tả UC-10](dac-ta-UC-10.md). Quy tắc này bổ sung sau bản nộp goi-6, không sửa thẻ.

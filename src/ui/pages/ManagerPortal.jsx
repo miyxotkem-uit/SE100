@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './ManagerPortal.css'
 
-import { managerOperations, revenueAmounts, revenueBookings } from '../manager-operations.js'
+import { managerOperations, revenueAmounts, revenueBookings, currentReportMonth, validateReportPeriod, bookingsInReportPeriod } from '../manager-operations.js'
 import { signedManagerReceiptUrl, readManagerBooking } from '../manager-repository.js'
 import { UndoSettings, UndoBookingActions } from '../components/UndoBookingActions.jsx'
 import { undoRefundAmounts } from '../../domain/booking-refund-amounts.js'
@@ -115,6 +115,37 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
   const [notice, setNotice] = useState('')
   const [report, setReport] = useState(null)
   const [working, setWorking] = useState(false)
+  const [reportPeriod, setReportPeriod] = useState(currentReportMonth)
+  const [periodDraft, setPeriodDraft] = useState(reportPeriod)
+  const [periodError, setPeriodError] = useState('')
+  const [calculationError, setCalculationError] = useState('')
+  const periodResult = useMemo(() => {
+    try {
+      return { report: managerOperations.summarize(rooms, bookings, reportPeriod),
+        bookings: bookingsInReportPeriod(bookings, reportPeriod), error: '' }
+    } catch (err) { return { report: null, bookings: [], error: err.message } }
+  }, [rooms, bookings, reportPeriod])
+
+  function applyReportPeriod(event) {
+    event.preventDefault()
+    try {
+      validateReportPeriod(periodDraft)
+    } catch (err) {
+      setPeriodError(err.message)
+      setCalculationError('')
+      return
+    }
+    setPeriodError('')
+    try {
+      managerOperations.summarize(rooms, bookings, periodDraft)
+    } catch (err) {
+      setCalculationError(`Không tính được kỳ đã chọn do dữ liệu đơn: ${err.message}`)
+      return
+    }
+    setReportPeriod({ ...periodDraft })
+    setCalculationError('')
+  }
+
   const [overridePhone, setOverridePhone] = useState('')
   const [overrideReason, setOverrideReason] = useState('')
   const [issuedOverride, setIssuedOverride] = useState('')
@@ -479,8 +510,14 @@ export default function ManagerPortal({ user, onLogout, preview = false }) {
               {/* TAB 4: BÁO CÁO DOANH THU (FR-10) */}
               {tab === 'revenue' && (
                 <Revenue
-                  bookings={bookings}
-                  report={report}
+                  bookings={periodResult.bookings}
+                  report={periodResult.report}
+                  period={reportPeriod}
+                  draft={periodDraft}
+                  onDraftChange={setPeriodDraft}
+                  onApplyPeriod={applyReportPeriod}
+                  periodError={periodError}
+                  reportError={calculationError || periodResult.error}
                   roomName={roomName}
                   onSelect={setSelected}
                 />
@@ -746,24 +783,38 @@ function BookingDetail({ booking, rooms, close, update, onUndoSaved, working = f
   )
 }
 
-export function Revenue({ bookings, report, roomName, onSelect }) {
+export function Revenue({ bookings, report, roomName, onSelect, period, draft, onDraftChange, onApplyPeriod, periodError, reportError }) {
   const excludedIds = new Set((report?.excludedBookings || []).map((item) => item.id))
   const confirmed = revenueBookings(bookings, report)
   const excluded = bookings.filter((booking) => excludedIds.has(booking.id))
   const value = report?.revenue ? money(report.revenue.tongDoanhThuHieuLuc) : '—'
   const pending = report?.revenue ? money(report.revenue.choThanhToan) : '—'
+  const filename = period ? `bao-cao-doanh-thu_${period.from}_${period.to}.csv` : 'bao-cao-doanh-thu.csv'
 
   return (
     <>
       <div className="staff-page-heading">
         <div>
           <h1>Báo cáo doanh thu</h1>
-          <p>Tổng hợp giá trị các đơn đặt phòng và dòng tiền theo thời gian thực.</p>
+          <p>Doanh thu theo ngày nhận phòng; lấp đầy theo đêm lưu trú trong kỳ.</p>
         </div>
-        <button className="staff-button secondary" onClick={() => exportBookingsToExcel(confirmed, 'bao-cao-doanh-thu.csv', roomName, revenueAmounts)}>
+        <button className="staff-button secondary" onClick={() => exportBookingsToExcel(confirmed, filename, roomName, revenueAmounts)}>
           ⬇ Xuất Excel
         </button>
       </div>
+
+      {period && <section className="staff-panel" aria-label="Kỳ báo cáo">
+        <form className="report-period-form" onSubmit={onApplyPeriod} noValidate>
+          <label className="staff-form-field">Từ ngày<input type="date" value={draft.from} onChange={(e) => onDraftChange({ ...draft, from: e.target.value })} /></label>
+          <label className="staff-form-field">Đến ngày (bao gồm)<input type="date" value={draft.to} onChange={(e) => onDraftChange({ ...draft, to: e.target.value })} /></label>
+          <button className="staff-button primary" type="submit">Áp dụng</button>
+        </form>
+        {periodError && <p role="alert">{periodError}</p>}
+        <p>Kỳ đã áp dụng: {dateText(period.from)} – {dateText(period.to)} (gồm cả hai ngày).</p>
+        <p>Doanh thu tính toàn bộ đơn nhận phòng trong kỳ, không phải dòng tiền theo ngày thanh toán.</p>
+      </section>}
+
+      {reportError && <div className="staff-alert error report-calculation-error" role="alert">{reportError}</div>}
 
       <div className="staff-alert info">
         <strong>{excluded.length ? 'Báo cáo tạm tính từ đơn hợp lệ' : 'Dữ liệu doanh thu thực tế'}</strong>
@@ -772,8 +823,9 @@ export function Revenue({ bookings, report, roomName, onSelect }) {
 
       <div className="staff-metrics">
         <Metric label={excluded.length ? 'Giá trị đơn hợp lệ (tạm tính)' : 'Tổng giá trị đơn hiệu lực'} value={value} detail={`${report?.revenue?.soDonHieuLuc ?? '—'} đơn đã xác nhận/hoàn tất`} />
-        <Metric label="Chờ thanh toán cọc" value={pending} detail={`${bookings.filter((b) => b.status === 'cho_thanh_toan').length} đơn`} />
+        <Metric label="Chờ thanh toán cọc" value={pending} detail={`${report?.revenue?.soDonChoThanhToan ?? '—'} đơn`} />
         <Metric label="Đã hủy" value={bookings.filter(cancelled).length} detail="Không tính vào tổng doanh thu" />
+        {period && <Metric label="Tỷ lệ lấp đầy trong kỳ" value={report?.occupancy ? `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(report.occupancy.tyLePhanTram)}%` : '—'} detail={report?.occupancy?.tongPhongDemKhaDung === 0 ? '0 đêm-phòng khả dụng: không có phòng đang mở bán.' : `${report?.occupancy?.soDemCoKhach ?? '—'}/${report?.occupancy?.tongPhongDemKhaDung ?? '—'} đêm-phòng; chỉ đơn đã xác nhận/nhận/trả phòng.`} />}
         <Metric label="Thu gốc" value={money(report?.revenue?.tongDaThu)} />
         <Metric label="Khoản phải hoàn" value={money(report?.refunds?.payable)} />
         <Metric label="Khoản thực hoàn" value={money(report?.refunds?.paid)} />
@@ -785,7 +837,7 @@ export function Revenue({ bookings, report, roomName, onSelect }) {
           eyebrow="ĐƠN SINH DOANH THU (GỒM VẮNG MẶT)"
           title="Chi tiết đơn sinh doanh thu"
           action="⬇ Xuất Excel"
-          onAction={() => exportBookingsToExcel(confirmed, 'bao-cao-doanh-thu.csv', roomName, revenueAmounts)}
+          onAction={() => exportBookingsToExcel(confirmed, filename, roomName, revenueAmounts)}
         />
         <BookingTable rows={confirmed} roomName={roomName} onSelect={onSelect} />
       </section>

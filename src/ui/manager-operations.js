@@ -30,15 +30,39 @@ export function revenueAmounts(booking) {
 const vietnamDate = (date) => new Date(date.getTime() + 7 * 3600000).toISOString().slice(0, 10)
 const nextDate = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
 
+// Kỳ UI gồm cả hai đầu; core lấp đầy dùng [from, endExclusive).
+export function validateReportPeriod(period) {
+  const validDay = (day) => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day)
+    && Number.isFinite(Date.parse(`${day}T00:00:00Z`))
+    && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day
+  if (!period || !validDay(period.from) || !validDay(period.to) || period.from > period.to) {
+    throw new RangeError('Kỳ báo cáo không hợp lệ: cần đủ ngày hợp lệ và ngày bắt đầu không sau ngày kết thúc.')
+  }
+  const endExclusive = nextDate(period.to)
+  if (!validDay(endExclusive)) throw new RangeError('Ngày cuối kỳ vượt giới hạn hỗ trợ.')
+  return { from: period.from, to: period.to, endExclusive }
+}
+
+export function currentReportMonth(now = new Date()) {
+  const day = vietnamDate(now)
+  const firstOfNextMonth = new Date(`${day.slice(0, 7)}-01T00:00:00Z`)
+  firstOfNextMonth.setUTCMonth(firstOfNextMonth.getUTCMonth() + 1)
+  return { from: `${day.slice(0, 7)}-01`, to: new Date(firstOfNextMonth.getTime() - 86400000).toISOString().slice(0, 10) }
+}
+
+export function bookingsInReportPeriod(bookings, period) {
+  if (!period) return bookings
+  const { from, endExclusive } = validateReportPeriod(period)
+  return bookings.filter((booking) => booking.check_in >= from && booking.check_in < endExclusive)
+}
+
 export function createManagerOperations(repo = repository, rules = new LuatQuanLyCore(), now = () => new Date()) {
   function domainBookings(bookings, activeRoomIds = null) {
     return bookings.flatMap((booking) => roomsIn(booking)
       .filter((id) => !activeRoomIds || activeRoomIds.has(id))
       .map((id) => ({
         maPhong: id, ngayNhan: booking.check_in, ngayTra: booking.check_out,
-        trangThai: booking.status, total_price: money(booking.total_price, 'Tổng tiền'),
-        tienCocDaTra: money(booking.deposit_paid ?? 0, 'Tiền cọc'),
-        soTienDaThuThem: money(booking.additional_paid ?? 0, 'Tiền thu thêm'),
+        trangThai: booking.status,
         batDauGiu: booking.created_at ? new Date(booking.created_at) : undefined,
       })))
   }
@@ -48,12 +72,14 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
     return { ...data, report: summarize(data.rooms, data.bookings) }
   }
 
-  function summarize(rooms, bookings) {
+  function summarize(rooms, bookings, period = null) {
+    const range = period ? validateReportPeriod(period) : null
+    const periodBookings = bookingsInReportPeriod(bookings, range)
     const role = 'manager'
     if (!rules.kiemTraQuyenQuanLy(role, 'xem_doanh_thu')) throw new Error('Không có quyền xem báo cáo.')
     const validBookings = []
     const excludedBookings = []
-    for (const booking of bookings) {
+    for (const booking of periodBookings) {
       try {
         const row = {
           trangThai: booking.status,
@@ -69,17 +95,22 @@ export function createManagerOperations(repo = repository, rules = new LuatQuanL
     }
     const active = rooms.filter((room) => room.is_active !== false)
     const day = vietnamDate(now())
+    const occupancyFrom = range?.from ?? day
+    const occupancyEnd = range?.endExclusive ?? nextDate(day)
+    // Lọc theo giao đêm lưu trú, độc lập với ngày nhận dùng tính doanh thu.
+    const occupancyBookings = bookings.filter((booking) => booking.check_out > occupancyFrom && booking.check_in < occupancyEnd)
     const revenue = rules.tinhBaoCaoDoanhThu(validBookings)
-    const included = revenueBookings(bookings, { excludedBookings })
+    const included = revenueBookings(periodBookings, { excludedBookings })
     const refunds = included.reduce((total, booking) => {
       const { payable, paid } = undoRefundAmounts(booking)
       return { payable: total.payable + payable, paid: total.paid + paid }
     }, { payable: 0, paid: 0 })
     return {
+      period: range,
       refunds: { ...refunds, net: revenue.tongDaThu - refunds.paid },
       roomTypes: rules.thongKeHangPhong(rooms),
       revenue, excludedBookings,
-      occupancy: rules.tinhTyLeLapDay(domainBookings(bookings, new Set(active.map((room) => String(room.id)))), active.length, day, nextDate(day)),
+      occupancy: rules.tinhTyLeLapDay(domainBookings(occupancyBookings, new Set(active.map((room) => String(room.id)))), active.length, occupancyFrom, occupancyEnd),
     }
   }
 

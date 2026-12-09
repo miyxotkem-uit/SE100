@@ -467,3 +467,8 @@
   .staff-app.manager-app .staff-nav-icon { width: 19px; height: 19px; flex-basis: 19px; font-size: 15px; }
   .staff-app.manager-app .staff-button { min-height: 44px; padding-inline: 14px; font-size: 14px !important; }
 }
+
+/* #222: the date controls wrap on narrow manager screens. */
+.report-period-form { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
+.report-period-form .staff-form-field { flex: 1 1 12rem; min-width: 0; }
+.report-period-form input { max-width: 100%; box-sizing: border-box; }
