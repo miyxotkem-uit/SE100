@@ -1160,10 +1160,11 @@ html:has(.landing-header) { scroll-behavior: smooth; }
   .landing-nav { order: 3; width: 100%; justify-content: flex-start; overflow-x: auto; padding: 6px 0; }
   .landing-nav a { font-size: 12px; }
   .landing-header-cta { min-height: 44px; min-width: 128px; }
-  .landing-hero { min-height: 820px; }
-  .landing-hero-copy { top: 60px; left: 24px; width: calc(100% - 48px); transform: none; gap: 20px; }
+  /* Chữ và ảnh nằm trong luồng để ảnh không đè nút khi chữ xuống dòng (#227). */
+  .landing-hero { display: flex; min-height: 0; flex-direction: column; gap: 40px; padding: 60px 24px 40px; }
+  .landing-hero-copy { position: relative; top: auto; left: auto; width: 100%; transform: none; gap: 20px; }
   .landing-hero-copy h1 { font-size: clamp(48px, 10vw, 68px); }
-  .landing-hero-gallery { top: auto; right: 24px; bottom: 40px; left: 24px; width: auto; }
+  .landing-hero-gallery { position: relative; top: auto; right: auto; width: 100%; }
   .landing-hero-images { height: clamp(230px, 55vw, 380px); }
   .landing-carousel-card { top: 6%; width: 67%; height: 88%; }
   .landing-carousel-card.left { transform: translateX(-98%) rotateY(10deg) scale(.72); }
@@ -1199,11 +1200,9 @@ html:has(.landing-header) { scroll-behavior: smooth; }
 @media (max-width: 520px) {
   .landing-header { gap: 12px; }
   .landing-nav { gap: 18px; }
-  .landing-hero { min-height: 720px; }
-  .landing-hero-copy { top: 42px; }
+  .landing-hero { gap: 32px; padding-top: 42px; padding-bottom: 24px; }
   .landing-hero-copy h1 { font-size: 48px; }
   .landing-hero-description { font-size: 13px; }
-  .landing-hero-gallery { bottom: 24px; }
   .landing-carousel-controls > button { width: 36px; height: 36px; }
   .landing-section { padding-right: 20px; padding-left: 20px; }
   .landing-story { gap: 28px; }
