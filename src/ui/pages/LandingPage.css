@@ -675,7 +675,8 @@ html:has(.landing-header) { scroll-behavior: smooth; }
 .room-deck-caption strong { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .room-deck-caption small { overflow: hidden; color: rgb(255 255 255 / 84%); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 
-.room-deck-unavailable { position: absolute; inset: 0; display: grid; place-items: center; color: #73786e; font-size: 12px; }
+/* 48px chừa .room-deck-count/.room-deck-open, 90px chừa .room-deck-caption: đổi cỡ chữ hay padding của chúng thì sửa lại hai số này. */
+.room-deck-unavailable { position: absolute; inset: 48px 0 90px; display: grid; place-items: center; color: #73786e; font-size: 12px; }
 .room-deck-unavailable[hidden],
 .room-modal-image-empty[hidden] { display: none; }
 .landing-room-photo-deck:focus-visible { outline: 3px solid #a98c62; outline-offset: 3px; }
