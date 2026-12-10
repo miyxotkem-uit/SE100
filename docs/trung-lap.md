@@ -34,9 +34,9 @@ Khối trùng ở BookingPage.jsx và PaymentPage.jsx: agent viết cả hai l�
 
 **Quyết định về đo sớm và `Đóng #169` (N02-C, 04/12).** Tiêu chí đầu của #169 ghi đo trên commit sau đóng băng 06/12. Nhóm chấp nhận đo sớm trên `031d1dc` vì lý do ở trên và giữ `Đóng #169` trong PR #213, để báo cáo #165 có số ngay. Đánh đổi: merge PR sẽ đóng #169, nên việc kiểm E3 không còn hạng mục mở để theo dõi; thay vào đó, việc kiểm được ghi thành checklist dưới đây và người phụ trách tệp này (N02-C) làm vào ngày 12/12. Nếu kiểm ra có thay đổi `src/` thì mở lại #169.
 
-- [ ] Ngày 12/12: chạy `git diff --stat 031d1dc goi-6 -- src/`.
-- [ ] Rỗng: ghi "đã kiểm, số tuần 13 giữ nguyên" kèm commit của `goi-6` vào mục này.
-- [ ] Không rỗng: mở lại #169, chạy lại lệnh ở mục "Cách đo" trên `goi-6`, thay số trong tệp này và bảng vòng 3 của báo cáo #165.
+- [x] Ngày 12/12: chạy `git diff --stat 031d1dc goi-6 -- src/`. Làm sớm ngày 09/12 trên commit nộp, chạy lại trên thẻ ngày 10/12.
+- [x] Rỗng: đã kiểm, số tuần 13 giữ nguyên. `goi-6` trỏ `f017292960d2411e8a844bee97a66c6efe55bba9`. [E3 ở #170](https://github.com/uit-se100-2026-hk1/se100-N02/issues/170#issuecomment-7538207045)
+- Không áp dụng vì kết quả rỗng: mở lại #169, chạy lại lệnh ở mục "Cách đo" trên `goi-6`, thay số trong tệp này và bảng vòng 3 của báo cáo #165.
 
 | Định dạng | Dòng trùng tuần 3 | Dòng trùng tuần 13 |
 | --- | ---: | ---: |
