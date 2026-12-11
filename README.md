@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" width="100%" alt="Homestay Booking — small-homestay bookings with zero overbooking" />
+  <img src="assets/banner.svg" width="100%" alt="Knock — homestay bookings with zero overbooking" />
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 
 ## Overview
 
-Homestay Booking runs the whole life of a booking for a homestay with a handful of rooms: hold, deposit by bank transfer, check-in, check-out and cleanup. Guests search and book, front-desk staff run stays, and the owner approves transfers and reads revenue. It is a **React + Vite** web app on top of **Supabase** (PostgreSQL, Auth, Storage). The hard rule: **one room is never sold twice for the same night**. Live at **[homestay-se100.netlify.app](https://homestay-se100.netlify.app/)**.
+**Knock** runs the whole life of a booking for a homestay with a handful of rooms: hold, deposit by bank transfer, check-in, check-out and cleanup. Guests search and book, front-desk staff run stays, and the owner approves transfers and reads revenue. It is a **React + Vite** web app on top of **Supabase** (PostgreSQL, Auth, Storage). The hard rule: **one room is never sold twice for the same night**. Live at **[homestay-se100.netlify.app](https://homestay-se100.netlify.app/)**.
 
 | Course | Lecturer | Team | Timeline | Status |
 | :-- | :-- | :-- | :-- | :-- |
