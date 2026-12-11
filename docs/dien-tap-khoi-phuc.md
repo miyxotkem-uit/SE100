@@ -24,7 +24,7 @@ Thứ tự lấy đúng [docs/du-lieu.md mục 9](du-lieu.md#9-di-trú). Mở SQ
 | 15–16 | `20261124_xu_ly_don_qua_han.sql`, `20261124_lich_dong_bo_phong.sql` | Bước 16 cần Edge Function `dong-bo-phong` và Vault secrets đã cấu hình; nếu chưa có thì ghi lại là bỏ qua |
 | 17–25 | `20261125_current_booking_receipt.sql`, `20261128_booking_guest_rpc.sql`, `20261128_booking_undo.sql`, `20261128_booking_guest_ui.sql`, `20261130_booking_guest_receipt_status.sql`, `20261130_rooms_select_grant.sql`, `20261130_rooms_revoke_write.sql`, `20261130_guest_undo_refund_details.sql`, `20261201_thu_hoi_ham_la.sql` | |
 
-Danh sách trên khớp thẻ `goi-6`. Dựng từ `main` sau #221 thì áp thêm bước 26, `20261209_confirm_cancel_refund.sql`.
+Danh sách trên khớp bản `f017292`, nơi thẻ `goi-6` trỏ tới trước ngày 11/12. Dựng từ `main` sau #221 hoặc từ thẻ `goi-6` sau khi dời thì áp thêm bước 26, `20261209_confirm_cancel_refund.sql`.
 
 Kiểm nhanh sau bước 1, chạy trong SQL Editor:
 
