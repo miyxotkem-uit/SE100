@@ -38,6 +38,10 @@ Khối trùng ở BookingPage.jsx và PaymentPage.jsx: agent viết cả hai l�
 - [x] Rỗng: đã kiểm, số tuần 13 giữ nguyên. `goi-6` trỏ `f017292960d2411e8a844bee97a66c6efe55bba9`. [E3 ở #170](https://github.com/uit-se100-2026-hk1/se100-N02/issues/170#issuecomment-7538207045)
 - Không áp dụng vì kết quả rỗng: mở lại #169, chạy lại lệnh ở mục "Cách đo" trên `goi-6`, thay số trong tệp này và bảng vòng 3 của báo cáo #165.
 
+**Dời thẻ ngày 11/12.** Nhóm dời thẻ `goi-6` từ `f017292` sang commit merge của PR dời thẻ, gồm #221, #222, #227 và #231. `git diff --stat 031d1dc origin/main -- src/` trên `896849b` không còn rỗng: 10 tệp, thêm 306 dòng, xóa 30 dòng. Hai mục kiểm ở trên đúng với thẻ cũ.
+
+- [ ] Mở lại #169, chạy lại lệnh ở mục "Cách đo" bằng `jscpd` 5.4.3 trên commit gắn thẻ mới, thay số trong tệp này và bảng vòng 3 ở `bao-cao/goi6-tong-ket.md`. Chưa làm: máy của N02-A chặn tệp chạy `jscpd` theo chính sách Application Control. Số tuần 13 bên dưới vẫn là số đo trên `031d1dc`.
+
 | Định dạng | Dòng trùng tuần 3 | Dòng trùng tuần 13 |
 | --- | ---: | ---: |
 | sql | 0 (0%) | 548 (18,39%) |

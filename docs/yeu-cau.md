@@ -101,4 +101,4 @@ N02-B chốt theo người điều khiển: doanh thu lấy toàn bộ đơn có
 
 Lấp đầy tính riêng từ toàn bộ đêm lưu trú giao kỳ của đơn da_dat, da_nhan_phong, da_tra_phong; không tính giữ chỗ/chờ duyệt/hủy/no_show/hoàn tác. Mỗi phòng-đêm chỉ tính một lần, gồm phòng trong combo; chỉ lấy phòng đang mở bán lúc tính. Mẫu số = số phòng đang mở bán × số ngày trong kỳ; mẫu số 0 hiển thị 0% kèm giải thích. Không suy lại lịch sử mở bán của phòng.
 
-Mặc định tháng hiện tại theo UTC+07:00. Thiếu ngày, ngày không hợp lệ hoặc A>B báo lỗi và giữ kết quả cùng nhãn kỳ đã áp dụng trước đó; A=B hợp lệ. Xem [đặc tả UC-10](dac-ta-UC-10.md). Quy tắc này bổ sung sau bản nộp goi-6, không sửa thẻ.
+Mặc định tháng hiện tại theo UTC+07:00. Thiếu ngày, ngày không hợp lệ hoặc A>B báo lỗi và giữ kết quả cùng nhãn kỳ đã áp dụng trước đó; A=B hợp lệ. Xem [đặc tả UC-10](dac-ta-UC-10.md). Quy tắc này bổ sung sau bản `f017292` và nằm trong bản nộp sau khi dời thẻ `goi-6` ngày 11/12.
