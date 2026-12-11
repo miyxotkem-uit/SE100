@@ -83,7 +83,7 @@ A layered monolith with no server of its own ([ADR-0001](adr/0001-monolith-phan-
 | Data | Supabase PostgreSQL · RLS · triggers · RPC (PL/pgSQL) · 28 migrations |
 | Auth & files | Supabase Auth (staff / manager roles) · Supabase Storage (ID photos, transfer receipts) |
 | Background jobs | pg_cron · Supabase Edge Functions (Deno) |
-| Tests | Node.js test runner · PGlite / PostgreSQL harnesses · Playwright (cross-browser check) |
+| Tests | Node.js test runner · PGlite / PostgreSQL harnesses · cross-browser check with Playwright (run outside the repo) |
 | Delivery | GitHub Actions CI · Netlify |
 
 </details>
