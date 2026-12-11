@@ -72,7 +72,7 @@ flowchart LR
 
 A layered monolith with no server of its own ([ADR-0001](adr/0001-monolith-phan-tang-tren-supabase.md)). Business rules live as pure TypeScript in `src/domain/` and are shared by the use cases in `src/app/` and the browser UI in `src/ui/`. The UI talks to Supabase directly, so every rule with more than one writer (overlapping stays, refunds, manager-only actions, review tokens) is enforced again in the database by RLS, triggers and RPC functions. Scheduled work (expiring holds, syncing rooms) runs on `pg_cron` inside Supabase.
 
-<details>
+<details open>
 <summary><b>Tech stack</b></summary>
 <br />
 
@@ -88,7 +88,7 @@ A layered monolith with no server of its own ([ADR-0001](adr/0001-monolith-phan-
 
 </details>
 
-<details>
+<details open>
 <summary><b>Project structure</b></summary>
 <br />
 
@@ -137,7 +137,7 @@ npm --prefix src/ui run dev
 
 Open `http://127.0.0.1:5173/`. Guests start on the home page; staff go to `#staff-login` and managers to `#manager-login`, using Supabase Auth accounts with `app_metadata.role` set to `staff` or `manager`.
 
-<details>
+<details open>
 <summary><b>Production builds</b></summary>
 <br />
 
